@@ -56,7 +56,6 @@ const DeleteProfileModal = ({email, isDeleteProfileModalVisible, setDeleteProfil
     setDeleteProfileModalVisible(false);
     setDeleteProfileInputValue('');
     setErrorMessage('');
-    // setConfirmDeleteMessageVisible(false);
   };
 
   const handleOnChange = (text) => {
@@ -145,25 +144,7 @@ const DeleteProfileModal = ({email, isDeleteProfileModalVisible, setDeleteProfil
             </Text>
           </View>
         )}
-
     </ModalWrapper>
-    // <>
-    //   <TextInputModal
-    //     buttonText={'DELETE'}
-    //     dialogTitle={'DANGER!'}
-    //     errorMessage={errorMessage}
-    //     onActionPressed={confirmDelete}
-    //     onCancelPress={handleDeleteModalClose}
-    //     onChangeText={text => handleOnChange(text)}
-    //     textAboveInput={isOnline?.isInternetReachable ? deleteModalText : offlineText}
-    //     value={deleteProfileInputValue}
-    //     visible={isDeleteProfileModalVisible}
-    //   >
-    //     {confirmDeleteMessageVisible && <View>
-    //       <Text>HI</Text>
-    //     </View>}
-    //   </TextInputModal>
-    // </>
   );
 };
 
