@@ -3,11 +3,10 @@ import {Platform} from 'react-native';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {CUSTOM_MAP_SOURCES} from './customMaps.constants';
-import {findCustomMap, normalizeCustomMapId} from './customMaps.helpers';
+import {canReachMapTiles, findCustomMap, normalizeCustomMapId} from './customMaps.helpers';
 import {STRABO_APIS} from '../../../services/network/urls.constants';
 import useServerRequests from '../../../services/network/useServerRequests';
 import {isEmpty} from '../../../shared/helpers';
-import useIsConnectionAvailable from '../../connections/useConnectionStatus';
 import {SIDE_PANEL_VIEWS} from '../../main-menu-panel/mainMenu.constants';
 import {setSidePanelVisible} from '../../main-menu-panel/mainMenuPanel.slice';
 import {updatedProject} from '../../project/projects.slice';
@@ -36,10 +35,10 @@ const useCustomMap = () => {
   const currentBasemap = useSelector(state => state.map.currentBasemap);
   const customDatabaseEndpoint = useSelector(state => state.connections.databaseEndpoint);
   const customMaps = useSelector(state => state.map.customMaps);
+  const isOnline = useSelector(state => state.connections.isOnline);
   const offlineMaps = useSelector(state => state.offlineMap.offlineMaps);
   const project = useSelector(state => state.project.project);
 
-  const isConnectionAvailable = useIsConnectionAvailable();
   const {setBasemap} = useMap();
   const {getMyMapsBboxCoords} = useMapCoords();
   const {renameOfflineMapTiles, setDefaultBasemap, setOfflineMapTiles, stopOfflineMapPreview} = useMapsOffline();
@@ -199,12 +198,12 @@ const useCustomMap = () => {
     return map.bbox;
   };
 
-  // Ends any offline map preview, since it sets a basemap of its own. Drawn from its live tiles where they can be
-  // reached, and otherwise from the copy downloaded to the device: `map` may be that copy, which has no url, or the
-  // project's map, whose copy is looked up. With no copy it is left to its live tiles. Hands back the basemap set.
+  // Ends any offline map preview. Draws the map's live tiles when its source can be reached (a Mapbox style needs
+  // the internet even with a LAN database up), and otherwise its download, if it has one. `map` is the project's
+  // map or its downloaded copy, which has no url. Returns the basemap set.
   const showCustomMapAsBasemap = async (map) => {
     dispatch(clearedOfflineMapPreview());
-    const isLive = isWeb || (isConnectionAvailable && map.url);
+    const isLive = isWeb || (!!map.url && canReachMapTiles(map, isOnline));
     const downloadedMap = !isLive && getOfflineMap(offlineMaps, map);
     if (downloadedMap) return setOfflineMapTiles(downloadedMap);
     return setBasemap(map.id);
