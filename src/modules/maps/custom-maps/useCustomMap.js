@@ -34,8 +34,8 @@ const useCustomMap = () => {
 
   const {setBasemap} = useMap();
   const {getMyMapsBboxCoords} = useMapCoords();
-  const {deletePreviousThumbnail, deleteThumbnail} = useMapThumbnail();
   const {renameOfflineMapTiles} = useMapsOffline();
+  const {deletePreviousThumbnail, deleteThumbnail} = useMapThumbnail();
   const {buildStyleURL, buildTileURL} = useMapURL();
   const {testCustomMapUrl} = useServerRequests();
 
@@ -160,19 +160,26 @@ const useCustomMap = () => {
     else throw (`${customMap.id} is not a valid ID for this map.  Please check the id and try again.`);
   };
 
+  // A map is shown either as the basemap or as an overlay (`overlay`), and an overlay is drawn over the basemap only
+  // while switched on (`isViewable`). The choice is made for a map on screen, so a new overlay starts out on, and a
+  // map made the basemap is left with no overlay switched on.
+  const setCustomMapIsOverlay = (map, isOverlay) => {
+    console.log('Custom Map Overlay:', isOverlay, 'Map Id:', map.id);
+    saveDisplaySettings(map, {isViewable: isOverlay, overlay: isOverlay});
+  };
+
   const setCustomMapOpacity = (map, opacity) => saveDisplaySettings(map, {opacity: opacity});
 
-  // The switch in the map layers menu means exactly "draw this over the basemap", so both keys move together
-  const setCustomMapOverlay = (map, isOverlayOn) => {
-    console.log('Custom Map Overlay:', isOverlayOn, 'Map Id:', map.id);
-    saveDisplaySettings(map, {isViewable: isOverlayOn, overlay: isOverlayOn});
+  const setCustomMapOverlayOn = (map, isOverlayOn) => {
+    console.log('Custom Map Overlay On:', isOverlayOn, 'Map Id:', map.id);
+    saveDisplaySettings(map, {isViewable: isOverlayOn});
   };
 
   // Draws the map over the basemap if it is an overlay, otherwise as the basemap. Hands back its extent, which
   // setting it as the basemap fetches when it has none yet.
   const showCustomMap = async (map) => {
     if (!map.overlay) return (await setBasemap(map.id))?.bbox;
-    setCustomMapOverlay(map, true);
+    setCustomMapOverlayOn(map, true);
     // A map cannot be the basemap and an overlay at once, so only a basemap that is this map is handed back
     if (currentBasemap?.id === map.id) await setBasemap();
     return map.bbox;
@@ -192,8 +199,9 @@ const useCustomMap = () => {
     deleteMap,
     getCustomMapDetails,
     saveCustomMap,
+    setCustomMapIsOverlay,
     setCustomMapOpacity,
-    setCustomMapOverlay,
+    setCustomMapOverlayOn,
     showCustomMap,
     updateMap,
   };
