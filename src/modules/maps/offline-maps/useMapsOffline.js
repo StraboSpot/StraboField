@@ -108,8 +108,8 @@ const useMapsOffline = () => {
       count: tileCount,
       bbox: customMapData?.bbox || '',
       source: !mapId ? source : 'direct from filesystem',
-      // Metadata carried so the map can be listed/categorized in the Map Layers menu regardless of the loaded project.
-      // Note: `source` above must stay 'direct from filesystem' — buildStyleURL branches on it to build the offline tile path.
+      // Carried so the map can be listed and sorted in the Map Layers menu whatever project is loaded. `source`
+      // above must stay 'direct from filesystem': buildStyleURL branches on it to build the offline tile path.
       customMapSource: customMapData?.source ?? offlineMaps[mapId]?.customMapSource,
       overlay: customMapData?.overlay ?? offlineMaps[mapId]?.overlay ?? false,
       mapId: zipUID,
@@ -158,10 +158,7 @@ const useMapsOffline = () => {
     try {
       let folderExists = await doesDeviceDirExist(APP_DIRECTORIES.TILE_ZIP);
       console.log('Folder Exists:', folderExists ? 'YES' : 'NO');
-      if (folderExists) {
-        //delete
-        await deleteFromDevice(APP_DIRECTORIES.TILE_ZIP, zipUID);
-      }
+      if (folderExists) await deleteFromDevice(APP_DIRECTORIES.TILE_ZIP, zipUID);
       else await makeDirectory(APP_DIRECTORIES.TILE_ZIP);
     }
     catch (err) {
@@ -173,10 +170,7 @@ const useMapsOffline = () => {
     try {
       let fileExists = await doesDeviceDirExist(APP_DIRECTORIES.TILE_ZIP + zipUID + '.zip');
       console.log('file Exists:', fileExists ? 'YES' : 'NO');
-      if (fileExists) {
-        //delete
-        await deleteFromDevice(APP_DIRECTORIES.TILE_ZIP, zipUID + '.zip');
-      }
+      if (fileExists) await deleteFromDevice(APP_DIRECTORIES.TILE_ZIP, zipUID + '.zip');
     }
     catch (err) {
       console.error('Error checking if zip file exists', err);
@@ -243,10 +237,7 @@ const useMapsOffline = () => {
 
       if (layerSource === CUSTOM_MAP_SOURCES.MAP_WARPER || layerSource === CUSTOM_MAP_SOURCES.MAPBOX_STYLES
         || layerSource === CUSTOM_MAP_SOURCES.STRABO_MY_MAPS) {
-        //configure advanced URL for custom map types here.
-        //first, figure out what kind of map we are downloading...
-
-        // The project's copy carries the provider fields, but a map being saved is not always one the project
+        // A custom map's zip URL depends on its provider. The project's copy carries the provider fields, but a map being saved is not always one the project
         // holds, so fall back to the map itself rather than indexing customMaps and trusting the result.
         const downloadMap = customMaps[map.id] || map;
 
@@ -351,7 +342,7 @@ const useMapsOffline = () => {
         console.log('FOLDER DOESN\'T EXIST! ', APP_DIRECTORIES.TILE_CACHE + mapID);
         await makeDirectory(APP_DIRECTORIES.TILE_CACHE + mapID + '/tiles');
       }
-      //now move files to correct location
+      // The unzipped tiles, which the caller moves into the folder one at a time with moveTile
       result = await readDirectoryForMapTiles(APP_DIRECTORIES.TILE_TEMP, zipUId);
       return result;
     }
@@ -420,7 +411,6 @@ const useMapsOffline = () => {
     try {
       const tileJson = await getTilesFromHost(startZipURL);
       zipUID = tileJson.id;
-      // if (zipUID) return;
     }
     catch (err) {
       console.error('Error in saveMapZip', err);

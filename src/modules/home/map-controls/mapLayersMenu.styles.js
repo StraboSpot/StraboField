@@ -39,8 +39,8 @@ const mapLayersMenuStyles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
-  // Options take the width of the list rather than lining up under the map's name: there are only ever one map's
-  // worth open, so nothing is gained by indenting them, and the slider wants every pixel it can get.
+  // Options take the width of the list rather than lining up under the map's name: only one map's options are ever
+  // open, so nothing is gained by indenting them, and the slider wants every pixel it can get.
   // Web sets these apart differently: its small text is 10px against 14, and its switch is a plain checkbox, so
   // the rows come out tighter than on a device and need the gap between the map and its options put back by hand.
   mapOptions: {

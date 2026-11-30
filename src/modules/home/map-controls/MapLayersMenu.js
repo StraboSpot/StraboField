@@ -85,9 +85,8 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
 
   /* Event Handlers */
 
-  // Moves the map without changing what is drawn on it, which is the one thing this menu could not do: choosing
-  // what to show is already the row's job and the Basemap/Overlay choice's. So it leaves an overlay exactly
-  // that, rather than making it the basemap the way the same button does in Manage Custom Maps.
+  // Moves the map without changing what is drawn on it: choosing what to show is the row's job and the
+  // Basemap/Overlay choice's. Unlike the view button in Manage Custom Maps, it never shows a map that is off.
   const onCenterOnCustomMap = (customMap) => {
     zoomToCustomMap?.(customMap.bbox);
     SMALL_SCREEN && onTouchOutside();
@@ -205,8 +204,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
               </ListItem.Subtitle>
             )}
           </ListItem.Content>
-          {/* One button in the row instead of the three that used to be, so a map's name has the row to itself.
-           What those three did is no narrower on a small screen, which is where the name lost most. Sliders
+          {/* One button in the row, so a map's name has the row to itself, most of all on a small screen. Sliders
            rather than a chevron, which is kept for collapsing groups of maps; filled while the options are open. */}
           {hasOptions && (
             <Icon
@@ -223,10 +221,10 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
     );
   };
 
-  // Downloaded maps stand in for the live ones only when there is nothing to serve those: web has no local tile
-  // store, and while the tiles can be reached, picking a downloaded map would show its tiles with nothing saying
-  // so. Previewing from Manage Offline Maps is that, with a label, and it reads the same device-wide store, so a
-  // map downloaded under another project is still reachable.
+  // Downloaded maps are listed in place of the live ones only when the database can't be reached, and never on web,
+  // which has no local tile store. Online, picking a downloaded map would draw its tiles with nothing saying so;
+  // Manage Offline Maps' preview does that with a banner, and reads the same device-wide store, so a map downloaded
+  // under another project can still be looked at there.
   const renderCustomMapListForConnection = () => isWeb || isConnectionAvailable ? renderCustomMapsList()
     : renderOfflineCustomMapsList();
 
@@ -343,8 +341,8 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
           </Text>
         </View>
         {/* Only where there is somewhere to go: a map states its extent, a Mapbox style covers the world and has
-         none, so a map that cannot be centered on carries no button that would do nothing. Named now that it
-         is out of the row, where the icon had to say it alone. A downloaded map always has somewhere: its tiles. */}
+         none, so a map that cannot be centered on carries no button that would do nothing. Labeled, since the
+         options have room for it. A downloaded map always has somewhere: its tiles. */}
         {(isOffline ? customMap.count > 0 : !isEmpty(customMap.bbox)) && (
           <Pressable
             accessibilityRole={'button'}

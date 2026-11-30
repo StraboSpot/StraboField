@@ -157,7 +157,8 @@ const useCustomMap = () => {
         await deletePreviousThumbnail(previousId, savedCustomMap).catch(
           err => console.warn('Error deleting the saved thumbnail for map', previousId, err));
         // Re-point the basemap directly: setBasemap looks the map up in this render's customMaps, which predates
-        // the dispatch above and so would not find the new id. Skipped for an overlay, which just cleared the basemap.
+        // the dispatch above and so would not find the new id. Skipped for an overlay, which just had a default
+        // basemap put back in its place.
         if (isCurrentBasemap && !savedCustomMap.overlay) {
           dispatch(setCurrentBasemap({...savedCustomMap, ...buildStyleURL(savedCustomMap)}));
         }
@@ -193,7 +194,7 @@ const useCustomMap = () => {
   const showCustomMap = async (map) => {
     if (!map.overlay) return (await showCustomMapAsBasemap(map))?.bbox;
     await setCustomMapOverlayOn(map, true);
-    // A map cannot be the basemap and an overlay at once, so only a basemap that is this map is handed back
+    // A map cannot be the basemap and an overlay at once, so if this map is the basemap a default one replaces it
     if (currentBasemap?.id === map.id) await setDefaultBasemap();
     return map.bbox;
   };
@@ -210,8 +211,8 @@ const useCustomMap = () => {
   };
 
   const updateMap = (map) => {
-    // Merged onto the stored map so a caller holding only part of it leaves the rest in place - the edit form no
-    // longer carries the overlay display settings, which are switched from the map layers menu instead.
+    // Merged onto the stored map so a caller holding only part of it leaves the rest in place - the edit form does
+    // not carry the overlay display settings, which are switched from the map layers menu.
     const updatedCustomMap = {...customMaps[map.id], ...map};
     const customMapsCopy = {...customMaps, [updatedCustomMap.id]: updatedCustomMap};
     console.log('Updated Custom Maps:', customMapsCopy);
