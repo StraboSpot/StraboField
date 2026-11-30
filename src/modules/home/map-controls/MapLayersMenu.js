@@ -173,17 +173,22 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
     // whatever it is set to, and starting it already centers on the map.
     const hasOptions = isShown && !isPreviewed;
     const isOptionsShown = hasOptions && optionsMapIdShown === settingsMap.id;
+    // A download with no tiles has nothing to draw, so it can't be picked, as in Manage Offline Maps. One already
+    // on screen can still be turned off.
+    const hasNoTiles = isOffline && customMap.count === 0;
     // Says how a tap shows the map, which the outline alone cannot: an outlined map may be either. A map that is
     // off keeps its choice, so it is said dimmed, and an overlay's opacity only while it is drawn.
     const subtitleText = [
       isPreviewed ? 'Previewing offline map' : settingsMap.overlay ? 'Overlay' : 'Basemap',
       isOverlayOn && `${Math.round(getOpacityShown(settingsMap) * 100)}% opacity`,
-      isOffline && `${customMap.count} tiles`,
+      isOffline && (hasNoTiles ? 'No tiles downloaded' : `${customMap.count} tiles`),
     ].filter(Boolean).join(' · ');
     return (
       <View key={customMap.id + (isOffline ? 'OfflineCustomMapItem' : 'CustomMapItem')}>
         <ListItem
           containerStyle={listItemStyle}
+          disabled={hasNoTiles && !isShown}
+          disabledStyle={mapLayersMenuStyles.disabledListItem}
           onPress={() => onCustomMapPressed(customMap, settingsMap, {isOverlayOn, isPreviewed, isShown})}
         >
           <MapThumbnail isSelected={isShown} map={customMap}/>

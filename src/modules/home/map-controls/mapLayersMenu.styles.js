@@ -28,6 +28,9 @@ const mapLayersMenuStyles = StyleSheet.create({
   defaultMapTileCount: {
     paddingTop: 5,
   },
+  disabledListItem: {
+    opacity: 0.5,
+  },
   list: {
     width: '100%',
   },
