@@ -4,6 +4,7 @@ import {Dimensions, FlatList, Platform, Pressable, Text, View} from 'react-nativ
 import {Icon, ListItem} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
+import mapLayersMenuStyles from './mapLayersMenu.styles';
 import commonStyles from '../../../shared/common.styles';
 import {isEmpty} from '../../../shared/helpers';
 import * as themes from '../../../shared/styles.constants';
@@ -11,7 +12,6 @@ import {SMALL_SCREEN} from '../../../shared/styles.constants';
 import FlatListItemSeparator from '../../../shared/ui/FlatListItemSeparator';
 import ListEmptyText from '../../../shared/ui/ListEmptyText';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
-import overlayStyles from '../../../shared/ui/modals/overlay.styles';
 import SectionDivider from '../../../shared/ui/SectionDivider';
 import SliderBar from '../../../shared/ui/SliderBar';
 import SwitchWrapper from '../../../shared/ui/SwitchWrapper';
@@ -30,50 +30,12 @@ import useMap from '../../maps/useMap';
 
 // Web has no local tile store, so offline maps are never listed and every basemap comes from its online tile URL.
 const isWeb = Platform.OS === 'web';
-const listItemStyle = {paddingHorizontal: 10, paddingVertical: 5};
 const listSubtitle = `${isWeb ? 'Click' : 'Tap'} a custom map to switch it on and off. Once it is on, open its `
   + 'options to make it an overlay and set its overlay opacity.';
-const menuStyle = {...overlayStyles.overlayMapMenuPosition, height: '80%'};
-// Options take the width of the list rather than lining up under the map's name: there are only ever one map's
-// worth open, so nothing is gained by indenting them, and the slider wants every pixel it can get.
-// Web sets these apart differently: its small text is 10px against 14, and its switch is a plain checkbox, so
-// the rows come out tighter than on a device and need the gap between the map and its options put back by hand.
-const mapOptionsStyle = {
-  paddingBottom: 10,
-  paddingHorizontal: SMALL_SCREEN ? 20 : 10,
-  paddingTop: isWeb ? 10 : 0,
-};
-const centerButtonStyle = {alignItems: 'center', flexDirection: 'row'};
-const centerLabelStyle = {
-  color: themes.PRIMARY_ACCENT_COLOR,
-  fontSize: themes.SMALL_TEXT_SIZE,
-  paddingLeft: 5,
-};
-const opacityRowStyle = {alignItems: 'center', flexDirection: 'row', paddingTop: isWeb ? 2 : 8};
-const optionsRowStyle = {alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between'};
-const showAsGroupStyle = {alignItems: 'center', flexDirection: 'row'};
-// Spaced from the switch only, so Basemap starts in line with the thumbnail and the opacity label below
-const basemapLabelStyle = {paddingRight: 8};
-const overlayLabelStyle = {paddingLeft: 8};
-// The side the switch is set to reads darker, so the switch says which it is without being on or off
-const pickedLabelStyle = {color: themes.PRIMARY_TEXT_COLOR};
-const sliderStyle = {flex: 1, paddingLeft: 10};
-const subtitleStyle = {paddingTop: 2};
-const subtitleOffStyle = {color: themes.MEDIUMGREY};
-const smallScreenItemStyle = SMALL_SCREEN && {minHeight: 50, paddingHorizontal: 20, paddingVertical: 8};
-const smallScreenTitleStyle = SMALL_SCREEN && {fontSize: 16, fontWeight: '500'};
-// ListItem.Content lays its children out with alignItems flex-start, which sizes a title to its own text rather
-// than to the row. Without a width to fill there is nothing for numberOfLines to trim against, so a long name
-// runs on under the button beside it instead of ending in an ellipsis.
-const titleStyle = {width: '100%'};
-const attributionTextStyle = {
-  color: themes.DARKGREY,
-  fontSize: themes.SMALL_TEXT_SIZE,
-  paddingBottom: 10,
-  paddingHorizontal: 20,
-  paddingTop: 20,
-  textAlign: 'center',
-};
+const listItemStyle = [mapLayersMenuStyles.listItem, SMALL_SCREEN && mapLayersMenuStyles.smallScreenListItem];
+const titleStyle = [
+  commonStyles.listItemTitle, SMALL_SCREEN && mapLayersMenuStyles.smallScreenTitle, mapLayersMenuStyles.title,
+];
 
 const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
   /* Data Hooks */
@@ -195,7 +157,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
   const renderAttribution = () => {
     const attributionText = getAttributionText(
       [...BASEMAPS, ...getLiveCustomMaps(customMaps), ...Object.values(offlineMaps)]);
-    return !!attributionText && <Text style={attributionTextStyle}>{attributionText}</Text>;
+    return !!attributionText && <Text style={mapLayersMenuStyles.attributionText}>{attributionText}</Text>;
   };
 
   // Shown as the basemap, or drawn over whichever basemap is showing, as its Basemap/Overlay choice says. A map
@@ -222,7 +184,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
     return (
       <View key={customMap.id + (isOffline ? 'OfflineCustomMapItem' : 'CustomMapItem')}>
         <ListItem
-          containerStyle={[listItemStyle, smallScreenItemStyle]}
+          containerStyle={listItemStyle}
           onPress={() => onCustomMapPressed(customMap, settingsMap, {isOverlayOn, isPreviewed, isShown})}
         >
           <MapThumbnail isSelected={isShown} map={customMap}/>
@@ -230,15 +192,15 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
             <ListItem.Title
               ellipsizeMode={'tail'}
               numberOfLines={2}
-              style={[commonStyles.listItemTitle, smallScreenTitleStyle, titleStyle]}
+              style={titleStyle}
             >
               {customMap.title || customMap.name || customMap?.id}
             </ListItem.Title>
-            <ListItem.Subtitle style={[commonStyles.listItemSubtitle, subtitleStyle, !isShown && subtitleOffStyle]}>
+            <ListItem.Subtitle style={[mapLayersMenuStyles.subtitle, !isShown && mapLayersMenuStyles.subtitleOff]}>
               {subtitleText}
             </ListItem.Subtitle>
             {isShown && mapIdNotTurnedOff === settingsMap.id && (
-              <ListItem.Subtitle style={[commonStyles.listItemSubtitle, subtitleStyle, subtitleOffStyle]}>
+              <ListItem.Subtitle style={[mapLayersMenuStyles.subtitle, mapLayersMenuStyles.subtitleOff]}>
                 Can't turn off: no default basemap is downloaded
               </ListItem.Subtitle>
             )}
@@ -316,7 +278,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
     };
     return (
       <ListItem
-        containerStyle={[listItemStyle, smallScreenItemStyle]}
+        containerStyle={listItemStyle}
         key={map.id + 'DefaultMapItem'}
         onPress={onDefaultMapPressed}
       >
@@ -325,12 +287,13 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
           <ListItem.Title
             ellipsizeMode={'tail'}
             numberOfLines={1}
-            style={[commonStyles.listItemTitle, smallScreenTitleStyle, titleStyle]}
+            style={titleStyle}
           >
             {map.title || map.name}
           </ListItem.Title>
-          {!isDefaultBasemapOnline
-            && <ListItem.Subtitle style={{paddingTop: 5}}>({map.count} tiles)</ListItem.Subtitle>}
+          {!isDefaultBasemapOnline && (
+            <ListItem.Subtitle style={mapLayersMenuStyles.defaultMapTileCount}>({map.count} tiles)</ListItem.Subtitle>
+          )}
         </ListItem.Content>
         {/* Only offline, where a default basemap is its downloaded tiles and so has an area to go to. Online it
          covers the world, and there is nowhere in particular to center on. */}
@@ -352,10 +315,16 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
   // sliders, so the slider needs no button of its own to sit behind. The switch is labeled on both sides, since it
   // picks between the two rather than turning anything on: turning the map on and off is the row's job.
   const renderMapOptions = (customMap, settingsMap, isOverlayOn, isOffline) => (
-    <View style={mapOptionsStyle}>
-      <View style={optionsRowStyle}>
-        <View style={showAsGroupStyle}>
-          <Text style={[commonStyles.listItemSubtitle, basemapLabelStyle, !settingsMap.overlay && pickedLabelStyle]}>
+    <View style={mapLayersMenuStyles.mapOptions}>
+      <View style={mapLayersMenuStyles.optionsRow}>
+        <View style={mapLayersMenuStyles.row}>
+          <Text
+            style={[
+              commonStyles.listItemSubtitle,
+              mapLayersMenuStyles.basemapLabel,
+              !settingsMap.overlay && mapLayersMenuStyles.pickedLabel,
+            ]}
+          >
             Basemap
           </Text>
           <SwitchWrapper
@@ -363,7 +332,13 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
             onValueChange={val => setCustomMapIsOverlay(customMap, settingsMap, val)}
             value={!!settingsMap.overlay}
           />
-          <Text style={[commonStyles.listItemSubtitle, overlayLabelStyle, !!settingsMap.overlay && pickedLabelStyle]}>
+          <Text
+            style={[
+              commonStyles.listItemSubtitle,
+              mapLayersMenuStyles.overlayLabel,
+              !!settingsMap.overlay && mapLayersMenuStyles.pickedLabel,
+            ]}
+          >
             Overlay
           </Text>
         </View>
@@ -374,7 +349,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
           <Pressable
             accessibilityRole={'button'}
             onPress={() => (isOffline ? onCenterOnOfflineMap(customMap) : onCenterOnCustomMap(customMap))}
-            style={centerButtonStyle}
+            style={mapLayersMenuStyles.row}
           >
             <Icon
               color={themes.PRIMARY_ACCENT_COLOR}
@@ -382,7 +357,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
               size={20}
               type={'material-community'}
             />
-            <Text style={centerLabelStyle}>Center on Map</Text>
+            <Text style={mapLayersMenuStyles.centerLabel}>Center on Map</Text>
           </Pressable>
         )}
       </View>
@@ -412,9 +387,9 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
   const renderOpacityRow = (settingsMap) => {
     const opacity = getOpacityShown(settingsMap);
     return (
-      <View style={opacityRowStyle}>
+      <View style={mapLayersMenuStyles.opacityRow}>
         <Text style={commonStyles.listItemSubtitle}>Overlay Opacity {Math.round(opacity * 100)}%</Text>
-        <View style={sliderStyle}>
+        <View style={mapLayersMenuStyles.slider}>
           <SliderBar
             isHideLabels
             maximumValue={1}
@@ -438,7 +413,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
       headerTitle={menuTitle}
       isVisible={visible}
       onBackdropPress={onTouchOutside}
-      overlayStyleOverride={menuStyle}
+      overlayStyleOverride={mapLayersMenuStyles.menu}
       showActionButton={false}
       showCancelButton={false}
       showCloseButton={SMALL_SCREEN}
@@ -451,11 +426,8 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
             {renderCustomMapListForConnection()}
           </>
         }
-        contentContainerStyle={{
-          paddingVertical: SMALL_SCREEN ? 20 : 0,
-          flexGrow: SMALL_SCREEN ? 1 : 0,
-        }}
-        style={{width: '100%'}}
+        contentContainerStyle={mapLayersMenuStyles.listContent}
+        style={mapLayersMenuStyles.list}
       />
     </ModalWrapper>
   );
