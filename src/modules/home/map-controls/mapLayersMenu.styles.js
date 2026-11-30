@@ -18,10 +18,19 @@ const mapLayersMenuStyles = StyleSheet.create({
   },
   // Spaced from the switch only, so Basemap starts in line with the thumbnail and the opacity label below
   basemapLabel: {
-    paddingRight: 8,
+    paddingRight: isWeb ? 8 : 0,
+  },
+  // The switch group keeps its size and the button gives way, so on a narrow menu the label scales down to stay on
+  // the row beside the switch instead of pushing past the menu's right edge.
+  centerButton: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexShrink: 1,
+    marginLeft: 10,
   },
   centerLabel: {
     color: themes.PRIMARY_ACCENT_COLOR,
+    flexShrink: 1,
     fontSize: themes.SMALL_TEXT_SIZE,
     paddingLeft: 5,
   },
@@ -54,6 +63,7 @@ const mapLayersMenuStyles = StyleSheet.create({
   menu: {
     ...overlayStyles.overlayMapMenuPosition,
     height: '80%',
+    width: 350,
   },
   opacityRow: {
     alignItems: 'center',
@@ -66,15 +76,16 @@ const mapLayersMenuStyles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   overlayLabel: {
-    paddingLeft: 8,
+    paddingLeft: isWeb ? 8 : 0,
   },
   // The side the switch is set to reads darker, so the switch says which it is without being on or off
   pickedLabel: {
     color: themes.PRIMARY_TEXT_COLOR,
   },
-  row: {
+  showAsGroup: {
     alignItems: 'center',
     flexDirection: 'row',
+    flexShrink: 0,
   },
   slider: {
     flex: 1,

@@ -17,7 +17,11 @@ import SliderBar from '../../../shared/ui/SliderBar';
 import SwitchWrapper from '../../../shared/ui/SwitchWrapper';
 import useIsConnectionAvailable from '../../connections/useConnectionStatus';
 import {
-  findCustomMap, getCustomMapsForDatabase, getLiveCustomMaps, getOverlayOpacity, isLiveCustomMapSource,
+  findCustomMap,
+  getCustomMapsForDatabase,
+  getLiveCustomMaps,
+  getOverlayOpacity,
+  isLiveCustomMapSource,
 } from '../../maps/custom-maps/customMaps.helpers';
 import useCustomMap from '../../maps/custom-maps/useCustomMap';
 import {BASEMAPS} from '../../maps/maps.constants';
@@ -320,7 +324,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
   const renderMapOptions = (customMap, settingsMap, isOverlayOn, isOffline) => (
     <View style={mapLayersMenuStyles.mapOptions}>
       <View style={mapLayersMenuStyles.optionsRow}>
-        <View style={mapLayersMenuStyles.row}>
+        <View style={mapLayersMenuStyles.showAsGroup}>
           <Text
             style={[
               commonStyles.listItemSubtitle,
@@ -352,7 +356,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
           <Pressable
             accessibilityRole={'button'}
             onPress={() => (isOffline ? onCenterOnOfflineMap(customMap) : onCenterOnCustomMap(customMap))}
-            style={mapLayersMenuStyles.row}
+            style={mapLayersMenuStyles.centerButton}
           >
             <Icon
               color={themes.PRIMARY_ACCENT_COLOR}
