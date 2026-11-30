@@ -13,7 +13,10 @@ import IconButton from '../../../shared/ui/buttons/IconButton';
 import OutlineButton from '../../../shared/ui/buttons/OutlineButton';
 import {NOTEBOOK_PAGES} from '../../page/page.constants';
 import usePage from '../../page/usePage';
+import UploadModal from '../../project/backup/UploadModal';
+import useBackupUpload from '../../project/backup/useBackupUpload';
 import LinkSampleModal from '../../samples/LinkSampleModal';
+import {SAMPLE_IGSN_KEY} from '../../samples/samples.constants';
 import sampleStyles from '../../samples/samples.styles';
 import useLinkSampleAction from '../../samples/useLinkSampleAction';
 import useSamples from '../../samples/useSamples';
@@ -35,7 +38,8 @@ const NotebookFooter = ({
   const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
 
   const {getAllRelevantPages} = usePage();
-  const {createRichSample} = useSamples();
+  const {closeUploadModal, isUploadAutoStart, isUploadModalVisible, startUploadFromStatus} = useBackupUpload();
+  const {createRichSample, openSamplePage, openUploadedSamplePage} = useSamples();
   const {
     closeLinkSampleModal,
     isLinkOrUnlinkDisabled,
@@ -54,6 +58,17 @@ const NotebookFooter = ({
   const pagesToShow = getAllRelevantPages(isRichSample);
   const notebookPagesValidOn = notebookPagesOn.filter(i => pagesToShow.find(p => p.key === i));
   const notebookPageVisible = !isEmpty(pagesState) && pagesState.slice(-1)[0];
+  const sampleIGSN = selectedSample?.[SAMPLE_IGSN_KEY];
+  // Viewing an existing IGSN is fine read-only; getting one would change the sample
+  const isGetIGSNHidden = !sampleIGSN && isReadOnly;
+  // The notebook is only about 400 wide even on a tablet, too narrow for three titles beside their icons, so each
+  // icon goes above a shorter title
+  const sampleButtonProps = {
+    containerStyle: footerStyle.sampleButtonContainer,
+    iconContainerStyle: footerStyle.sampleButtonIcon,
+    iconPosition: 'top',
+    titleStyle: footerStyle.sampleButtonTitle,
+  };
 
   /* Event Handlers */
 
@@ -71,6 +86,9 @@ const NotebookFooter = ({
       console.error('Sample not converted to a rich sample', err);
     }
   };
+
+  // A sample kept on its parent Spot is uploaded with that Spot, so it is the parent that has to be on the server
+  const onIGSNPressed = () => openSamplePage(selectedSample.id, startUploadFromStatus, spot?.properties?.id);
 
   /* Logic Helpers */
 
@@ -95,31 +113,43 @@ const NotebookFooter = ({
           <View style={[footerStyle.footerIconContainer, footerStyle.sampleButtonsContainer]}>
             {/* Adding data and linking both rewrite the sample, so a read-only Spot offers neither */}
             {!isReadOnly && (
-              <>
-                <OutlineButton
-                  containerStyle={footerStyle.sampleButtonContainer}
-                  icon={{
-                    color: PRIMARY_ACCENT_COLOR,
-                    name: 'add',
-                    size: 20,
-                  }}
-                  iconContainerStyle={{paddingRight: 0}}
-                  onPress={convertToRichSample}
-                  title={'Add Data'}
-                />
-                <OutlineButton
-                  containerStyle={footerStyle.sampleButtonContainer}
-                  disabled={isLinkOrUnlinkDisabled}
-                  icon={{
-                    color: PRIMARY_ACCENT_COLOR,
-                    name: isLinked ? 'unlink' : 'link',
-                    size: 20,
-                    type: 'ionicon',
-                  }}
-                  onPress={linkOrUnlinkSample}
-                  title={isLinked ? 'Unlink Sample' : 'Link Sample'}
-                />
-              </>
+              <OutlineButton
+                {...sampleButtonProps}
+                icon={{
+                  color: PRIMARY_ACCENT_COLOR,
+                  name: 'add',
+                  size: 20,
+                }}
+                onPress={convertToRichSample}
+                title={'Add Data'}
+              />
+            )}
+            {!isGetIGSNHidden && (
+              <OutlineButton
+                {...sampleButtonProps}
+                icon={{
+                  color: PRIMARY_ACCENT_COLOR,
+                  name: sampleIGSN ? 'barcode-outline' : 'add-circle-outline',
+                  size: 20,
+                  type: 'ionicon',
+                }}
+                onPress={onIGSNPressed}
+                title={sampleIGSN ? 'IGSN Data' : 'Get IGSN'}
+              />
+            )}
+            {!isReadOnly && (
+              <OutlineButton
+                {...sampleButtonProps}
+                disabled={isLinkOrUnlinkDisabled}
+                icon={{
+                  color: PRIMARY_ACCENT_COLOR,
+                  name: isLinked ? 'unlink' : 'link',
+                  size: 20,
+                  type: 'ionicon',
+                }}
+                onPress={linkOrUnlinkSample}
+                title={isLinked ? 'Unlink' : 'Link Sample'}
+              />
             )}
           </View>
           {!isReadOnly && isLinkOrUnlinkDisabled && (
@@ -159,6 +189,16 @@ const NotebookFooter = ({
         closeModal={closeLinkSampleModal}
         isVisible={isLinkSampleModalVisible}
       />
+      {/* Offered by Get IGSN when the sample's parent Spot is not on the server yet */}
+      {isUploadModalVisible && (
+        <UploadModal
+          afterUploadActionTitle={sampleIGSN ? 'View IGSN' : 'Get IGSN'}
+          autoStart={isUploadAutoStart}
+          closeModal={closeUploadModal}
+          isVisible={isUploadModalVisible}
+          onAfterUploadActionPressed={() => openUploadedSamplePage(selectedSample.id)}
+        />
+      )}
     </View>
   );
 };
