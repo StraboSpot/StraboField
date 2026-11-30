@@ -1,6 +1,6 @@
 import {useDispatch, useSelector, useStore} from 'react-redux';
 
-import {BASEMAPS} from './maps.constants';
+import {BASEMAPS, DEFAULT_BASEMAP_ID} from './maps.constants';
 import {isDrawMode} from './maps.helpers';
 import {setCurrentBasemap, updateCustomMap} from './maps.slice';
 import useMapURL from './useMapURL';
@@ -63,7 +63,7 @@ const useMap = () => {
     try {
       let newBasemap;
       let bbox = '';
-      if (!mapId) mapId = 'mapbox.outdoors';
+      if (!mapId) mapId = DEFAULT_BASEMAP_ID;
       newBasemap = BASEMAPS.find(basemap => basemap.id === mapId);
       if (newBasemap === undefined) {
         newBasemap = await Object.values(customMaps).find((basemap) => {

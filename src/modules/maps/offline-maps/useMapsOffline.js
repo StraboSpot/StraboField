@@ -23,7 +23,7 @@ import {addedStatusMessage, removedLastStatusMessage} from '../../home/home.slic
 import {CUSTOM_MAP_SOURCES} from '../custom-maps/customMaps.constants';
 import {canReachMapTiles} from '../custom-maps/customMaps.helpers';
 import {GLYPHS_URL} from '../glyphs/glyphs.constants';
-import {DEFAULT_MAPS} from '../maps.constants';
+import {BASEMAPS, DEFAULT_MAPS} from '../maps.constants';
 import {setCurrentBasemap} from '../maps.slice';
 import useMap from '../useMap';
 import useMapURL from '../useMapURL';
@@ -56,6 +56,11 @@ const useMapsOffline = () => {
 
   /* Derived Variables */
 
+  // The default basemaps' tiles come from the internet, so they go by whether it can be reached. Not by
+  // useIsConnectionAvailable, which says whether the selected database can be, and that may be a LAN server.
+  const isDefaultBasemapOnline = !!isOnline.isInternetReachable;
+  // Whether a default basemap has tiles to draw: always online, and offline only once one has been downloaded
+  const canSetDefaultBasemap = isDefaultBasemapOnline || BASEMAPS.some(map => offlineMaps[map.id]?.count > 0);
   const source = currentBasemap && currentBasemap.source;
   const url = 'file://' + APP_DIRECTORIES.TILE_CACHE;
 
@@ -137,6 +142,9 @@ const useMapsOffline = () => {
     }
     return mapObj.title;
   };
+
+  // Offline, the first default basemap with tiles downloaded to the device, which is Topo if it has them
+  const getOfflineDefaultBasemap = () => BASEMAPS.map(map => offlineMaps[map.id]).find(map => map?.count > 0);
 
   /* Exported Functions */
 
@@ -420,6 +428,15 @@ const useMapsOffline = () => {
     }
   };
 
+  // Puts a default basemap back in place of a custom map: Mapbox Topo online, and offline a downloaded one. With
+  // none downloaded it is Topo anyway, for a caller that cannot leave the custom map as the basemap; one that can
+  // checks canSetDefaultBasemap first.
+  const setDefaultBasemap = async () => {
+    const offlineDefaultMap = !isDefaultBasemapOnline && getOfflineDefaultBasemap();
+    if (offlineDefaultMap) await setOfflineMapTiles(offlineDefaultMap);
+    else await setBasemap(null);
+  };
+
   // Deliberately does not start a preview: this also runs when the device is genuinely offline, where the
   // downloaded tiles are the real basemap and a banner calling them a preview would be wrong.
   const setOfflineMapTiles = async (map) => {
@@ -439,12 +456,16 @@ const useMapsOffline = () => {
   };
 
   // Puts back the basemap the preview replaced, if its tiles can be reached; otherwise the preview is only
-  // cleared. A caller choosing its own next basemap dispatches clearedOfflineMapPreview instead.
+  // cleared. A caller choosing its own next basemap dispatches clearedOfflineMapPreview instead. A map made an
+  // overlay since is drawn over the basemap, never as it, so a default basemap goes back in its place.
   const stopOfflineMapPreview = async () => {
     if (!previewedOfflineMapId) return;
     dispatch(clearedOfflineMapPreview());
     const basemapBeforePreview = customMaps[basemapIdBeforePreview] || {id: basemapIdBeforePreview};
-    if (canReachMapTiles(basemapBeforePreview, isOnline)) await setBasemap(basemapIdBeforePreview);
+    if (basemapBeforePreview.overlay) {
+      if (canSetDefaultBasemap) await setDefaultBasemap();
+    }
+    else if (canReachMapTiles(basemapBeforePreview, isOnline)) await setBasemap(basemapIdBeforePreview);
   };
 
   const switchToOfflineMap = async (mapId) => {
@@ -482,6 +503,7 @@ const useMapsOffline = () => {
 
   return {
     addMapFromDeviceToRedux,
+    canSetDefaultBasemap,
     checkIfTileZipFolderExists,
     checkTileZipFileExistence,
     checkZipStatus,
@@ -491,10 +513,12 @@ const useMapsOffline = () => {
     getSavedMapsFromDevice,
     getThumbnailTilePath,
     initializeSaveMap,
+    isDefaultBasemapOnline,
     moveFiles,
     moveTile,
     renameOfflineMapTiles,
     saveZipMap,
+    setDefaultBasemap,
     setOfflineMapTiles,
     startOfflineMapPreview,
     stopOfflineMapPreview,

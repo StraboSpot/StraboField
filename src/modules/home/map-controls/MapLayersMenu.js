@@ -82,16 +82,20 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
   const currentBasemap = useSelector(state => state.map.currentBasemap);
   const customEndpoint = useSelector(state => state.connections.databaseEndpoint);
   const customMaps = useSelector(state => state.map.customMaps);
-  // The default basemaps are on the internet whichever database is selected. The custom maps listed are the
-  // selected database's, so they follow useIsConnectionAvailable instead.
-  const {isInternetReachable} = useSelector(state => state.connections.isOnline);
   const offlineMaps = useSelector(state => state.offlineMap.offlineMaps);
   const previewedOfflineMapId = useSelector(state => state.offlineMap.previewedOfflineMapId);
 
-  const {setCustomMapIsOverlay, setCustomMapOpacity, setCustomMapOverlayOn} = useCustomMap();
+  const {setCustomMapIsOverlay, setCustomMapOpacity, setCustomMapOverlayOn, showCustomMapAsBasemap} = useCustomMap();
   const isConnectionAvailable = useIsConnectionAvailable();
   const {setBasemap} = useMap();
-  const {getMapTilesBbox, setOfflineMapTiles, stopOfflineMapPreview} = useMapsOffline();
+  const {
+    canSetDefaultBasemap,
+    getMapTilesBbox,
+    isDefaultBasemapOnline,
+    setDefaultBasemap,
+    setOfflineMapTiles,
+    stopOfflineMapPreview,
+  } = useMapsOffline();
 
   /* Local State */
 
@@ -105,10 +109,6 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
   const [opacitiesBeingDragged, setOpacitiesBeingDragged] = useState({});
   // The one map whose options are open, so the list stays a list of maps rather than a stack of control panels
   const [optionsMapIdShown, setOptionsMapIdShown] = useState();
-
-  /* Derived Variables */
-
-  const isDefaultBasemapOnline = isWeb || isInternetReachable;
 
   /* Side Effects */
 
@@ -147,14 +147,12 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
   // A tap switches a custom map on and off as its Basemap/Overlay choice says, never changing that choice
   const onCustomMapPressed = async (customMap, settingsMap, {isOverlayOn, isPreviewed, isShown}) => {
     clearRowStates();
-    // Ending a preview puts back the basemap from before it, as Manage Offline Maps does. No overlay is drawn
-    // during a preview, so showing one ends it too.
-    if (isPreviewed || (previewedOfflineMapId && settingsMap.overlay)) await stopOfflineMapPreview();
-    if (isPreviewed) return;
-    if (settingsMap.overlay) setCustomMapOverlayOn(settingsMap, !isOverlayOn);
-    else if (!isShown) await onSetBasemap(customMap);
+    // Ending a preview puts back the basemap from before it, as Manage Offline Maps does
+    if (isPreviewed) return stopOfflineMapPreview();
+    if (settingsMap.overlay) await setCustomMapOverlayOn(settingsMap, !isOverlayOn);
+    else if (!isShown) await showCustomMapAsBasemap(customMap);
     // Turning the basemap off puts a default one back, or leaves it on when there is none with tiles to draw
-    else if (!isDefaultBasemapOnline && !getOfflineDefaultBasemap()) setMapIdNotTurnedOff(settingsMap.id);
+    else if (!canSetDefaultBasemap) setMapIdNotTurnedOff(settingsMap.id);
     else await setDefaultBasemap();
   };
 
@@ -165,21 +163,6 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
   const onOpacityPicked = (settingsMap, opacity) => {
     setCustomMapOpacity(settingsMap, opacity);
     setOpacitiesBeingDragged({...opacitiesBeingDragged, [settingsMap.id]: undefined});
-  };
-
-  // Picking a map here ends any offline map preview, since both of these set a basemap of their own
-  const onSetBasemap = async (customMap) => {
-    dispatch(clearedOfflineMapPreview());
-    if (isWeb || (isConnectionAvailable && customMap.url)) await setBasemap(customMap.id);
-    else await setOfflineMapTiles(customMap);
-  };
-
-  // Options are only open on a map on screen, and it stays on screen, drawn the other way: the basemap becomes an
-  // overlay over the default basemap, and the overlay becomes the basemap.
-  const onShowAsPicked = async (customMap, settingsMap, isOverlay) => {
-    if (isOverlay) await setDefaultBasemap();
-    setCustomMapIsOverlay(settingsMap, isOverlay);
-    if (!isOverlay) await onSetBasemap(customMap);
   };
 
   const onToggleOptionsShown = (settingsMap) => {
@@ -194,21 +177,10 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
     setMapIdNotTurnedOff(undefined);
   };
 
-  // Offline, the first default basemap with tiles downloaded to the device, which is Topo if it has them
-  const getOfflineDefaultBasemap = () => BASEMAPS.map(map => offlineMaps[map.id]).find(map => map?.count > 0);
-
   // Follows the slider while it is being dragged, so the row and the options keep up with the thumb
   const getOpacityShown = settingsMap => opacitiesBeingDragged[settingsMap.id] ?? getOverlayOpacity(settingsMap);
 
   const isCurrentBasemap = map => !!currentBasemap?.id && map.id === currentBasemap.id;
-
-  // Puts a default basemap back in place of a custom map: Mapbox Topo online, and offline a downloaded one. With
-  // none downloaded it is Topo anyway, since a map made an overlay cannot stay the basemap too.
-  const setDefaultBasemap = async () => {
-    const offlineDefaultMap = !isDefaultBasemapOnline && getOfflineDefaultBasemap();
-    if (offlineDefaultMap) await setOfflineMapTiles(offlineDefaultMap);
-    else await setBasemap(null);
-  };
 
   const setMap = async (map) => {
     dispatch(clearedOfflineMapPreview());
@@ -357,7 +329,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
           >
             {map.title || map.name}
           </ListItem.Title>
-          {!isInternetReachable
+          {!isDefaultBasemapOnline
             && <ListItem.Subtitle style={{paddingTop: 5}}>({map.count} tiles)</ListItem.Subtitle>}
         </ListItem.Content>
         {/* Only offline, where a default basemap is its downloaded tiles and so has an area to go to. Online it
@@ -388,7 +360,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
           </Text>
           <SwitchWrapper
             accessibilityLabel={'Draw this map over the basemap instead of as the basemap'}
-            onValueChange={val => onShowAsPicked(customMap, settingsMap, val)}
+            onValueChange={val => setCustomMapIsOverlay(customMap, settingsMap, val)}
             value={!!settingsMap.overlay}
           />
           <Text style={[commonStyles.listItemSubtitle, overlayLabelStyle, !!settingsMap.overlay && pickedLabelStyle]}>
