@@ -1,0 +1,7 @@
+# Main menu -> Spots -> Spot ${SPOT} -> its Samples page, where sample ${SAMPLE} is listed. The Spots list shows only
+# top-level Spots, so a Sample Spot is reached through its parent.
+appId: org.StraboSpot2
+---
+- runFlow: { file: open-spot-from-list.yaml, env: { SPOT: "${SPOT}" } }
+- tapOn: { id: "notebook-footer-samples" }
+- assertVisible: "${SAMPLE}"
