@@ -16,11 +16,11 @@ const useMap = () => {
   const dispatch = useDispatch();
   const customDatabaseEndpoint = useSelector(state => state.connections.databaseEndpoint);
   const customMaps = useSelector(state => state.map.customMaps);
-  const store = useStore();
 
   const {getMyMapsBboxCoords} = useMapCoords();
   const {buildStyleURL} = useMapURL();
   const {getTileBaseUrl} = useServerRequests();
+  const store = useStore();
 
   /* Internal Functions */
 
@@ -48,15 +48,6 @@ const useMap = () => {
     url = customDatabaseEndpoint.isSelected ? url + '/zipcount' : STRABO_APIS.TILE_COUNT;
     console.log(url + '?extent=' + extentString + '&zoom=' + zoomLevel);
     return url + '?extent=' + extentString + '&zoom=' + zoomLevel;
-  };
-
-  // The extent of a My Maps map that has none yet, fetched and kept without waiting for the map to be shown. Its
-  // thumbnail is taken from it, and a map listed but never opened would otherwise show only its map type. Quiet, as
-  // a list asks for every map in it at once. Mirrors setBasemap, which does not ask a custom database endpoint.
-  const storeMissingCustomMapBbox = async (map) => {
-    if (customDatabaseEndpoint.isSelected) return;
-    const bbox = await getMyMapsBboxCoords(map, true);
-    if (bbox) storeCustomMapBbox(map.id, bbox);
   };
 
   const setBasemap = async (mapId) => {
@@ -97,6 +88,15 @@ const useMap = () => {
     catch (err) {
       console.warn('Error in setBasemap', err);
     }
+  };
+
+  // The extent of a My Maps map that has none yet, fetched and kept without waiting for the map to be shown. Its
+  // thumbnail is taken from it, and a map listed but never opened would otherwise show only its map type. Quiet, as
+  // a list asks for every map in it at once. Mirrors setBasemap, which does not ask a custom database endpoint.
+  const storeMissingCustomMapBbox = async (map) => {
+    if (customDatabaseEndpoint.isSelected) return;
+    const bbox = await getMyMapsBboxCoords(map, true);
+    if (bbox) storeCustomMapBbox(map.id, bbox);
   };
 
   return {
