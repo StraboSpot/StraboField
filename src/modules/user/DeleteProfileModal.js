@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Pressable, Text, View} from 'react-native';
+import {Platform, Pressable, Text, View} from 'react-native';
 
 import {Input} from '@rn-vui/base';
 import {Base64} from 'js-base64';
@@ -140,7 +140,9 @@ const DeleteProfileModal = ({email, isDeleteProfileModalVisible, setDeleteProfil
                 <Text>DELETE</Text>
               </Pressable>
             </View>
-            <Text style={{textAlign: 'center', margin: 5}}>Long press to delete</Text>
+            <Text style={{textAlign: 'center', margin: 5}}>
+              {Platform.OS === 'web' ? 'Click and hold' : 'Long press'} to delete
+            </Text>
           </View>
         )}
 
