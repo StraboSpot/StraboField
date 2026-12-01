@@ -7,7 +7,6 @@ import {useDispatch, useSelector} from 'react-redux';
 import ModalWrapper from './ModalWrapper';
 import overlayStyles from './overlay.styles';
 import {setIsProjectLoadSelectionModalVisible, setIsStatusMessagesModalVisible} from '../../../modules/home/home.slice';
-import {MAIN_MENU_ITEMS} from '../../../modules/main-menu-panel/mainMenu.constants';
 import DatasetPreferences from '../../../modules/project/datasets/DatasetPreferences';
 import LottieAnimations from '../../../utils/animations/LottieAnimations';
 import {isEmpty} from '../../helpers';
@@ -19,9 +18,9 @@ const StatusModal = () => {
   const dispatch = useDispatch();
   const currentProjectId = useSelector(state => state.project.project?.id);
   const isModalLoading = useSelector(state => state.home.loading.modal);
+  const isProjectLoad = useSelector(state => state.home.isProjectLoadStatus);
   const isProjectLoadSelectionModalVisible = useSelector(state => state.home.isProjectLoadSelectionModalVisible);
   const isStatusMessagesModalVisible = useSelector(state => state.home.isStatusMessagesModalVisible);
-  const mainMenuPageVisible = useSelector(state => state.mainMenu.mainMenuPageVisible);
   const mapImportProgress = useSelector(state => state.home.mapImportProgress);
   const statusMessages = useSelector(state => state.home.statusMessages);
 
@@ -34,12 +33,11 @@ const StatusModal = () => {
   // Match the actual failure headlines the flows emit ('Error ...', 'Download/Upload Failed!') without tripping on
   // benign progress lines like 'Failed Images: 0/5'.
   const isError = statusMessages.some(msg => /^(Error|Failed)|Failed!/i.test(msg));
-  const isLoadingProject = mainMenuPageVisible !== MAIN_MENU_ITEMS.MANAGE_PROJECT.DATASETS;
   // Web is entered with the project already chosen, so the download's status lines are never the point there — the
   // dataset preferences are. They wait for the load to finish, as the project they list arrives only at its end, and a
   // failed load shows its error instead. Deriving this instead of storing it keeps it true while the modal animates
   // closed, where resetting it used to flash the status view for a frame.
-  const isWebProjectLoad = Platform.OS === 'web' && isLoadingProject;
+  const isWebProjectLoad = Platform.OS === 'web' && isProjectLoad;
   const isShowingDatasetPreferences = isDatasetPreferencesSelected || (isWebProjectLoad && !isModalLoading && !isError);
   const isShowingStatusMessages = !isWebProjectLoad || isError;
   // A non-empty label means an offline-map import phase (unzipping or moving tiles) is running, so show the bar.
@@ -56,7 +54,7 @@ const StatusModal = () => {
 
   useEffect(() => {
     setIsDatasetPreferencesSelected(false);
-  }, [isStatusMessagesModalVisible, isLoadingProject]);
+  }, [isStatusMessagesModalVisible, isProjectLoad]);
 
   /* Logic Helpers */
 
@@ -118,10 +116,10 @@ const StatusModal = () => {
           )}
         </View>
       )}
-      {!isModalLoading && !isError && isLoadingProject && !isShowingDatasetPreferences && (
+      {!isModalLoading && !isError && isProjectLoad && !isShowingDatasetPreferences && (
         <OutlineButton onPress={() => setIsDatasetPreferencesSelected(true)} title={'Show Datasets'}/>
       )}
-      {isShowingDatasetPreferences && isLoadingProject && <DatasetPreferences/>}
+      {isShowingDatasetPreferences && isProjectLoad && <DatasetPreferences/>}
     </ModalWrapper>
   );
 };

@@ -8,6 +8,7 @@ import {useAutoSaveNow} from './useAutoSave';
 import {
   addedStatusMessage,
   clearedStatusMessages,
+  openedProjectLoadStatusModal,
   removedLastStatusMessage,
   setIsProjectLoadSelectionModalVisible,
   setIsStatusMessagesModalVisible,
@@ -57,6 +58,7 @@ const useDownload = () => {
   const {activeDatasetsIds, project, targetDatasetId} = useSelector(state => state.project);
   const spots = useSelector(state => state.spot.spots);
   const encodedLogin = useSelector(state => state.user.encoded_login);
+  const isStatusMessagesModalVisible = useSelector(state => state.home.isStatusMessagesModalVisible);
   const {endpoint, isSelected} = useSelector(state => state.connections.databaseEndpoint);
 
   const {autoSaveNow} = useAutoSaveNow();
@@ -362,8 +364,7 @@ const useDownload = () => {
       // Saved before the status modal opens, so a failure's question never shows over it
       const {hasFailed, hasSaved} = await autoSaveNow();
       if (hasFailed && !await confirmDownloadWithoutBackup()) return false;
-      dispatch(setIsStatusMessagesModalVisible(true));
-      dispatch(setLoadingStatus({view: 'modal', bool: true}));
+      dispatch(openedProjectLoadStatusModal());
       if (hasSaved) dispatch(addedStatusMessage('Saved a backup of the current project to the device.'));
       if (hasFailed) dispatch(addedStatusMessage('Could not save a backup of the current project to the device.'));
       dispatch(addedStatusMessage(`Downloading Project: ${projectName}`));
@@ -406,7 +407,8 @@ const useDownload = () => {
       imagesFailedCount = 0;
       dispatch(setLoadingStatus({view: 'modal', bool: true}));
       dispatch(clearedStatusMessages());
-      dispatch(setIsStatusMessagesModalVisible(true));
+      // Already open when started from a project load's dataset preferences, which reopening would replace
+      if (!isStatusMessagesModalVisible) dispatch(setIsStatusMessagesModalVisible(true));
       dispatch(addedStatusMessage('Checking for needed images...'));
       const datasetSpots = (dataset.spotIds || []).map(id => spots[id]).filter(Boolean);
       const spotImages = await gatherNeededImages(datasetSpots, dataset);
