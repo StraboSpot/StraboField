@@ -19,9 +19,9 @@ import {store} from '../../../store/ConfigureStore';
 import {
   addedStatusMessage,
   clearedStatusMessages,
+  openedProjectLoadStatusModal,
   resetMapImportProgress,
   setIsProjectLoadSelectionModalVisible,
-  setIsStatusMessagesModalVisible,
   setLoadingStatus,
   setMapImportProgress,
   setStatusMessageModalTitle,
@@ -179,8 +179,7 @@ const usePreparedProjects = () => {
     if (Platform.OS === 'ios') await new Promise(resolve => setTimeout(resolve, MODAL_TRANSITION_DELAY));
     dispatch(clearedStatusMessages());
     dispatch(setStatusMessageModalTitle(projectName));
-    dispatch(setIsStatusMessagesModalVisible(true));
-    dispatch(setLoadingStatus({view: 'modal', bool: true}));
+    dispatch(openedProjectLoadStatusModal());
   };
 
   const reportFailure = (err, action) => {

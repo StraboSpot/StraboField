@@ -25,30 +25,33 @@ const ShortcutButtons = ({openNotebookPanel}) => {
 
   /* Data Hooks */
 
+  const {confirmEndMapEditing, isMapEditing} = useContext(MapEditContext);
+  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
+
   const dispatch = useDispatch();
   const activeModal = useSelector(state => state.home.activeModal);
+  const datasets = useSelector(state => state.project.datasets);
   const isCameraOrientationWarningHidden = useSelector(
     state => state.home.hiddenWarnings[DISMISSIBLE_WARNINGS.CAMERA_ORIENTATION]);
   const preferences = useSelector(state => state.project.project?.preferences) || {};
-  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
-  const {confirmEndMapEditing, isMapEditing} = useContext(MapEditContext);
+  const targetDatasetId = useSelector(state => state.project.targetDatasetId);
 
   const {launchCameraFromNotebook} = useImages();
   const {isLocationAvailable, setPointAtCurrentLocation, showLocationError} = useMapLocation();
   const {hasCameraPermission} = usePermissions();
-  const {discardSpot} = useSpots();
   const {isTargetDatasetMissing, shortcutSwitchPositions} = useShortcutSwitches();
+  const {discardSpot} = useSpots();
   const toast = useToast();
 
   /* Local State */
-
-  const [isOrientationWarningVisible, setIsOrientationWarningVisible] = useState(false);
-  const [isSketchModalVisible, setIsSketchModalVisible] = useState(false);
 
   // The Spot the sketch shortcut makes up front, and the Spot number it took, held until the sketch is either
   // saved or abandoned. Its location has to be taken before the canvas opens, since asking for it on save could
   // lose a finished sketch to a GPS failure.
   const pendingSketchSpotRef = useRef(null);
+
+  const [isOrientationWarningVisible, setIsOrientationWarningVisible] = useState(false);
+  const [isSketchModalVisible, setIsSketchModalVisible] = useState(false);
 
   /* Event Handlers */
 
@@ -80,7 +83,8 @@ const ShortcutButtons = ({openNotebookPanel}) => {
         dispatch(editedSpotImages(newImages));
         toast.show(
           imagesSavedLength + ' photo' + (imagesSavedLength === 1 ? '' : 's') + ' saved in new Spot '
-          + point.properties.name, {type: 'success'},
+          + point.properties.name + '\nin Dataset ' + datasets?.[targetDatasetId]?.name,
+          {duration: 4000, textStyle: {fontWeight: 'bold', paddingLeft: 5, textAlign: 'center'}, type: 'success'},
         );
         openNotebookPanel(PAGE_KEYS.IMAGES);
       }

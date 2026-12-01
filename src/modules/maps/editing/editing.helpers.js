@@ -173,13 +173,16 @@ export const getScreenPolygonWidth = (screenCoords) => {
 };
 
 // Slice a line feature into two at an added vertex point, returning the two cleaned line features
-// (geometry only). The caller assigns identity and properties to each resulting Spot.
+// (geometry only). The caller assigns identity and properties to each resulting Spot. Returns null when either half
+// would have no length, as a cut at an endpoint or along a run of one repeated point does: an invisible line saved as
+// a Spot of its own.
 export const splitLineAtVertex = (lineFeature, vertexAdded) => {
   const lineCoords = turf.getCoords(lineFeature);
   const endPoint1 = turf.point(lineCoords[0]);
   const endPoint2 = turf.point(lineCoords[lineCoords.length - 1]);
   const lineSplit1 = turf.cleanCoords(turf.lineSlice(endPoint1, vertexAdded, lineFeature));
   const lineSplit2 = turf.cleanCoords(turf.lineSlice(vertexAdded, endPoint2, lineFeature));
+  if (turf.length(lineSplit1) === 0 || turf.length(lineSplit2) === 0) return null;
   return [lineSplit1, lineSplit2];
 };
 

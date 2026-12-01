@@ -26,7 +26,7 @@ import useMapCoords from '../view/useMapCoords';
 // be at least MIN_POLYGON_WIDTH_PIXELS thick, which for a drawn shape is about half its narrower side.
 const MIN_LINE_EXTENT_PIXELS = 10;
 const MIN_POLYGON_WIDTH_PIXELS = 5;
-const TOO_SMALL_MESSAGE = 'Too Small to Draw!\nDraw a larger line or area.';
+const TOO_SMALL_MESSAGE = 'Too small to draw.\nDraw a larger line or area.';
 
 const useMapDraw = ({applySelectingMode, mapMode, mapRef, onEndDrawPressed, selectingMode}) => {
   /* Data Hooks */
