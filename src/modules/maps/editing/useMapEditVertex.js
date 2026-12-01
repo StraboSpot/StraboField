@@ -456,14 +456,9 @@ const useMapEditVertex = ({
 
   const splitLine = async (e, spotEditingCopy, spotToEdit, vertexSelected) => {
     console.log('Splitting Line...', e, spotEditingCopy, spotToEdit, vertexSelected);
-    let vertexAdded = {};
-    if (currentImageBasemap || stratSection) {
-      spotEditingCopy = convertImagePixelsToLatLong(spotEditingCopy);
-      [spotEditingCopy, vertexAdded] = getFeatureWithNewVertex(e, spotEditingCopy);
-    }
-    else {
-      [spotEditingCopy, vertexAdded] = getFeatureWithNewVertex(e, spotEditingCopy);
-    }
+    if (currentImageBasemap || stratSection) spotEditingCopy = convertImagePixelsToLatLong(spotEditingCopy);
+    let vertexAdded;
+    [spotEditingCopy, vertexAdded] = getFeatureWithNewVertex(e, spotEditingCopy);
     console.log('feature w new vertex', spotEditingCopy);
     console.log('new vertex', vertexAdded);
 
