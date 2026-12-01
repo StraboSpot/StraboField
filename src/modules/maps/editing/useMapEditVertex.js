@@ -3,6 +3,7 @@ import {Platform} from 'react-native';
 
 import * as turf from '@turf/turf';
 import proj4 from 'proj4';
+import {useToast} from 'react-native-toast-notifications';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {getNewId, getNewUUID, isEmpty} from '../../../shared/helpers';
@@ -35,6 +36,7 @@ const useMapEditVertex = ({
   /* Data Hooks */
 
   const dispatch = useDispatch();
+  const toast = useToast();
   const currentImageBasemap = useSelector(state => state.map.currentImageBasemap);
   const stratSection = useSelector(state => state.map.stratSection);
   const vertexEndCoords = useSelector(state => state.map.vertexEndCoords);
@@ -466,7 +468,12 @@ const useMapEditVertex = ({
     console.log('new vertex', vertexAdded);
 
     // Get geometries for split lines
-    const [lineSplit1, lineSplit2] = splitLineAtVertex(spotEditingCopy, vertexAdded);
+    const lineSplits = splitLineAtVertex(spotEditingCopy, vertexAdded);
+    if (!lineSplits) {
+      toast.show('Can\'t split at the end of a line.\nPress farther along the line.');
+      return;
+    }
+    const [lineSplit1, lineSplit2] = lineSplits;
     console.log('Split Line 1 Geometry', lineSplit1.geometry);
     console.log('Split Line 2 Geometry', lineSplit2.geometry);
 
