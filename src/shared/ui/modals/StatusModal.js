@@ -36,9 +36,12 @@ const StatusModal = () => {
   const isError = statusMessages.some(msg => /^(Error|Failed)|Failed!/i.test(msg));
   const isLoadingProject = mainMenuPageVisible !== MAIN_MENU_ITEMS.MANAGE_PROJECT.DATASETS;
   // Web is entered with the project already chosen, so the download's status lines are never the point there — the
-  // dataset preferences are. Deriving this instead of storing it keeps the status view out of a web project load
-  // entirely, including the frame it used to flash while the modal animated closed.
-  const isShowingDatasetPreferences = isDatasetPreferencesSelected || (Platform.OS === 'web' && isLoadingProject);
+  // dataset preferences are. They wait for the load to finish, as the project they list arrives only at its end, and a
+  // failed load shows its error instead. Deriving this instead of storing it keeps it true while the modal animates
+  // closed, where resetting it used to flash the status view for a frame.
+  const isWebProjectLoad = Platform.OS === 'web' && isLoadingProject;
+  const isShowingDatasetPreferences = isDatasetPreferencesSelected || (isWebProjectLoad && !isModalLoading && !isError);
+  const isShowingStatusMessages = !isWebProjectLoad || isError;
   // A non-empty label means an offline-map import phase (unzipping or moving tiles) is running, so show the bar.
   const isImportingMaps = isModalLoading && !isEmpty(mapImportProgress?.label);
 
@@ -106,7 +109,9 @@ const StatusModal = () => {
               </Text>
             </View>
           )}
-          <Text style={overlayStyles.statusMessageText}>{statusMessages.join('\n')}</Text>
+          {isShowingStatusMessages && (
+            <Text style={overlayStyles.statusMessageText}>{statusMessages.join('\n')}</Text>
+          )}
         </View>
       )}
       {!isModalLoading && !isError && isLoadingProject && !isShowingDatasetPreferences && (
