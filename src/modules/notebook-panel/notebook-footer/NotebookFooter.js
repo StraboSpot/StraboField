@@ -32,6 +32,7 @@ const NotebookFooter = ({
                         }) => {
   /* Data Hooks */
 
+  const isOwner = useSelector(state => state.project.project?.isOwner);
   const notebookPagesOn = useSelector(state => state.notebook.notebookPagesOn);
   const pagesState = useSelector(state => state.notebook.visibleNotebookPagesStack);
   const spot = useSelector(state => state.spot.selectedSpot);
@@ -59,8 +60,10 @@ const NotebookFooter = ({
   const notebookPagesValidOn = notebookPagesOn.filter(i => pagesToShow.find(p => p.key === i));
   const notebookPageVisible = !isEmpty(pagesState) && pagesState.slice(-1)[0];
   const sampleIGSN = selectedSample?.[SAMPLE_IGSN_KEY];
-  // Viewing an existing IGSN is fine read-only; getting one would change the sample
-  const isGetIGSNHidden = !sampleIGSN && isReadOnly;
+  // Anyone may view an existing IGSN, but getting one registers and changes the sample, which only the project
+  // owner may do and only when the Spot is not read only. A project with no isOwner, from before the server sent
+  // it, is taken to be the user's own.
+  const isGetIGSNHidden = !sampleIGSN && (isOwner === false || isReadOnly);
   // The notebook is only about 400 wide even on a tablet, too narrow for three titles beside their icons, so each
   // icon goes above a shorter title
   const sampleButtonProps = {
@@ -196,7 +199,7 @@ const NotebookFooter = ({
           autoStart={isUploadAutoStart}
           closeModal={closeUploadModal}
           isVisible={isUploadModalVisible}
-          onAfterUploadActionPressed={() => openUploadedSamplePage(selectedSample.id)}
+          onAfterUploadActionPressed={() => openUploadedSamplePage(selectedSample.id, spot?.properties?.id)}
         />
       )}
     </View>

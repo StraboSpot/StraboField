@@ -1,4 +1,5 @@
 import React from 'react';
+import {Linking} from 'react-native';
 
 import {configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
@@ -33,7 +34,9 @@ beforeEach(() => mockToastShow.mockClear());
 const markReadOnly = (datasets, readOnlyDatasetsIds) => Object.fromEntries(Object.entries(datasets).map(
   ([id, dataset]) => [id, readOnlyDatasetsIds.includes(dataset.id) ? {...dataset, isReadOnly: true} : dataset]));
 
-const renderSamplesApi = ({datasets, readOnlyDatasetsIds = [], selectedAttributes = [], selectedSpot = {}, spots, tags = []}) => {
+const renderSamplesApi = ({
+  datasets, projectOwnerId, readOnlyDatasetsIds = [], selectedAttributes = [], selectedSpot = {}, spots, tags = [], user,
+}) => {
   const store = configureStore({
     preloadedState: {
       home: {activeModal: null, hiddenWarnings: {}, loading: {home: false}},
@@ -41,12 +44,13 @@ const renderSamplesApi = ({datasets, readOnlyDatasetsIds = [], selectedAttribute
       project: {
         activeDatasetsIds: [12, 13],
         datasets: markReadOnly(datasets, readOnlyDatasetsIds),
-        project: {reports: [], tags: tags},
+        project: {owner_straboUserId: projectOwnerId, reports: [], tags: tags},
         sampleSpotIdsToUpload: [],
         selectedTag: {},
         targetDatasetId: 13,
       },
       spot: {recentViews: [], selectedAttributes: selectedAttributes, selectedSpot: selectedSpot, spots: spots},
+      ...(user && {user: {...userReducer(undefined, {type: 'init'}), ...user}}),
     },
     reducer: {
       connections: connectionsReducer,
@@ -235,5 +239,45 @@ describe('deleteRichSample', () => {
     expect(state.spot.spots).toEqual(spots);
     expect(state.project.datasets).toEqual(markReadOnly(datasets, [12]));
     expect(mockToastShow).toHaveBeenCalledWith(expect.stringContaining('Unable to delete'), expect.anything());
+  });
+});
+
+// The page lives under whoever owns the dataset holding the sample, not whoever is looking at it
+describe('openSamplePage', () => {
+  const viewer = {encoded_login: 'login', straboUserId: 7};
+
+  beforeEach(() => {
+    jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    Linking.openURL.mockClear();
+  });
+
+  const pressIGSN = async (renderArgs, uploadSpotId = sampleId) => {
+    const {samplesApi} = renderSamplesApi({spots: {}, user: viewer, ...renderArgs});
+    await ReactTestRenderer.act(async () => {
+      await samplesApi.openSamplePage(sampleId, jest.fn(), uploadSpotId);
+    });
+  };
+
+  it('opens a sample in a collaborator\'s dataset under that collaborator', async () => {
+    await pressIGSN({datasets: {12: {id: 12, owner_straboUserId: 9, spotIds: [sampleId]}}, projectOwnerId: 7});
+    expect(Linking.openURL).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/9/${sampleId}$`)));
+  });
+
+  it('finds the owner from the parent Spot for a sample kept on it', async () => {
+    await pressIGSN({datasets: {12: {id: 12, owner_straboUserId: 9, spotIds: [parentId]}}}, parentId);
+    expect(Linking.openURL).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/9/${sampleId}$`)));
+  });
+
+  it('falls back to the project owner for a dataset saved without its owner', async () => {
+    await pressIGSN({datasets: {12: {id: 12, spotIds: [sampleId]}}, projectOwnerId: 5});
+    expect(Linking.openURL).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/5/${sampleId}$`)));
+  });
+
+  it('opens the page after an upload under the dataset owner', () => {
+    const {samplesApi} = renderSamplesApi({
+      datasets: {12: {id: 12, owner_straboUserId: 9, spotIds: [parentId]}}, spots: {}, user: viewer,
+    });
+    samplesApi.openUploadedSamplePage(sampleId, parentId);
+    expect(Linking.openURL).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/9/${sampleId}$`)));
   });
 });

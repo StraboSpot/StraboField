@@ -61,8 +61,7 @@ const SampleListItem = ({
 
   const handleLinkIconPressed = () => openStraboSampleWebPage(sampleMetadata.strabosamples_id, holdingSpotId);
 
-  const handleIGSNButtonPressed = () => openSamplePage(sampleMetadata.id, startUploadFromStatus,
-    sample.properties?.isSample ? sample.properties.id : parentSpot?.properties?.id);
+  const handleIGSNButtonPressed = () => openSamplePage(sampleMetadata.id, startUploadFromStatus, holdingSpotId);
 
   // A caller with its own onChecked takes the press instead of the tag write, and gets the parent Spot too
   // since a legacy sample carries no id of its own that means anything outside it
@@ -140,7 +139,7 @@ const SampleListItem = ({
           autoStart={isUploadAutoStart}
           closeModal={closeUploadModal}
           isVisible={isUploadModalVisible}
-          onAfterUploadActionPressed={() => openUploadedSamplePage(sampleMetadata.id)}
+          onAfterUploadActionPressed={() => openUploadedSamplePage(sampleMetadata.id, holdingSpotId)}
         />
       )}
     </>

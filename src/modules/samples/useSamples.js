@@ -20,6 +20,7 @@ import alert from '../../shared/ui/alert';
 import {hasValidCoords} from '../maps/maps.helpers';
 import {setNotebookPageVisible} from '../notebook-panel/notebook.slice';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
+import {getDatasetOwnerId} from '../project/projects.helpers';
 import {addedNewSpotIdToDataset, addedSampleSpotIdToUpload} from '../project/projects.slice';
 import useProject from '../project/useProject';
 import {isOnGeoMap} from '../spots/spots.helpers';
@@ -38,7 +39,9 @@ const useSamples = () => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
+  const datasets = useSelector(state => state.project.datasets);
   const encodedLogin = useSelector(state => state.user?.encoded_login);
+  const projectOwnerId = useSelector(state => state.project.project?.owner_straboUserId);
   const sampleSpotIdsToUpload = useSelector(state => state.project.sampleSpotIdsToUpload);
   const selectedAttributes = useSelector(state => state.spot.selectedAttributes);
   const selectedSpot = useSelector(state => state.spot.selectedSpot);
@@ -228,6 +231,14 @@ const useSamples = () => {
     return true;
   };
 
+  // strabospot.org keeps a sample's page under whoever owns the dataset holding the Spot it is uploaded with, which in
+  // a shared project may not be the user: a collaborator viewing an IGSN, or the project owner viewing one in a
+  // collaborator's dataset. A dataset saved before the server sent its owner falls back to the project's, and with
+  // neither known it is the user's own.
+  const getSampleOwnerId = spotId => getDatasetOwnerId(datasets?.[getDatasetIdFromSpotId(spotId)], projectOwnerId);
+
+  const openSampleUrl = (sampleId, ownerId) => Linking.openURL(`${SAMPLES_PATHS.WEB_SAMPLE}${ownerId}/${sampleId}`);
+
   // IGSNs are minted and sent to SESAR on strabospot.org, which can only work from what has been uploaded there.
   // A guest has no account to upload to. A legacy sample is saved, and so uploaded, as part of its parent Spot, so
   // pass that Spot's id as uploadSpotId.
@@ -239,16 +250,20 @@ const useSamples = () => {
         [{text: 'Not Now', style: 'cancel'}, {text: 'Upload', onPress: startUpload}]);
       return;
     }
-    const userId = await getStraboUserId();
-    if (userId) openUploadedSamplePage(sampleId, userId);
+    const datasetOwnerId = getSampleOwnerId(uploadSpotId);
+    const ownerId = isEmpty(datasetOwnerId) ? await getStraboUserId() : datasetOwnerId;
+    if (ownerId) openSampleUrl(sampleId, ownerId);
     else {
       alert('Sample Page Unavailable',
         'Your StraboSpot account details could not be loaded. Check your connection and try again.');
     }
   };
 
-  const openUploadedSamplePage = (sampleId, userId = straboUserId) => (
-    Linking.openURL(`${SAMPLES_PATHS.WEB_SAMPLE}${userId}/${sampleId}`));
+  // After an upload, so the user's id is already loaded for when the dataset's owner isn't known
+  const openUploadedSamplePage = (sampleId, uploadSpotId = sampleId) => {
+    const datasetOwnerId = getSampleOwnerId(uploadSpotId);
+    openSampleUrl(sampleId, isEmpty(datasetOwnerId) ? straboUserId : datasetOwnerId);
+  };
 
   const unlinkSample = () => {
     saveSelectedSample(getUnlinkedSample(getSelectedSample()));
