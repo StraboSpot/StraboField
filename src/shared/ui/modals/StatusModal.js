@@ -47,12 +47,16 @@ const StatusModal = () => {
 
   /* Side Effects */
 
+  // A project has been opened, so there is no longer one to choose
   useEffect(() => {
     if (isProjectLoadSelectionModalVisible && !isEmpty(currentProjectId)) {
       dispatch(setIsProjectLoadSelectionModalVisible(false));
     }
+  }, [currentProjectId, dispatch, isProjectLoadSelectionModalVisible]);
+
+  useEffect(() => {
     setIsDatasetPreferencesSelected(false);
-  }, [isStatusMessagesModalVisible, isLoadingProject, dispatch, isProjectLoadSelectionModalVisible]);
+  }, [isStatusMessagesModalVisible, isLoadingProject]);
 
   /* Logic Helpers */
 
