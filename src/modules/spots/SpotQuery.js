@@ -8,12 +8,14 @@ import {
   FILTER_LABELS,
   FILTER_LABELS_SINGULAR,
   IMAGE_DATA_FILTERS,
+  IMAGE_SOURCE_FILTERS,
   IMAGE_TYPE_FILTERS,
   PICKER_KEYS,
   SAMPLE_DATA_FILTERS,
   SORT_ORDER,
   SPOT_DATA_FILTERS,
 } from './spots.constants';
+import {canFiltersShowMemoImages, getImageSourcesShown} from './spots.helpers';
 import useSpots from './useSpots';
 import {isEmpty} from '../../shared/helpers';
 import ListQueryBar from '../../shared/ui/ListQueryBar';
@@ -25,6 +27,8 @@ const SpotQuery = ({
                      activeSpots,
                      isImagesSearch,
                      isSamplesSearch,
+                     reports,
+                     setReportsFiltered,
                      setScopeText,
                      setSpotsSorted,
                    }) => {
@@ -78,8 +82,9 @@ const SpotQuery = ({
     .filter(filter => filter !== FILTERS.QAQC || isTestingMode)
     .map(filter => FILTER_LABELS[filter]);
   const imageDataFilters = IMAGE_DATA_FILTERS.map(filter => FILTER_LABELS[filter]);
+  const imageSourceFilters = IMAGE_SOURCE_FILTERS.map(filter => FILTER_LABELS[filter]);
   const sampleDataFilters = SAMPLE_DATA_FILTERS.map(filter => FILTER_LABELS[filter]);
-  // Each page gets its own filter set: Spots have the Map/Spot Data groups, Images add an Image Data group,
+  // Each page gets its own filter set: Spots have the Map/Spot Data groups, Images add Source and Image Data groups,
   // Samples add a Sample Data group; all start with the two location filters.
   let filterOptions = [FILTER_LABELS[FILTERS.RECENT_VIEWS], FILTER_LABELS[FILTERS.MAP_EXTENT]];
   if (pageKey === PICKER_KEYS.SPOTS) {
@@ -92,15 +97,30 @@ const SpotQuery = ({
     ];
   }
   else if (pageKey === PICKER_KEYS.IMAGES) {
-    filterOptions = [...filterOptions, {header: 'Image Data'}, ...imageDataFilters];
+    filterOptions = [
+      ...filterOptions,
+      {header: 'Source'},
+      ...imageSourceFilters,
+      {header: 'Image Data'},
+      ...imageDataFilters,
+    ];
   }
   else if (pageKey === PICKER_KEYS.SAMPLES) {
     filterOptions = [...filterOptions, {header: 'Sample Data'}, ...sampleDataFilters];
   }
-  // Filters are multi-select and combine as an intersection, except the Map group, where a Spot is mapped in only
-  // one place, so its filters combine as a union; stored as an array of view keys (empty = all).
+  // Filters are multi-select and combine as an intersection, except the Map and Source groups, where a Spot is mapped
+  // in only one place and an image is in only one Spot, Sample or memo, so their filters combine as a union; stored as
+  // an array of view keys (empty = all).
   const pageFilter = listFilters?.[pageKey];
   const activeFilters = Array.isArray(pageFilter) ? pageFilter : [];
+  // The Image Data filters that are active, each as a test an image has to pass
+  const imagePredicates = {
+    [FILTERS.DESCRIPTION]: image => !isEmpty(image.caption),
+    [FILTERS.PHOTO]: image => image.image_type === 'photo',
+    [FILTERS.SKETCH]: image => image.image_type === 'sketch',
+  };
+  const activeImagePredicates = Object.entries(imagePredicates)
+    .filter(([filter]) => activeFilters.includes(filter)).map(([, predicate]) => predicate);
   // The sort is kept per page in Redux too, so the list comes back in the same order.
   const isReverseSort = !!listSorts?.[pageKey]?.isReverse;
   const sortOrder = listSorts?.[pageKey]?.order || SORT_ORDER.DATE_CREATED;
@@ -112,12 +132,14 @@ const SpotQuery = ({
   useLayoutEffect(() => {
     let gotSpotsFiltered = activeSpots;
     // Each active filter narrows the set further, so the result is the intersection of them all.
+    // Sample Spots aren't drawn on the map, so a Sample is in the extent when its parent is, and it counts as viewed
+    // when its parent was as well as when it was opened itself
     if (activeFilters.includes(FILTERS.MAP_EXTENT)) {
-      const extentIds = new Set(getSpotsInMapExtent().filter(Boolean).map(s => s.properties.id.toString()));
+      const extentIds = getIdsWithSampleIds(getSpotsInMapExtent());
       gotSpotsFiltered = gotSpotsFiltered.filter(s => extentIds.has(s.properties.id.toString()));
     }
     if (activeFilters.includes(FILTERS.RECENT_VIEWS)) {
-      const recentIds = new Set(getRecentSpots().filter(Boolean).map(s => s.properties.id.toString()));
+      const recentIds = getIdsWithSampleIds(getRecentSpots());
       gotSpotsFiltered = gotSpotsFiltered.filter(s => recentIds.has(s.properties.id.toString()));
     }
     // Map filters keep Spots mapped in any of the checked places.
@@ -145,17 +167,13 @@ const SpotQuery = ({
     });
     // The Images page's Image Data filters narrow to matching images (all active must pass), dropping Spots with none.
     if (isImagesSearch) {
-      const imagePredicates = {
-        [FILTERS.DESCRIPTION]: image => !isEmpty(image.caption),
-        [FILTERS.PHOTO]: image => image.image_type === 'photo',
-        [FILTERS.SKETCH]: image => image.image_type === 'sketch',
-      };
-      const activeImagePredicates = Object.entries(imagePredicates)
-        .filter(([filter]) => activeFilters.includes(filter)).map(([, predicate]) => predicate);
+      // Source filters keep the Spots and Samples checked; with only In Memos checked, no Spot is left
+      const sourcesShown = getImageSourcesShown(activeFilters);
+      gotSpotsFiltered = gotSpotsFiltered.filter(
+        s => sourcesShown.includes(s.properties?.isSample ? FILTERS.IN_SAMPLES : FILTERS.IN_SPOTS));
       if (!isEmpty(activeImagePredicates)) {
         gotSpotsFiltered = gotSpotsFiltered.reduce((acc, spot) => {
-          const matchingImages = spot.properties.images?.filter(
-            image => activeImagePredicates.every(predicate => predicate(image))) || [];
+          const matchingImages = getImagesMatchingFilters(spot.properties.images);
           if (!isEmpty(matchingImages)) acc.push({...spot, properties: {...spot.properties, images: matchingImages}});
           return acc;
         }, []);
@@ -181,40 +199,9 @@ acc.push(
         }, []);
       }
     }
-    // Header scope phrase (incl. preposition): empty when no filter (header falls back to default wording),
-    // a count once more than one is active, else the single filter — Map labels carry their own preposition
-    // ("on Image Basemaps"), Spot Data filters take "with", everything else "in".
-    let scopeText = '';
-    if (activeFilters.length > 1) scopeText = `in ${activeFilters.length} filters`;
-    else if (activeFilters.length === 1) {
-      const filter = activeFilters[0];
-      const label = FILTER_LABELS[filter];
-      if (/^(In|Not|On) /.test(label)) scopeText = label.charAt(0).toLowerCase() + label.slice(1);
-      else if ([...SPOT_DATA_FILTERS, ...IMAGE_DATA_FILTERS, ...SAMPLE_DATA_FILTERS].includes(filter)) {
-        // Child-level (image/sample) filters narrow to matching children, so use a singular phrase for a lone match.
-        let childCount = 0;
-        if (isImagesSearch) {
-gotSpotsFiltered.forEach((spot) => {
-          childCount += spot.properties.images?.length || 0;
-        });
-}
-        else if (isSamplesSearch) {
-gotSpotsFiltered.forEach((spot) => {
-          childCount += spot.properties.samples?.length || 0;
-        });
-}
-        const singularLabel = FILTER_LABELS_SINGULAR[filter];
-        if (IMAGE_TYPE_FILTERS.includes(filter)) {
-          scopeText = childCount === 1 ? `that is ${singularLabel}` : `that are ${label}`;
-        }
-        else scopeText = singularLabel && childCount === 1 ? `with ${singularLabel}` : `with ${label}`;
-      }
-      else scopeText = `in ${label}`;
-    }
-    setScopeText?.(scopeText);
     setSpotsFiltered(gotSpotsFiltered);
     updateSearch(undefined, gotSpotsFiltered);
-  }, [isTestingMode, pageFilter, recentViews, spots, spotsInMapExtentIds]);
+  }, [isTestingMode, pageFilter, recentViews, reports, spots, spotsInMapExtentIds]);
 
   // Let the map know a map-extent list is being viewed so it auto-recomputes the extent on move.
   useEffect(() => {
@@ -227,6 +214,58 @@ gotSpotsFiltered.forEach((spot) => {
   /* Logic Helpers */
 
   const clearFilter = () => dispatch(setListFilters({page: pageKey, value: []}));
+
+  // A Spot's id and the ids of its samples, as strings
+  const getIdsWithSampleIds = spotsToList => new Set(spotsToList.filter(Boolean).flatMap(
+    s => [s.properties.id, ...(s.properties.samples || []).map(sample => sample.id)]).map(String));
+
+  const getImagesMatchingFilters = images => images?.filter(
+    image => activeImagePredicates.every(predicate => predicate(image))) || [];
+
+  const getImagesMatchingSearch = (images, query) => images?.filter(
+    image => image.title?.toLowerCase().includes(query)) || [];
+
+  // The Image Data filters and the search narrow a memo's images just as they do a Spot's
+  const getReportsFiltered = (search) => {
+    if (!canFiltersShowMemoImages(activeFilters)) return [];
+    return (reports || []).reduce((acc, report) => {
+      let matchingImages = getImagesMatchingFilters(report.images);
+      if (!isEmpty(search)) matchingImages = getImagesMatchingSearch(matchingImages, search.toLowerCase());
+      if (!isEmpty(matchingImages)) acc.push({...report, images: matchingImages});
+      return acc;
+    }, []);
+  };
+
+  // Header scope phrase (incl. preposition): empty when no filter (header falls back to default wording),
+  // a count once more than one is active, else the single filter — Map labels carry their own preposition
+  // ("on Image Basemaps"), Spot Data filters take "with", everything else "in". Takes what is listed after the
+  // search, so the phrase agrees with the count beside it.
+  const getScopeText = (spotsListed, reportsListed) => {
+    if (activeFilters.length > 1) return `in ${activeFilters.length} filters`;
+    if (activeFilters.length === 0) return '';
+    const filter = activeFilters[0];
+    const label = FILTER_LABELS[filter];
+    if (/^(In|Not|On) /.test(label)) return label.charAt(0).toLowerCase() + label.slice(1);
+    if (![...SPOT_DATA_FILTERS, ...IMAGE_DATA_FILTERS, ...SAMPLE_DATA_FILTERS].includes(filter)) return `in ${label}`;
+    // Child-level (image/sample) filters narrow to matching children, so use a singular phrase for a lone match.
+    let childCount = 0;
+    if (isImagesSearch) {
+      spotsListed.forEach((spot) => {
+        childCount += spot.properties.images?.length || 0;
+      });
+      reportsListed.forEach((report) => {
+        childCount += report.images.length;
+      });
+    }
+    else if (isSamplesSearch) {
+      spotsListed.forEach((spot) => {
+        childCount += spot.properties.samples?.length || 0;
+      });
+    }
+    const singularLabel = FILTER_LABELS_SINGULAR[filter];
+    if (IMAGE_TYPE_FILTERS.includes(filter)) return childCount === 1 ? `that is ${singularLabel}` : `that are ${label}`;
+    return singularLabel && childCount === 1 ? `with ${singularLabel}` : `with ${label}`;
+  };
 
   const getSearchedSpots = (search, spotsToSearch) => {
     if (isEmpty(search)) return spotsToSearch;
@@ -246,8 +285,7 @@ gotSpotsFiltered.forEach((spot) => {
     }
     if (isImagesSearch) {
       return spotsToSearch.reduce((acc, spot) => {
-        const matchingImages = spot.properties.images?.filter(
-          image => image.title?.toLowerCase().includes(query)) || [];
+        const matchingImages = getImagesMatchingSearch(spot.properties.images, query);
         if (!isEmpty(matchingImages)) acc.push({...spot, properties: {...spot.properties, images: matchingImages}});
         return acc;
       }, []);
@@ -278,8 +316,12 @@ gotSpotsFiltered.forEach((spot) => {
   };
 
   const updateSearch = (search = searchState, spotsToSearch = spotsFiltered) => {
+    const spotsSearched = getSearchedSpots(search, spotsToSearch);
+    const reportsSearched = getReportsFiltered(search);
     setSearchState(search);
-    setSpotsSorted(getSortedSpots(sortOrder, getSearchedSpots(search, spotsToSearch), isReverseSort));
+    setSpotsSorted(getSortedSpots(sortOrder, spotsSearched, isReverseSort));
+    setReportsFiltered?.(reportsSearched);
+    setScopeText?.(getScopeText(spotsSearched, reportsSearched));
   };
 
   const updateSort = (sort = sortOrder) => {
@@ -291,7 +333,7 @@ gotSpotsFiltered.forEach((spot) => {
 
   return (
     <>
-      {!isEmpty(activeSpots) && (
+      {(!isEmpty(activeSpots) || !isEmpty(reports)) && (
         <View style={{paddingBottom: 10}}>
           <ListQueryBar
             filterOptions={filterOptions}

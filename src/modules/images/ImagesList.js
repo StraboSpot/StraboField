@@ -1,6 +1,7 @@
 import React from 'react';
 import {View} from 'react-native';
 
+import {sortImagesByTitle} from './image.helpers';
 import imageStyles from './image.styles';
 import ImageCard from './ImageCard';
 import useImageThumbnails from './useImageThumbnails';
@@ -27,9 +28,7 @@ const ImagesList = ({
 
   /* Derived Variables */
 
-  const sortedImages = JSON.parse(JSON.stringify(images)).sort(
-    (imgA, imgB) => (imgA?.title?.toString() || 'UntitledA')
-      .localeCompare(imgB?.title?.toString() || 'UntitledB'));  // alphabetize by name
+  const sortedImages = sortImagesByTitle(images);
 
   /* Render Functions */
 

@@ -15,7 +15,8 @@ import {MEDIUMGREY} from '../../shared/styles.constants';
 import ClearButton from '../../shared/ui/buttons/ClearButton';
 import IconButton from '../../shared/ui/buttons/IconButton';
 import {useWindowSize} from '../../shared/ui/useWindowSize';
-import {PAGE_KEYS} from '../page/pageKeys.constants';
+import {setActiveModal, setModalValues} from '../home/home.slice';
+import {MODAL_KEYS, PAGE_KEYS} from '../page/pageKeys.constants';
 import {setSelectedSpot} from '../spots/spots.slice';
 
 const ImageSlider = ({route, navigation}) => {
@@ -23,6 +24,7 @@ const ImageSlider = ({route, navigation}) => {
 
   /* Data Hooks */
   const dispatch = useDispatch();
+  const reports = useSelector(state => state.project.project?.reports);
   const spots = useSelector(state => state.spot.spots);
 
   const {doesImageExistOnDevice} = useImages();
@@ -37,14 +39,12 @@ const ImageSlider = ({route, navigation}) => {
   /* Derived State */
 
   const imagesObj = useMemo(() => {
-    const sortedSpotsWithImages = route.params.sortedSpotsWithImages;
-    return sortedSpotsWithImages.reduce((acc, spot) => {
-      const imagesInSpot = spot.properties.images?.reduce((acc1, image) => {
-        return [...acc1, {image: image, spotId: spot.properties.id}];
-      }, []);
-      return [...acc, ...imagesInSpot];
-    }, []);
-  }, [route.params.sortedSpotsWithImages]);
+    const spotImages = route.params.sortedSpotsWithImages.flatMap(
+      spot => (spot.properties.images || []).map(image => ({image: image, spotId: spot.properties.id})));
+    const reportImages = (route.params.sortedReportsWithImages || []).flatMap(
+      report => report.images.map(image => ({image: image, reportId: report.id})));
+    return [...spotImages, ...reportImages];
+  }, [route.params.sortedReportsWithImages, route.params.sortedSpotsWithImages]);
 
   /* Event Handlers */
 
@@ -54,12 +54,20 @@ const ImageSlider = ({route, navigation}) => {
 
   /* Logic Helpers */
 
-  const getSpotFromId = () => {
-    console.log('getSpotFromId getCurrentIndex', imageIndex);
-    const spot = spots[imagesObj[imageIndex].spotId];
+  // Opens the Spot holding the image, or the memo
+  const openImageOwner = () => {
+    console.log('openImageOwner getCurrentIndex', imageIndex);
+    const {reportId, spotId} = imagesObj[imageIndex];
     // navigate would push a second Home (and map) here instead of returning to the existing one so use popTo.
-    navigation.popTo('HomeScreen', {pageKey: PAGE_KEYS.OVERVIEW});
-    dispatch(setSelectedSpot(spot));
+    if (reportId) {
+      navigation.popTo('HomeScreen');
+      dispatch(setModalValues(reports.find(report => report.id === reportId)));
+      dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.REPORTS}));
+    }
+    else {
+      navigation.popTo('HomeScreen', {pageKey: PAGE_KEYS.OVERVIEW});
+      dispatch(setSelectedSpot(spots[spotId]));
+    }
   };
 
   const setSource = async (image) => {
@@ -99,7 +107,7 @@ const ImageSlider = ({route, navigation}) => {
     <View>
       <View pointerEvents={'box-none'} style={imageSliderStyles.buttonsContainer}>
         <IconButton
-          onPress={getSpotFromId}
+          onPress={openImageOwner}
           source={require('../../assets/icons/NotebookNavButton.png')}
           style={imageStyles.imageModalButtons}
         />

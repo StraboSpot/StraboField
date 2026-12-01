@@ -16,6 +16,9 @@ export const SORT_ORDER = {
 
 export const FILTERS = {
   DESCRIPTION: 'DESCRIPTION',
+  IN_MEMOS: 'IN_MEMOS',
+  IN_SAMPLES: 'IN_SAMPLES',
+  IN_SPOTS: 'IN_SPOTS',
   IS_ON_MY_SESAR: 'IS_ON_MY_SESAR',
   MAPPED_ON_GEOGRAPHIC_MAP: 'MAPPED_ON_GEOGRAPHIC_MAP',
   MAPPED_ON_IMAGE_BASEMAP: 'MAPPED_ON_IMAGE_BASEMAP',
@@ -34,6 +37,9 @@ export const FILTERS = {
 
 export const FILTER_LABELS = {
   [FILTERS.DESCRIPTION]: 'Descriptions',
+  [FILTERS.IN_MEMOS]: 'In Memos',
+  [FILTERS.IN_SAMPLES]: 'In Samples',
+  [FILTERS.IN_SPOTS]: 'In Spots',
   [FILTERS.IS_ON_MY_SESAR]: 'On MySESAR',
   [FILTERS.MAPPED_ON_GEOGRAPHIC_MAP]: 'On the Geographic Map',
   [FILTERS.MAPPED_ON_IMAGE_BASEMAP]: 'On Image Basemaps',
@@ -64,6 +70,9 @@ export const SPOT_DATA_FILTERS = [FILTERS.MEASUREMENTS, FILTERS.NOTES, FILTERS.Q
 
 // Image Data filters (Images page only); like Spot Data they read with "with", e.g. "3 images with Description".
 export const IMAGE_DATA_FILTERS = [FILTERS.DESCRIPTION, FILTERS.PHOTO, FILTERS.SKETCH];
+
+// Image Source filters (Images page only), in display order; they read with "in", e.g. "3 Images in Memos".
+export const IMAGE_SOURCE_FILTERS = [FILTERS.IN_SPOTS, FILTERS.IN_SAMPLES, FILTERS.IN_MEMOS];
 
 // Image type filters read as "that are Photos" / "that is a Photo" (the image *is* the type) rather than "with".
 export const IMAGE_TYPE_FILTERS = [FILTERS.PHOTO, FILTERS.SKETCH];

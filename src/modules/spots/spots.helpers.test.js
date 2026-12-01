@@ -1,5 +1,8 @@
+import {FILTERS} from './spots.constants';
 import {
   calculateMissingOrientations,
+  canFiltersShowMemoImages,
+  canFiltersShowSpotImages,
   canMoveSpotIdsToDataset,
   getDatasetWithSpotId,
   getImagesCount,
@@ -60,6 +63,40 @@ describe('calculateMissingOrientations', () => {
     expect(calculateMissingOrientations(fold, THREE_D_STRUCTURE_ORIENTATION_FIELDS)).toBe(true);
     expect(fold.Azimuthal_Dip_Direction).toBe(135);
     expect(fold.fold_fol_dip_direction).toBe(30);
+  });
+});
+
+describe('canFiltersShowMemoImages', () => {
+  it('shows memo images with no filter, an Image Data filter or In Memos', () => {
+    expect(canFiltersShowMemoImages([])).toBe(true);
+    expect(canFiltersShowMemoImages([FILTERS.PHOTO])).toBe(true);
+    expect(canFiltersShowMemoImages([FILTERS.IN_MEMOS, FILTERS.IN_SPOTS])).toBe(true);
+  });
+
+  it('hides them under a Source filter without In Memos', () => {
+    expect(canFiltersShowMemoImages([FILTERS.IN_SPOTS, FILTERS.IN_SAMPLES])).toBe(false);
+  });
+
+  // Memos aren't in a dataset or on the map
+  it('hides them under Recent Views or Map Extent, even with In Memos', () => {
+    expect(canFiltersShowMemoImages([FILTERS.RECENT_VIEWS])).toBe(false);
+    expect(canFiltersShowMemoImages([FILTERS.MAP_EXTENT, FILTERS.IN_MEMOS])).toBe(false);
+  });
+});
+
+describe('canFiltersShowSpotImages', () => {
+  it('shows Spot and Sample images with no Source filter', () => {
+    expect(canFiltersShowSpotImages([])).toBe(true);
+    expect(canFiltersShowSpotImages([FILTERS.MAP_EXTENT, FILTERS.SKETCH])).toBe(true);
+  });
+
+  it('shows them under In Spots or In Samples', () => {
+    expect(canFiltersShowSpotImages([FILTERS.IN_SPOTS])).toBe(true);
+    expect(canFiltersShowSpotImages([FILTERS.IN_SAMPLES, FILTERS.IN_MEMOS])).toBe(true);
+  });
+
+  it('hides them under In Memos alone', () => {
+    expect(canFiltersShowSpotImages([FILTERS.IN_MEMOS])).toBe(false);
   });
 });
 
