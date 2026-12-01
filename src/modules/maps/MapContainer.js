@@ -418,8 +418,7 @@ const MapContainer = forwardRef(({
   const startEditingMode = () => {
     const selectedMappedSpot = selectedSpot?.properties?.id
       && getAllMappedSpots().find(spot => spot.properties.id === selectedSpot.properties.id);
-    const spotToEdit = selectedMappedSpot ? turf.cleanCoords(selectedMappedSpot) : undefined;
-    startEditing(spotToEdit, undefined, undefined, setMapModeToEdit);
+    startEditing(selectedMappedSpot || undefined, undefined, undefined, setMapModeToEdit);
   };
 
   const toggleUserLocation = (value) => {

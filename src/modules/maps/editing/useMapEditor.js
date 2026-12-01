@@ -146,7 +146,8 @@ const useMapEditor = ({
     const isEditingSpotAtPress = spotsAtPress.some(spot => spot.properties.id === spotEditing.properties.id);
     const spotAtPress = isEditingSpotAtPress ? spotEditing : await getSpotAtPress(screenPointX, screenPointY);
     if (editSession !== getEditSession()) return;
-    const spotFound = !isEmpty(spotAtPress) && spotAtPress?.geometry ? turf.cleanCoords(spotAtPress) : undefined;
+    // Used exactly as stored: whatever is selected here can be saved later, so pressing a Spot must not change it
+    const spotFound = !isEmpty(spotAtPress) && spotAtPress?.geometry ? spotAtPress : undefined;
     if (isEmpty(spotFound)) {
       clearSelectedFeatureToEdit();
       return;
