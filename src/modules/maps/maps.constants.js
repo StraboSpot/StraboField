@@ -67,10 +67,13 @@ export const MAP_MODES = {
 // those apart is a question of how each draws a place, so the list shows them all the same one.
 export const THUMBNAIL_TILE = [12, 851, 1556];
 
+// Mapbox Topo, the basemap put back whenever no other is picked
+export const DEFAULT_BASEMAP_ID = 'mapbox.outdoors';
+
 export const DEFAULT_MAPS = [
   {
     title: 'Mapbox Topo',
-    id: 'mapbox.outdoors',
+    id: DEFAULT_BASEMAP_ID,
     source: 'strabospot_mapbox',
   }, {
     title: 'Mapbox Satellite',

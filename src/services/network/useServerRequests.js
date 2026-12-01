@@ -16,7 +16,6 @@ import {updatedProjectTransferProgress} from '../../modules/connections/connecti
 import {MISSING_STRABO_USER_ID_MESSAGE} from '../../modules/samples/samples.constants';
 import {toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
-import {store} from '../../store/ConfigureStore';
 
 const ROCKD_IMAGE_TIMEOUT = 300000;
 
@@ -145,12 +144,10 @@ const useServerRequests = () => {
   const getProject = (projectId, encodedLogin) =>
     getRequest(`${baseUrl}/project/${projectId}`, basicAuth(encodedLogin));
 
-  // Without the owner's userpkey, a sample shared by a collaborator is a 404. With no owner given, it's the user's own,
-  // read from the store since a profile just loaded by a sign-in isn't in this render yet.
+  // Without the owner's userpkey, a sample shared by a collaborator is a 404
   const getStraboSample = async (id, ownerId, encodedLogin) => {
-    const owner = ownerId || store.getState().user.straboUserId;
-    if (!owner) throw Error(MISSING_STRABO_USER_ID_MESSAGE);
-    return getRequest(`${getSamplesBaseUrl()}${SAMPLES_PATHS.SAMPLE}${encodeURIComponent(id)}?owner=${encodeURIComponent(owner)}`,
+    if (!ownerId) throw Error(MISSING_STRABO_USER_ID_MESSAGE);
+    return getRequest(`${getSamplesBaseUrl()}${SAMPLES_PATHS.SAMPLE}${encodeURIComponent(id)}?owner=${encodeURIComponent(ownerId)}`,
       basicAuth(encodedLogin));
   };
 

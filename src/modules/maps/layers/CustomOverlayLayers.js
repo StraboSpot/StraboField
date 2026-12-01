@@ -4,7 +4,6 @@ import {useSelector} from 'react-redux';
 
 import CustomOverlayLayer from './CustomOverlayLayer';
 import {getVisibleCustomOverlays} from '../custom-maps/customMaps.helpers';
-import {isPreviewedMap} from '../offline-maps/offlineMaps.helpers';
 import useMapURL from '../useMapURL';
 
 const CustomOverlayLayers = ({basemap}) => {
@@ -16,13 +15,12 @@ const CustomOverlayLayers = ({basemap}) => {
 
   const {buildOverlayTileURL} = useMapURL();
 
-  /* Derived State */
+  /* Derived Variables */
 
-  // A previewed map is not drawn over itself: its live tiles would hide the gaps the preview is there to show. An
-  // overlay with no tiles to draw - none reachable and none downloaded - is left off until it has some, and stays
-  // switched on meanwhile.
-  const overlaysToDraw = getVisibleCustomOverlays(customMaps, offlineMaps)
-    .filter(map => !isPreviewedMap(map, previewedOfflineMapId))
+  // No overlay is drawn during an offline map preview: any one would hide some of the downloaded tiles the preview
+  // is there to show. They stay switched on, and are drawn again once the preview stops. An overlay with no tiles
+  // to draw - none reachable and none downloaded - is left off until it has some, and stays switched on meanwhile.
+  const overlaysToDraw = previewedOfflineMapId ? [] : getVisibleCustomOverlays(customMaps, offlineMaps)
     .map(map => ({map: map, tileUrlTemplate: buildOverlayTileURL(map)}))
     .filter(({tileUrlTemplate}) => tileUrlTemplate);
 

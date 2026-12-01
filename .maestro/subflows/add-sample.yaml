@@ -1,0 +1,13 @@
+# On an open Spot notebook: add a sample named ${SAMPLE} from the Samples page. It is saved as a Sample Spot of its
+# own, whose Sample Overview opens.
+appId: org.StraboSpot2
+---
+- tapOn: { id: "notebook-footer-samples" }
+- tapOn: "No Samples"
+- assertVisible: "Add a Sample"
+- tapOn: { id: "sample_id_name" }
+- eraseText: 20
+- inputText: ${SAMPLE}
+- tapOn: "Dismiss"   # the keyboard covers Save
+- tapOn: "Save"
+- assertVisible: "Sample Overview"

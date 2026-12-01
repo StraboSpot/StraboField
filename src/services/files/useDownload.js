@@ -30,6 +30,7 @@ import {MISSING_STRABO_USER_ID_MESSAGE, STRABOSAMPLES_LINKED_DATA_KEYS} from '..
 import {getSampleMetadata, getStraboSampleFromResponse} from '../../modules/samples/samples.helpers';
 import {addedSpotsFromServer} from '../../modules/spots/spots.slice';
 import {setUserData} from '../../modules/user/userProfile.slice';
+import useUserProfile from '../../modules/user/useUserProfile';
 import {isEmpty, toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {MODAL_TRANSITION_DELAY} from '../../shared/ui/modals/modal.constants';
@@ -75,6 +76,7 @@ const useDownload = () => {
     getStraboSample,
     testCustomMapUrl,
   } = useServerRequests();
+  const {getStraboUserId} = useUserProfile();
 
   const resetDownloadState = () => {
     customMapsToSave = {};
@@ -172,19 +174,23 @@ const useDownload = () => {
     const linkedSpots = spotsToSave.filter(
       spot => spot.properties?.isSample && !isEmpty(getSampleMetadata(spot).strabosamples_id));
     if (isEmpty(linkedSpots)) return;
-    if (isEmpty(store.getState().user.straboUserId)) {
+    dispatch(addedStatusMessage('Downloading Linked Sample Data...'));  // Before the user id, which may be fetched
+    const straboUserId = await getStraboUserId();
+    if (isEmpty(straboUserId)) {
+      dispatch(removedLastStatusMessage());
       dispatch(addedStatusMessage(`Linked Sample Data Not Downloaded\n${MISSING_STRABO_USER_ID_MESSAGE}`));
       return;
     }
     let fetchedCount = 0;
-    dispatch(addedStatusMessage('Downloading Linked Sample Data...'));
     for (const spot of linkedSpots) {
       const strabosamplesId = getSampleMetadata(spot).strabosamples_id;
-      // StraboSamples knows a sample under its owner, who is the owner of the dataset holding it
+      // StraboSamples knows a sample under its owner, who is the owner of the dataset holding it. A dataset and project
+      // sent without an owner fall back to the user.
       const dataset = Object.values(datasetsObjToSave).find(d => d.spotIds?.includes(spot.properties.id));
+      const ownerId = getDatasetOwnerId(dataset, downloadedProjectOwnerId);
       try {
         const strabosample = getStraboSampleFromResponse(await getStraboSample(strabosamplesId,
-          getDatasetOwnerId(dataset, downloadedProjectOwnerId), encodedLoginScoped));
+          isEmpty(ownerId) ? straboUserId : ownerId, encodedLoginScoped));
         if (isEmpty(strabosample?.id)) throw Error('No sample returned');
         STRABOSAMPLES_LINKED_DATA_KEYS.forEach((key) => {
           if (isEmpty(strabosample[key])) delete spot.properties[key];

@@ -3,6 +3,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import {updatedKey} from './userProfile.slice';
 import useServerRequests from '../../services/network/useServerRequests';
 import {isEmpty, truncateText} from '../../shared/helpers';
+import {store} from '../../store/ConfigureStore';
 
 // Shared by every caller while in flight, so a list of linked rows makes one request
 let userIdRequest = null;
@@ -34,12 +35,13 @@ const useUserProfile = () => {
   };
 
   // A profile saved before the server began sending straboUserId lacks it, so fetch it again. Undefined for a guest
-  // or if the request fails.
+  // or if the request fails. Read from the store, since a profile just downloaded by a sign-in isn't in this render yet.
   const getStraboUserId = async () => {
-    if (!isEmpty(userData.straboUserId)) return userData.straboUserId;
-    if (isEmpty(userData.encoded_login)) return undefined;
+    const {encoded_login: encodedLogin, straboUserId} = store.getState().user;
+    if (!isEmpty(straboUserId)) return straboUserId;
+    if (isEmpty(encodedLogin)) return undefined;
     if (!userIdRequest) {
-      userIdRequest = getProfile(userData.encoded_login)
+      userIdRequest = getProfile(encodedLogin)
         .then((profile) => {
           if (!isEmpty(profile?.straboUserId)) dispatch(updatedKey({straboUserId: profile.straboUserId}));
           return profile?.straboUserId;

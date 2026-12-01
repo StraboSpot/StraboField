@@ -23,7 +23,7 @@ import {addedStatusMessage, removedLastStatusMessage} from '../../home/home.slic
 import {CUSTOM_MAP_SOURCES} from '../custom-maps/customMaps.constants';
 import {canReachMapTiles} from '../custom-maps/customMaps.helpers';
 import {GLYPHS_URL} from '../glyphs/glyphs.constants';
-import {DEFAULT_MAPS} from '../maps.constants';
+import {BASEMAPS, DEFAULT_MAPS} from '../maps.constants';
 import {setCurrentBasemap} from '../maps.slice';
 import useMap from '../useMap';
 import useMapURL from '../useMapURL';
@@ -56,6 +56,11 @@ const useMapsOffline = () => {
 
   /* Derived Variables */
 
+  // The default basemaps' tiles come from the internet, so they go by whether it can be reached. Not by
+  // useIsConnectionAvailable, which says whether the selected database can be, and that may be a LAN server.
+  const isDefaultBasemapOnline = !!isOnline.isInternetReachable;
+  // Whether a default basemap has tiles to draw: always online, and offline only once one has been downloaded
+  const canSetDefaultBasemap = isDefaultBasemapOnline || BASEMAPS.some(map => offlineMaps[map.id]?.count > 0);
   const source = currentBasemap && currentBasemap.source;
   const url = 'file://' + APP_DIRECTORIES.TILE_CACHE;
 
@@ -103,8 +108,8 @@ const useMapsOffline = () => {
       count: tileCount,
       bbox: customMapData?.bbox || '',
       source: !mapId ? source : 'direct from filesystem',
-      // Metadata carried so the map can be listed/categorized in the Map Layers menu regardless of the loaded project.
-      // Note: `source` above must stay 'direct from filesystem' — buildStyleURL branches on it to build the offline tile path.
+      // Carried so the map can be listed and sorted in the Map Layers menu whatever project is loaded. `source`
+      // above must stay 'direct from filesystem': buildStyleURL branches on it to build the offline tile path.
       customMapSource: customMapData?.source ?? offlineMaps[mapId]?.customMapSource,
       overlay: customMapData?.overlay ?? offlineMaps[mapId]?.overlay ?? false,
       mapId: zipUID,
@@ -138,6 +143,9 @@ const useMapsOffline = () => {
     return mapObj.title;
   };
 
+  // Offline, the first default basemap with tiles downloaded to the device, which is Topo if it has them
+  const getOfflineDefaultBasemap = () => BASEMAPS.map(map => offlineMaps[map.id]).find(map => map?.count > 0);
+
   /* Exported Functions */
 
   const addMapFromDeviceToRedux = async (mapId, name) => {
@@ -150,10 +158,7 @@ const useMapsOffline = () => {
     try {
       let folderExists = await doesDeviceDirExist(APP_DIRECTORIES.TILE_ZIP);
       console.log('Folder Exists:', folderExists ? 'YES' : 'NO');
-      if (folderExists) {
-        //delete
-        await deleteFromDevice(APP_DIRECTORIES.TILE_ZIP, zipUID);
-      }
+      if (folderExists) await deleteFromDevice(APP_DIRECTORIES.TILE_ZIP, zipUID);
       else await makeDirectory(APP_DIRECTORIES.TILE_ZIP);
     }
     catch (err) {
@@ -165,10 +170,7 @@ const useMapsOffline = () => {
     try {
       let fileExists = await doesDeviceDirExist(APP_DIRECTORIES.TILE_ZIP + zipUID + '.zip');
       console.log('file Exists:', fileExists ? 'YES' : 'NO');
-      if (fileExists) {
-        //delete
-        await deleteFromDevice(APP_DIRECTORIES.TILE_ZIP, zipUID + '.zip');
-      }
+      if (fileExists) await deleteFromDevice(APP_DIRECTORIES.TILE_ZIP, zipUID + '.zip');
     }
     catch (err) {
       console.error('Error checking if zip file exists', err);
@@ -235,10 +237,7 @@ const useMapsOffline = () => {
 
       if (layerSource === CUSTOM_MAP_SOURCES.MAP_WARPER || layerSource === CUSTOM_MAP_SOURCES.MAPBOX_STYLES
         || layerSource === CUSTOM_MAP_SOURCES.STRABO_MY_MAPS) {
-        //configure advanced URL for custom map types here.
-        //first, figure out what kind of map we are downloading...
-
-        // The project's copy carries the provider fields, but a map being saved is not always one the project
+        // A custom map's zip URL depends on its provider. The project's copy carries the provider fields, but a map being saved is not always one the project
         // holds, so fall back to the map itself rather than indexing customMaps and trusting the result.
         const downloadMap = customMaps[map.id] || map;
 
@@ -285,22 +284,6 @@ const useMapsOffline = () => {
     return getTilesBbox(parseTileNames(entries));
   };
 
-  // A downloaded tile standing in for the map in a list. Which tiles were downloaded is only known from the
-  // directory, so one is picked from it rather than computed from the map's extent: the middle tile of the
-  // deepest zoom, which sits nearest the center of whatever area was downloaded.
-  const getThumbnailTilePath = async (map) => {
-    const tileTemplate = map.sources?.['raster-tiles']?.tiles?.[0];
-    if (!tileTemplate || !APP_DIRECTORIES.ROOT_PATH) return;
-    const entries = await readDirectoryForMapTiles(APP_DIRECTORIES.TILE_CACHE, map.id);
-    if (isEmpty(entries)) return;   // the read reports its own failure and hands back nothing
-    const tiles = parseTileNames(entries);
-    if (isEmpty(tiles)) return;
-    const zoom = Math.max(...tiles.map(([z]) => z));
-    const tilesAtZoom = tiles.filter(([z]) => z === zoom).sort(([, aX, aY], [, bX, bY]) => aX - bX || aY - bY);
-    const [z, x, y] = tilesAtZoom[Math.floor(tilesAtZoom.length / 2)];
-    return tileTemplate.replace('{z}', z).replace('{x}', x).replace('{y}', y);
-  };
-
   const getSavedMapsFromDevice = async () => {
     try {
       console.count('getSavedMapsFromDevice');
@@ -317,6 +300,22 @@ const useMapsOffline = () => {
       console.error('Error getting saved maps from device', err);
       throw toError(err);
     }
+  };
+
+  // A downloaded tile standing in for the map in a list. Which tiles were downloaded is only known from the
+  // directory, so one is picked from it rather than computed from the map's extent: the middle tile of the
+  // deepest zoom, which sits nearest the center of whatever area was downloaded.
+  const getThumbnailTilePath = async (map) => {
+    const tileTemplate = map.sources?.['raster-tiles']?.tiles?.[0];
+    if (!tileTemplate || !APP_DIRECTORIES.ROOT_PATH) return;
+    const entries = await readDirectoryForMapTiles(APP_DIRECTORIES.TILE_CACHE, map.id);
+    if (isEmpty(entries)) return;   // the read reports its own failure and hands back nothing
+    const tiles = parseTileNames(entries);
+    if (isEmpty(tiles)) return;
+    const zoom = Math.max(...tiles.map(([z]) => z));
+    const tilesAtZoom = tiles.filter(([z]) => z === zoom).sort(([, aX, aY], [, bX, bY]) => aX - bX || aY - bY);
+    const [z, x, y] = tilesAtZoom[Math.floor(tilesAtZoom.length / 2)];
+    return tileTemplate.replace('{z}', z).replace('{x}', x).replace('{y}', y);
   };
 
   const initializeSaveMap = async (extentString, downloadZoom, map = currentBasemap) => {
@@ -343,7 +342,7 @@ const useMapsOffline = () => {
         console.log('FOLDER DOESN\'T EXIST! ', APP_DIRECTORIES.TILE_CACHE + mapID);
         await makeDirectory(APP_DIRECTORIES.TILE_CACHE + mapID + '/tiles');
       }
-      //now move files to correct location
+      // The unzipped tiles, which the caller moves into the folder one at a time with moveTile
       result = await readDirectoryForMapTiles(APP_DIRECTORIES.TILE_TEMP, zipUId);
       return result;
     }
@@ -412,12 +411,20 @@ const useMapsOffline = () => {
     try {
       const tileJson = await getTilesFromHost(startZipURL);
       zipUID = tileJson.id;
-      // if (zipUID) return;
     }
     catch (err) {
       console.error('Error in saveMapZip', err);
       throw toError(err);
     }
+  };
+
+  // Puts a default basemap back in place of a custom map: Mapbox Topo online, and offline a downloaded one. With
+  // none downloaded it is Topo anyway, for a caller that cannot leave the custom map as the basemap; one that can
+  // checks canSetDefaultBasemap first.
+  const setDefaultBasemap = async () => {
+    const offlineDefaultMap = !isDefaultBasemapOnline && getOfflineDefaultBasemap();
+    if (offlineDefaultMap) await setOfflineMapTiles(offlineDefaultMap);
+    else await setBasemap(null);
   };
 
   // Deliberately does not start a preview: this also runs when the device is genuinely offline, where the
@@ -439,12 +446,16 @@ const useMapsOffline = () => {
   };
 
   // Puts back the basemap the preview replaced, if its tiles can be reached; otherwise the preview is only
-  // cleared. A caller choosing its own next basemap dispatches clearedOfflineMapPreview instead.
+  // cleared. A caller choosing its own next basemap dispatches clearedOfflineMapPreview instead. A map made an
+  // overlay since is drawn over the basemap, never as it, so a default basemap goes back in its place.
   const stopOfflineMapPreview = async () => {
     if (!previewedOfflineMapId) return;
     dispatch(clearedOfflineMapPreview());
     const basemapBeforePreview = customMaps[basemapIdBeforePreview] || {id: basemapIdBeforePreview};
-    if (canReachMapTiles(basemapBeforePreview, isOnline)) await setBasemap(basemapIdBeforePreview);
+    if (basemapBeforePreview.overlay) {
+      if (canSetDefaultBasemap) await setDefaultBasemap();
+    }
+    else if (canReachMapTiles(basemapBeforePreview, isOnline)) await setBasemap(basemapIdBeforePreview);
   };
 
   const switchToOfflineMap = async (mapId) => {
@@ -482,6 +493,7 @@ const useMapsOffline = () => {
 
   return {
     addMapFromDeviceToRedux,
+    canSetDefaultBasemap,
     checkIfTileZipFolderExists,
     checkTileZipFileExistence,
     checkZipStatus,
@@ -491,10 +503,12 @@ const useMapsOffline = () => {
     getSavedMapsFromDevice,
     getThumbnailTilePath,
     initializeSaveMap,
+    isDefaultBasemapOnline,
     moveFiles,
     moveTile,
     renameOfflineMapTiles,
     saveZipMap,
+    setDefaultBasemap,
     setOfflineMapTiles,
     startOfflineMapPreview,
     stopOfflineMapPreview,

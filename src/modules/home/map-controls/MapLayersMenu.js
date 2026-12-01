@@ -4,6 +4,7 @@ import {Dimensions, FlatList, Platform, Pressable, Text, View} from 'react-nativ
 import {Icon, ListItem} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
+import mapLayersMenuStyles from './mapLayersMenu.styles';
 import commonStyles from '../../../shared/common.styles';
 import {isEmpty} from '../../../shared/helpers';
 import * as themes from '../../../shared/styles.constants';
@@ -11,13 +12,16 @@ import {SMALL_SCREEN} from '../../../shared/styles.constants';
 import FlatListItemSeparator from '../../../shared/ui/FlatListItemSeparator';
 import ListEmptyText from '../../../shared/ui/ListEmptyText';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
-import overlayStyles from '../../../shared/ui/modals/overlay.styles';
 import SectionDivider from '../../../shared/ui/SectionDivider';
 import SliderBar from '../../../shared/ui/SliderBar';
 import SwitchWrapper from '../../../shared/ui/SwitchWrapper';
 import useIsConnectionAvailable from '../../connections/useConnectionStatus';
 import {
-  findCustomMap, getCustomMapsForDatabase, getLiveCustomMaps, getOverlayOpacity, isLiveCustomMapSource,
+  findCustomMap,
+  getCustomMapsForDatabase,
+  getLiveCustomMaps,
+  getOverlayOpacity,
+  isLiveCustomMapSource,
 } from '../../maps/custom-maps/customMaps.helpers';
 import useCustomMap from '../../maps/custom-maps/useCustomMap';
 import {BASEMAPS} from '../../maps/maps.constants';
@@ -30,45 +34,12 @@ import useMap from '../../maps/useMap';
 
 // Web has no local tile store, so offline maps are never listed and every basemap comes from its online tile URL.
 const isWeb = Platform.OS === 'web';
-const listItemStyle = {paddingHorizontal: 10, paddingVertical: 5};
-const listSubtitle = 'Tap a map to use it as the basemap, or open its options to draw it over the basemap.';
-const menuStyle = {...overlayStyles.overlayMapMenuPosition, height: '80%'};
-// Options take the width of the list rather than lining up under the map's name: there are only ever one map's
-// worth open, so nothing is gained by indenting them, and the slider wants every pixel it can get.
-// Web sets these apart differently: its small text is 10px against 14, and its switch is a plain checkbox, so
-// the rows come out tighter than on a device and need the gap between the map and its options put back by hand.
-const mapOptionsStyle = {
-  paddingBottom: 10,
-  paddingHorizontal: SMALL_SCREEN ? 20 : 10,
-  paddingTop: isWeb ? 10 : 0,
-};
-const centerButtonStyle = {alignItems: 'center', flexDirection: 'row'};
-const centerLabelStyle = {
-  color: themes.PRIMARY_ACCENT_COLOR,
-  fontSize: themes.SMALL_TEXT_SIZE,
-  paddingLeft: 5,
-};
-const opacityRowStyle = {alignItems: 'center', flexDirection: 'row', paddingTop: isWeb ? 2 : 8};
-const optionsRowStyle = {alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between'};
-const overlayGroupStyle = {alignItems: 'center', flexDirection: 'row'};
-const overlayLabelStyle = {paddingRight: 8};
-const sliderStyle = {flex: 1, paddingLeft: 10};
-const overlayStatusStyle = {paddingRight: 5};
-const subtitleStyle = {paddingTop: 5};
-const smallScreenItemStyle = SMALL_SCREEN && {minHeight: 50, paddingHorizontal: 20, paddingVertical: 8};
-const smallScreenTitleStyle = SMALL_SCREEN && {fontSize: 16, fontWeight: '500'};
-// ListItem.Content lays its children out with alignItems flex-start, which sizes a title to its own text rather
-// than to the row. Without a width to fill there is nothing for numberOfLines to trim against, so a long name
-// runs on under the button beside it instead of ending in an ellipsis.
-const titleStyle = {width: '100%'};
-const attributionTextStyle = {
-  color: themes.DARKGREY,
-  fontSize: themes.SMALL_TEXT_SIZE,
-  paddingBottom: 10,
-  paddingHorizontal: 20,
-  paddingTop: 20,
-  textAlign: 'center',
-};
+const listSubtitle = `${isWeb ? 'Click' : 'Tap'} a custom map to switch it on and off. Once it is on, open its `
+  + 'options to make it an overlay and set its overlay opacity.';
+const listItemStyle = [mapLayersMenuStyles.listItem, SMALL_SCREEN && mapLayersMenuStyles.smallScreenListItem];
+const titleStyle = [
+  commonStyles.listItemTitle, SMALL_SCREEN && mapLayersMenuStyles.smallScreenTitle, mapLayersMenuStyles.title,
+];
 
 const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
   /* Data Hooks */
@@ -79,20 +50,26 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
   const customMaps = useSelector(state => state.map.customMaps);
   const offlineMaps = useSelector(state => state.offlineMap.offlineMaps);
   const previewedOfflineMapId = useSelector(state => state.offlineMap.previewedOfflineMapId);
-  // The default basemaps are on the internet whichever database is selected. The custom maps listed are the
-  // selected database's, so they follow useIsConnectionAvailable instead.
-  const {isInternetReachable} = useSelector(state => state.connections.isOnline);
 
+  const {setCustomMapIsOverlay, setCustomMapOpacity, setCustomMapOverlayOn, showCustomMapAsBasemap} = useCustomMap();
   const isConnectionAvailable = useIsConnectionAvailable();
-
-  const {setCustomMapOpacity, setCustomMapOverlay} = useCustomMap();
   const {setBasemap} = useMap();
-  const {getMapTilesBbox, setOfflineMapTiles} = useMapsOffline();
+  const {
+    canSetDefaultBasemap,
+    getMapTilesBbox,
+    isDefaultBasemapOnline,
+    setDefaultBasemap,
+    setOfflineMapTiles,
+    stopOfflineMapPreview,
+  } = useMapsOffline();
 
   /* Local State */
 
-  const [menuTitle, setMenuTitle] = useState('Map Layers');
   const [dimensions, setDimensions] = useState(Dimensions.get('window'));
+  // The custom basemap a tap could not turn off, offline with no default basemap downloaded to put in its place.
+  // Said under the map, since the tap otherwise looks like it did nothing; cleared by the next tap on any map.
+  const [mapIdNotTurnedOff, setMapIdNotTurnedOff] = useState();
+  const [menuTitle, setMenuTitle] = useState('Map Layers');
   // Held only while a slider is being dragged, so the percentage keeps up with the thumb. The map is redrawn, and
   // the project written, when the drag ends rather than at every step of it.
   const [opacitiesBeingDragged, setOpacitiesBeingDragged] = useState({});
@@ -112,27 +89,8 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
 
   /* Event Handlers */
 
-  const onOpacityDragged = (settingsMap, opacity) => {
-    setOpacitiesBeingDragged({...opacitiesBeingDragged, [settingsMap.id]: opacity});
-  };
-
-  const onOpacityPicked = (settingsMap, opacity) => {
-    setCustomMapOpacity(settingsMap, opacity);
-    setOpacitiesBeingDragged({...opacitiesBeingDragged, [settingsMap.id]: undefined});
-  };
-
-  // Picking a map here ends any offline map preview, since both of these set a basemap of their own. A map cannot
-  // be the basemap and an overlay at once, so it also stops being drawn over itself.
-  const onSetBasemap = async (customMap, settingsMap) => {
-    dispatch(clearedOfflineMapPreview());
-    if (settingsMap.overlay) setCustomMapOverlay(settingsMap, false);
-    if (isWeb || (isConnectionAvailable && customMap.url)) await setBasemap(customMap.id);
-    else await setOfflineMapTiles(customMap);
-  };
-
-  // Moves the map without changing what is drawn on it, which is the one thing this menu could not do: choosing
-  // what to show is already the row's job and the switch's. So it leaves a map switched on as an overlay exactly
-  // that, rather than making it the basemap the way the same button does in Manage Custom Maps.
+  // Moves the map without changing what is drawn on it: choosing what to show is the row's job and the
+  // Basemap/Overlay choice's. Unlike the view button in Manage Custom Maps, it never shows a map that is off.
   const onCenterOnCustomMap = (customMap) => {
     zoomToCustomMap?.(customMap.bbox);
     SMALL_SCREEN && onTouchOutside();
@@ -151,21 +109,41 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
     }
   };
 
+  // A tap switches a custom map on and off as its Basemap/Overlay choice says, never changing that choice
+  const onCustomMapPressed = async (customMap, settingsMap, {isOverlayOn, isPreviewed, isShown}) => {
+    clearRowStates();
+    // Ending a preview puts back the basemap from before it, as Manage Offline Maps does
+    if (isPreviewed) return stopOfflineMapPreview();
+    if (settingsMap.overlay) await setCustomMapOverlayOn(settingsMap, !isOverlayOn);
+    else if (!isShown) await showCustomMapAsBasemap(customMap);
+    // Turning the basemap off puts a default one back, or leaves it on when there is none with tiles to draw
+    else if (!canSetDefaultBasemap) setMapIdNotTurnedOff(settingsMap.id);
+    else await setDefaultBasemap();
+  };
+
+  const onOpacityDragged = (settingsMap, opacity) => {
+    setOpacitiesBeingDragged({...opacitiesBeingDragged, [settingsMap.id]: opacity});
+  };
+
+  const onOpacityPicked = (settingsMap, opacity) => {
+    setCustomMapOpacity(settingsMap, opacity);
+    setOpacitiesBeingDragged({...opacitiesBeingDragged, [settingsMap.id]: undefined});
+  };
+
   const onToggleOptionsShown = (settingsMap) => {
     setOptionsMapIdShown(optionsMapIdShown === settingsMap.id ? undefined : settingsMap.id);
   };
 
-  const onToggleOverlay = async (customMap, settingsMap, isOverlayOn) => {
-    // Turning a map on as an overlay hands the basemap back to the default one, since it cannot be both. A
-    // previewed map counts as the basemap.
-    if (isOverlayOn && (isCurrentBasemap(customMap) || isPreviewedMap(customMap, previewedOfflineMapId))) {
-      dispatch(clearedOfflineMapPreview());
-      await setBasemap(null);
-    }
-    setCustomMapOverlay(settingsMap, isOverlayOn);
+  /* Logic Helpers */
+
+  // A tap on any map may take the one with open options off screen, and leaves the can't-turn-off note out of date
+  const clearRowStates = () => {
+    setOptionsMapIdShown(undefined);
+    setMapIdNotTurnedOff(undefined);
   };
 
-  /* Logic Helpers */
+  // Follows the slider while it is being dragged, so the row and the options keep up with the thumb
+  const getOpacityShown = settingsMap => opacitiesBeingDragged[settingsMap.id] ?? getOverlayOpacity(settingsMap);
 
   const isCurrentBasemap = map => !!currentBasemap?.id && map.id === currentBasemap.id;
 
@@ -177,78 +155,87 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
 
   /* Render Functions */
 
-  // Tapped to become the basemap, or switched on to be drawn over whichever basemap is showing. A map downloaded
-  // under another project is not in the project, so its overlay settings are kept on the downloaded copy instead.
+  // Credit for the maps listed and for the tiles drawn beside their names. The map's own attribution control
+  // speaks only for the map being rendered, and the thumbnails here include tiles bundled with the app.
+  const renderAttribution = () => {
+    const attributionText = getAttributionText(
+      [...BASEMAPS, ...getLiveCustomMaps(customMaps), ...Object.values(offlineMaps)]);
+    return !!attributionText && <Text style={mapLayersMenuStyles.attributionText}>{attributionText}</Text>;
+  };
+
+  // Shown as the basemap, or drawn over whichever basemap is showing, as its Basemap/Overlay choice says. A map
+  // downloaded under another project is not in the project, so its settings are kept on the downloaded copy instead.
   const renderCustomMapItem = (customMap, isOffline) => {
     const settingsMap = isOffline ? findCustomMap(customMaps, customMap) || customMap : customMap;
-    // A previewed map is the basemap until the preview stops, so it shows as that and not as an overlay. Its
-    // saved overlay setting is left alone and applies again once the preview stops.
+    // A previewed map is the basemap until the preview stops, so it shows as that and not as an overlay, and no
+    // overlay is drawn over it. Overlay settings are left alone and apply again once the preview stops.
     const isPreviewed = isPreviewedMap(customMap, previewedOfflineMapId);
-    const isOverlayOn = !!settingsMap.overlay && !!settingsMap.isViewable && !isPreviewed;
-    const isOptionsShown = optionsMapIdShown === settingsMap.id;
+    const isOverlayOn = !!settingsMap.overlay && !!settingsMap.isViewable && !previewedOfflineMapId;
+    // Outlined whenever the map is on screen, whichever way it is drawn, so the outline answers what a tap did
+    const isShown = isCurrentBasemap(customMap) || isPreviewed || isOverlayOn;
+    // Options are only for a map on screen, and none while previewed: the preview draws the map as the basemap
+    // whatever it is set to, and starting it already centers on the map.
+    const hasOptions = isShown && !isPreviewed;
+    const isOptionsShown = hasOptions && optionsMapIdShown === settingsMap.id;
+    // A download with no tiles has nothing to draw, so it can't be picked, as in Manage Offline Maps. One already
+    // on screen can still be turned off.
+    const hasNoTiles = isOffline && customMap.count === 0;
+    // Says how a tap shows the map, which the outline alone cannot: an outlined map may be either. A map that is
+    // off keeps its choice, so it is said dimmed, and an overlay's opacity only while it is drawn.
+    const subtitleText = [
+      isPreviewed ? 'Previewing offline map' : settingsMap.overlay ? 'Overlay' : 'Basemap',
+      isOverlayOn && `${Math.round(getOpacityShown(settingsMap) * 100)}% opacity`,
+      isOffline && (hasNoTiles ? 'No tiles downloaded' : `${customMap.count} tiles`),
+    ].filter(Boolean).join(' · ');
     return (
       <View key={customMap.id + (isOffline ? 'OfflineCustomMapItem' : 'CustomMapItem')}>
         <ListItem
-          containerStyle={[listItemStyle, smallScreenItemStyle]}
-          onPress={() => onSetBasemap(customMap, settingsMap)}
+          containerStyle={listItemStyle}
+          disabled={hasNoTiles && !isShown}
+          disabledStyle={mapLayersMenuStyles.disabledListItem}
+          onPress={() => onCustomMapPressed(customMap, settingsMap, {isOverlayOn, isPreviewed, isShown})}
         >
-          <MapThumbnail isSelected={isCurrentBasemap(customMap) || isPreviewed} map={customMap}/>
+          <MapThumbnail isSelected={isShown} map={customMap}/>
           <ListItem.Content>
             <ListItem.Title
               ellipsizeMode={'tail'}
               numberOfLines={2}
-              style={[commonStyles.listItemTitle, smallScreenTitleStyle, titleStyle]}
+              style={titleStyle}
             >
               {customMap.title || customMap.name || customMap?.id}
             </ListItem.Title>
-            {isOffline && <ListItem.Subtitle style={subtitleStyle}>({customMap.count} tiles)</ListItem.Subtitle>}
-            {isPreviewed && <ListItem.Subtitle style={subtitleStyle}>Previewing offline map</ListItem.Subtitle>}
+            <ListItem.Subtitle style={[mapLayersMenuStyles.subtitle, !isShown && mapLayersMenuStyles.subtitleOff]}>
+              {subtitleText}
+            </ListItem.Subtitle>
+            {isShown && mapIdNotTurnedOff === settingsMap.id && (
+              <ListItem.Subtitle style={[mapLayersMenuStyles.subtitle, mapLayersMenuStyles.subtitleOff]}>
+                Can't turn off: no default basemap is downloaded
+              </ListItem.Subtitle>
+            )}
           </ListItem.Content>
-          {/* Says the map is drawn over the basemap, since an overlay left on is drawn whether its options are open
-           or not, and the row no longer keeps the switch that used to say so by being on. In the row and not
-           under the name, where it would cost a third line under a title already allowed two. It opens the
-           options, where the switch is: without a press of its own, a tap on it fell through to the row and
-           made the map the basemap, switching the overlay off while leaving the map on screen. */}
-          {isOverlayOn && (
+          {/* One button in the row, so a map's name has the row to itself, most of all on a small screen. Sliders
+           rather than a chevron, which is kept for collapsing groups of maps; filled while the options are open. */}
+          {hasOptions && (
             <Icon
-              accessibilityLabel={'This map is drawn over the basemap. Show its options'}
+              accessibilityLabel={isOptionsShown ? 'Hide this map\'s options' : 'Show this map\'s options'}
               color={themes.PRIMARY_ACCENT_COLOR}
-              containerStyle={overlayStatusStyle}
-              name={'layers'}
+              name={isOptionsShown ? 'options' : 'options-outline'}
               onPress={() => onToggleOptionsShown(settingsMap)}
-              size={20}
               type={'ionicon'}
             />
           )}
-          {/* One button in the row instead of the three that used to be, so a map's name has the row to itself.
-           What those three did is no narrower on a small screen, which is where the name lost most. */}
-          <Icon
-            accessibilityLabel={isOptionsShown ? 'Hide this map\'s options' : 'Show this map\'s options'}
-            color={themes.PRIMARY_ACCENT_COLOR}
-            name={isOptionsShown ? 'chevron-up-outline' : 'chevron-down-outline'}
-            onPress={() => onToggleOptionsShown(settingsMap)}
-            type={'ionicon'}
-          />
         </ListItem>
         {isOptionsShown && renderMapOptions(customMap, settingsMap, isOverlayOn, isOffline)}
       </View>
     );
   };
 
-  // Downloaded maps stand in for the live ones only when there is nothing to serve those: web has no local tile
-  // store, and while the tiles can be reached, picking a downloaded map would show its tiles with nothing saying
-  // so. Previewing from Manage Offline Maps is that, with a label, and it reads the same device-wide store, so a
-  // map downloaded under another project is still reachable.
+  // Downloaded maps are listed in place of the live ones only when the database can't be reached, and never on web,
+  // which has no local tile store. Online, picking a downloaded map would draw its tiles with nothing saying so;
+  // Manage Offline Maps' preview does that with a banner, and reads the same device-wide store, so a map downloaded
+  // under another project can still be looked at there.
   const renderCustomMapListForConnection = () => isWeb || isConnectionAvailable ? renderCustomMapsList()
     : renderOfflineCustomMapsList();
-
-  // Credit for the maps listed and for the tiles drawn beside their names. The map's own attribution control
-  // speaks only for the map being rendered, and the thumbnails here include tiles bundled with the app.
-  const renderAttribution = () => {
-    const attributionText = getAttributionText(
-      [...BASEMAPS, ...getLiveCustomMaps(customMaps), ...Object.values(offlineMaps)]);
-    return !!attributionText && <Text style={attributionTextStyle}>{attributionText}</Text>;
-  };
 
   const renderCustomMapsList = () => {
     const sectionTitle = 'Custom Maps';
@@ -272,7 +259,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
   const renderDefaultBasemapsList = () => {
     let sectionTitle = 'Default Basemaps';
     let mapsToDisplay = BASEMAPS;
-    if (!isWeb && !isInternetReachable) {
+    if (!isDefaultBasemapOnline) {
       mapsToDisplay = Object.values(offlineMaps).filter(isDefaultMap);
       sectionTitle = 'Offline Default Basemaps';
     }
@@ -292,10 +279,13 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
   };
 
   const renderDefaultMapItem = (map) => {
-    const onDefaultMapPressed = () => (isWeb || isInternetReachable) ? setMap(map) : setOfflineMapTiles(map);
+    const onDefaultMapPressed = () => {
+      clearRowStates();
+      return isDefaultBasemapOnline ? setMap(map) : setOfflineMapTiles(map);
+    };
     return (
       <ListItem
-        containerStyle={[listItemStyle, smallScreenItemStyle]}
+        containerStyle={listItemStyle}
         key={map.id + 'DefaultMapItem'}
         onPress={onDefaultMapPressed}
       >
@@ -304,16 +294,17 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
           <ListItem.Title
             ellipsizeMode={'tail'}
             numberOfLines={1}
-            style={[commonStyles.listItemTitle, smallScreenTitleStyle, titleStyle]}
+            style={titleStyle}
           >
             {map.title || map.name}
           </ListItem.Title>
-          {!isInternetReachable
-            && <ListItem.Subtitle style={{paddingTop: 5}}>({map.count} tiles)</ListItem.Subtitle>}
+          {!isDefaultBasemapOnline && (
+            <ListItem.Subtitle style={mapLayersMenuStyles.defaultMapTileCount}>({map.count} tiles)</ListItem.Subtitle>
+          )}
         </ListItem.Content>
         {/* Only offline, where a default basemap is its downloaded tiles and so has an area to go to. Online it
          covers the world, and there is nowhere in particular to center on. */}
-        {!isWeb && !isInternetReachable && map.count > 0 && (
+        {!isDefaultBasemapOnline && map.count > 0 && (
           <Icon
             accessibilityLabel={'Center on map'}
             color={themes.PRIMARY_ACCENT_COLOR}
@@ -325,6 +316,61 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
       </ListItem>
     );
   };
+
+  // Everything a map can be told to do, opened under the map it belongs to. Only one map's options are open at a
+  // time, which is what lets the opacity slider simply be here for an overlay: the list cannot become a wall of
+  // sliders, so the slider needs no button of its own to sit behind. The switch is labeled on both sides, since it
+  // picks between the two rather than turning anything on: turning the map on and off is the row's job.
+  const renderMapOptions = (customMap, settingsMap, isOverlayOn, isOffline) => (
+    <View style={mapLayersMenuStyles.mapOptions}>
+      <View style={mapLayersMenuStyles.optionsRow}>
+        <View style={mapLayersMenuStyles.showAsGroup}>
+          <Text
+            style={[
+              commonStyles.listItemSubtitle,
+              mapLayersMenuStyles.basemapLabel,
+              !settingsMap.overlay && mapLayersMenuStyles.pickedLabel,
+            ]}
+          >
+            Basemap
+          </Text>
+          <SwitchWrapper
+            accessibilityLabel={'Draw this map over the basemap instead of as the basemap'}
+            onValueChange={val => setCustomMapIsOverlay(customMap, settingsMap, val)}
+            value={!!settingsMap.overlay}
+          />
+          <Text
+            style={[
+              commonStyles.listItemSubtitle,
+              mapLayersMenuStyles.overlayLabel,
+              !!settingsMap.overlay && mapLayersMenuStyles.pickedLabel,
+            ]}
+          >
+            Overlay
+          </Text>
+        </View>
+        {/* Only where there is somewhere to go: a map states its extent, a Mapbox style covers the world and has
+         none, so a map that cannot be centered on carries no button that would do nothing. Labeled, since the
+         options have room for it. A downloaded map always has somewhere: its tiles. */}
+        {(isOffline ? customMap.count > 0 : !isEmpty(customMap.bbox)) && (
+          <Pressable
+            accessibilityRole={'button'}
+            onPress={() => (isOffline ? onCenterOnOfflineMap(customMap) : onCenterOnCustomMap(customMap))}
+            style={mapLayersMenuStyles.centerButton}
+          >
+            <Icon
+              color={themes.PRIMARY_ACCENT_COLOR}
+              name={'map-search-outline'}
+              size={20}
+              type={'material-community'}
+            />
+            <Text style={mapLayersMenuStyles.centerLabel}>Center on Map</Text>
+          </Pressable>
+        )}
+      </View>
+      {isOverlayOn && renderOpacityRow(settingsMap)}
+    </View>
+  );
 
   const renderOfflineCustomMapsList = () => {
     const sectionTitle = 'Offline Custom Maps';
@@ -345,49 +391,12 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
     );
   };
 
-  // Everything a map can be told to do, opened under the map it belongs to and indented past its thumbnail. Only
-  // one map's options are open at a time, which is what lets the opacity slider simply be here when the overlay
-  // is on: the list cannot become a wall of sliders, so the slider needs no button of its own to sit behind.
-  const renderMapOptions = (customMap, settingsMap, isOverlayOn, isOffline) => (
-    <View style={mapOptionsStyle}>
-      <View style={optionsRowStyle}>
-        <View style={overlayGroupStyle}>
-          <Text style={[commonStyles.listItemSubtitle, overlayLabelStyle]}>Overlay</Text>
-          <SwitchWrapper
-            accessibilityLabel={'Draw this map over the basemap'}
-            onValueChange={val => onToggleOverlay(customMap, settingsMap, val)}
-            value={isOverlayOn}
-          />
-        </View>
-        {/* Only where there is somewhere to go: a map states its extent, a Mapbox style covers the world and has
-         none, so a map that cannot be centered on carries no button that would do nothing. Named now that it
-         is out of the row, where the icon had to say it alone. A downloaded map always has somewhere: its tiles. */}
-        {(isOffline ? customMap.count > 0 : !isEmpty(customMap.bbox)) && (
-          <Pressable
-            accessibilityRole={'button'}
-            onPress={() => (isOffline ? onCenterOnOfflineMap(customMap) : onCenterOnCustomMap(customMap))}
-            style={centerButtonStyle}
-          >
-            <Icon
-              color={themes.PRIMARY_ACCENT_COLOR}
-              name={'map-search-outline'}
-              size={20}
-              type={'material-community'}
-            />
-            <Text style={centerLabelStyle}>Center on Map</Text>
-          </Pressable>
-        )}
-      </View>
-      {isOverlayOn && renderOpacityRow(settingsMap)}
-    </View>
-  );
-
   const renderOpacityRow = (settingsMap) => {
-    const opacity = opacitiesBeingDragged[settingsMap.id] ?? getOverlayOpacity(settingsMap);
+    const opacity = getOpacityShown(settingsMap);
     return (
-      <View style={opacityRowStyle}>
-        <Text style={commonStyles.listItemSubtitle}>Opacity {Math.round(opacity * 100)}%</Text>
-        <View style={sliderStyle}>
+      <View style={mapLayersMenuStyles.opacityRow}>
+        <Text style={commonStyles.listItemSubtitle}>Overlay Opacity {Math.round(opacity * 100)}%</Text>
+        <View style={mapLayersMenuStyles.slider}>
           <SliderBar
             isHideLabels
             maximumValue={1}
@@ -411,7 +420,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
       headerTitle={menuTitle}
       isVisible={visible}
       onBackdropPress={onTouchOutside}
-      overlayStyleOverride={menuStyle}
+      overlayStyleOverride={mapLayersMenuStyles.menu}
       showActionButton={false}
       showCancelButton={false}
       showCloseButton={SMALL_SCREEN}
@@ -424,11 +433,8 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
             {renderCustomMapListForConnection()}
           </>
         }
-        contentContainerStyle={{
-          paddingVertical: SMALL_SCREEN ? 20 : 0,
-          flexGrow: SMALL_SCREEN ? 1 : 0,
-        }}
-        style={{width: '100%'}}
+        contentContainerStyle={mapLayersMenuStyles.listContent}
+        style={mapLayersMenuStyles.list}
       />
     </ModalWrapper>
   );

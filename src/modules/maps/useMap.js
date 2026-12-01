@@ -1,6 +1,6 @@
 import {useDispatch, useSelector, useStore} from 'react-redux';
 
-import {BASEMAPS} from './maps.constants';
+import {BASEMAPS, DEFAULT_BASEMAP_ID} from './maps.constants';
 import {isDrawMode} from './maps.helpers';
 import {setCurrentBasemap, updateCustomMap} from './maps.slice';
 import useMapURL from './useMapURL';
@@ -17,11 +17,11 @@ const useMap = () => {
   const customDatabaseEndpoint = useSelector(state => state.connections.databaseEndpoint);
   const customMaps = useSelector(state => state.map.customMaps);
   const isReadOnlyProject = useSelector(state => state.project?.project?.isReadOnly);
-  const store = useStore();
 
   const {getMyMapsBboxCoords} = useMapCoords();
   const {buildStyleURL} = useMapURL();
   const {getTileBaseUrl} = useServerRequests();
+  const store = useStore();
 
   /* Internal Functions */
 
@@ -53,20 +53,11 @@ const useMap = () => {
     return url + '?extent=' + extentString + '&zoom=' + zoomLevel;
   };
 
-  // The extent of a My Maps map that has none yet, fetched and kept without waiting for the map to be shown. Its
-  // thumbnail is taken from it, and a map listed but never opened would otherwise show only its map type. Quiet, as
-  // a list asks for every map in it at once. Mirrors setBasemap, which does not ask a custom database endpoint.
-  const storeMissingCustomMapBbox = async (map) => {
-    if (customDatabaseEndpoint.isSelected) return;
-    const bbox = await getMyMapsBboxCoords(map, true);
-    if (bbox) storeCustomMapBbox(map.id, bbox);
-  };
-
   const setBasemap = async (mapId) => {
     try {
       let newBasemap;
       let bbox = '';
-      if (!mapId) mapId = 'mapbox.outdoors';
+      if (!mapId) mapId = DEFAULT_BASEMAP_ID;
       newBasemap = BASEMAPS.find(basemap => basemap.id === mapId);
       if (newBasemap === undefined) {
         newBasemap = await Object.values(customMaps).find((basemap) => {
@@ -93,13 +84,21 @@ const useMap = () => {
           await setBasemap(null);
         }
       }
-      // console.log('Setting current basemap to a default basemap...');
       dispatch(setCurrentBasemap(newBasemap));
       return newBasemap;
     }
     catch (err) {
       console.warn('Error in setBasemap', err);
     }
+  };
+
+  // The extent of a My Maps map that has none yet, fetched and kept without waiting for the map to be shown. Its
+  // thumbnail is taken from it, and a map listed but never opened would otherwise show only its map type. Quiet, as
+  // a list asks for every map in it at once. Mirrors setBasemap, which does not ask a custom database endpoint.
+  const storeMissingCustomMapBbox = async (map) => {
+    if (customDatabaseEndpoint.isSelected) return;
+    const bbox = await getMyMapsBboxCoords(map, true);
+    if (bbox) storeCustomMapBbox(map.id, bbox);
   };
 
   return {
