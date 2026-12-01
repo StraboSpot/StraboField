@@ -46,6 +46,10 @@ const RELEASE_NOTES = [
             text: 'StraboMicro PDFs: linking a sample downloads its StraboMicro project PDF so the Micro tab can open it offline',
             commit: '300805b47',
           },
+          {
+            text: 'IGSN in the notebook: a sample\'s notebook footer has a Get IGSN button, or IGSN Data once it has one',
+            commit: 'd5863a99b',
+          },
         ],
       },
       {
@@ -73,7 +77,7 @@ const RELEASE_NOTES = [
         title: 'Map layers & offline maps',
         items: [
           {
-            text: 'New map layers menu: each map shows a thumbnail, with its own options for an overlay switch, opacity, and centering on the map',
+            text: 'New map layers menu: each map shows a thumbnail, with its own options for a basemap or overlay switch, opacity, and centering on the map, and a custom map turns on as whichever you chose',
             commit: '3774a6e6a',
             play: 'Redesigned map layers menu with thumbnails',
           },
@@ -95,7 +99,7 @@ const RELEASE_NOTES = [
             commit: 'e5dc1e7f3',
           },
           {
-            text: 'Offline viewing: downloaded custom maps can be viewed offline, and the basemap comes back after a preview',
+            text: 'Offline viewing: downloaded custom maps can be viewed offline, even on a LAN database, and the basemap comes back after a preview',
             commit: 'c5de4cab1',
           },
         ],
@@ -198,7 +202,7 @@ const RELEASE_NOTES = [
             commit: 'ba35f7cde',
           },
           {
-            text: 'Memo button: on a large screen, the memo button for a Spot with no memos opens the Memos page instead of a blank new-memo form not linked to the Spot',
+            text: 'Memo button: on a large screen, the memo button for a Spot with no memos opens the Memos page instead of a blank new-memo form',
             commit: 'adda2d2b7',
           },
         ],
