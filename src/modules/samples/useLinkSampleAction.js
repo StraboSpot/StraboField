@@ -14,6 +14,7 @@ const useLinkSampleAction = (sampleChangesRef) => {
   /* Data Hooks */
 
   const {isConnected, isInternetReachable} = useSelector(state => state.connections.isOnline);
+  const isOwner = useSelector(state => state.project.project?.isOwner);
   const toast = useToast();
   const {getSelectedSample, unlinkSample} = useSamples();
 
@@ -26,6 +27,9 @@ const useLinkSampleAction = (sampleChangesRef) => {
   /* Derived Variables */
 
   const isLinked = !isEmpty(getSelectedSample()?.strabosamples_id);
+  // Only the user's own StraboSamples samples can be linked, so in a collaborative project only its owner links or
+  // unlinks. A project with no isOwner, from before the server sent it, is taken to be the user's own.
+  const isLinkSampleHidden = isOwner === false;
   // Linking picks from StraboSamples, so it needs a connection. Unlinking is made on the device.
   const isLinkOrUnlinkDisabled = !isLinked && !(isConnected && isInternetReachable);
 
@@ -73,6 +77,7 @@ const useLinkSampleAction = (sampleChangesRef) => {
     closeLinkSampleModal: () => setIsLinkSampleModalVisible(false),
     isLinkSampleModalVisible: isLinkSampleModalVisible,
     isLinked: isLinked,
+    isLinkSampleHidden: isLinkSampleHidden,
     isLinkOrUnlinkDisabled: isLinkOrUnlinkDisabled,
     linkOrUnlinkSample: linkOrUnlinkSample,
   };

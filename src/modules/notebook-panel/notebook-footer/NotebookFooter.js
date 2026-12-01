@@ -46,6 +46,7 @@ const NotebookFooter = ({
     isLinkOrUnlinkDisabled,
     isLinkSampleModalVisible,
     isLinked,
+    isLinkSampleHidden,
     linkOrUnlinkSample,
   } = useLinkSampleAction(
     sampleChangesRef);
@@ -140,7 +141,7 @@ const NotebookFooter = ({
                 title={sampleIGSN ? 'IGSN Data' : 'Get IGSN'}
               />
             )}
-            {!isReadOnly && (
+            {!isReadOnly && !isLinkSampleHidden && (
               <OutlineButton
                 {...sampleButtonProps}
                 disabled={isLinkOrUnlinkDisabled}
@@ -155,7 +156,7 @@ const NotebookFooter = ({
               />
             )}
           </View>
-          {!isReadOnly && isLinkOrUnlinkDisabled && (
+          {!isReadOnly && !isLinkSampleHidden && isLinkOrUnlinkDisabled && (
             <Text style={[sampleStyles.offlineNote, {paddingBottom: 8, paddingTop: 0}]}>
               Linking a sample needs an internet connection
             </Text>

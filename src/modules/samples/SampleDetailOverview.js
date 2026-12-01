@@ -35,6 +35,7 @@ const SampleDetailOverview = () => {
     isLinkOrUnlinkDisabled,
     isLinkSampleModalVisible,
     isLinked,
+    isLinkSampleHidden,
     linkOrUnlinkSample,
   } = useLinkSampleAction();
   const {openSamplePage, openUploadedSamplePage} = useSamples();
@@ -126,7 +127,7 @@ const SampleDetailOverview = () => {
             title={sampleIGSN ? 'IGSN Data' : 'Get IGSN'}
           />
         )}
-        {!isReadOnly && (
+        {!isReadOnly && !isLinkSampleHidden && (
           <SampleActionButton
             accessibilityHint={isLinked ? 'Removes the link to StraboSamples'
               : 'Links this sample to a sample in StraboSamples'}
@@ -137,7 +138,7 @@ const SampleDetailOverview = () => {
           />
         )}
       </View>
-      {!isReadOnly && isLinkOrUnlinkDisabled && (
+      {!isReadOnly && !isLinkSampleHidden && isLinkOrUnlinkDisabled && (
         <Text style={sampleStyles.offlineNote}>Linking a sample needs an internet connection</Text>
       )}
       <UploadModal
