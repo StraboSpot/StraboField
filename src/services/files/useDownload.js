@@ -23,6 +23,7 @@ import {
   addedDataset,
   addedDatasets,
   addedProjectFromServer,
+  removedSampleSpotIdsToUpload,
   setActiveDatasetsMultiple,
   setTargetDataset,
 } from '../../modules/project/projects.slice';
@@ -375,6 +376,9 @@ const useDownload = () => {
       if (!isEmpty(project)) clearProject();
       dispatch(addedProjectFromServer(projectResponse));
       dispatch(addedSpotsFromServer(spotsToSave));
+      // What just came from the server is on it, so none of it waits to be uploaded - even when no project was open
+      // for clearProject to clear the list with
+      dispatch(removedSampleSpotIdsToUpload(spotsToSave.map(spot => spot.properties.id)));
       dispatch(addedDatasets(datasetsObjToSave));
       // Made here for a project with none, so dispatched as a change to save rather than loaded
       if (datasetSelection.newDataset) dispatch(addedDataset(datasetSelection.newDataset));
