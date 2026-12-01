@@ -81,6 +81,7 @@ const homeConfig = {
     'isOfflineMapModalVisible',
     'isProgressModalVisible',
     'isProjectLoadSelectionModalVisible',
+    'isProjectLoadStatus',
     'isSessionExpiredModalVisible',
     'isStatusMessagesModalVisible',
     'isUploadModalVisible',

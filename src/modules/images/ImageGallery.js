@@ -12,6 +12,7 @@ import SectionDividerWithRightButton from '../../shared/ui/SectionDividerWithRig
 import {setLoadingStatus} from '../home/home.slice';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
 import ActiveDatasetsSummary from '../project/datasets/ActiveDatasetsSummary';
+import {getSampleTitle} from '../samples/samples.helpers';
 import SpotQuery from '../spots/SpotQuery';
 import useSpots from '../spots/useSpots';
 
@@ -88,7 +89,7 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
     return (
       <SectionDividerWithRightButton
         buttonTitle={spot.properties?.isSample ? 'View in Sample' : 'View In Spot'}
-        dividerText={spot.properties.name}
+        dividerText={spot.properties?.isSample ? getSampleTitle(spot) : spot.properties.name || 'Unknown'}
         onPress={() => openSpotInNotebook(spot, PAGE_KEYS.IMAGES)}
       />
     );

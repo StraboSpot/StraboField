@@ -113,6 +113,10 @@ const mapLayersMenuStyles = StyleSheet.create({
   title: {
     width: '100%',
   },
+  // A map that is on screen, outlined thumbnail and all
+  titleOn: {
+    fontWeight: 'bold',
+  },
 });
 
 export default mapLayersMenuStyles;

@@ -288,6 +288,24 @@ describe('splitLineAtVertex', () => {
     expect(coords2[0][0]).toBeCloseTo(5, 6);
     expect(coords2[coords2.length - 1]).toEqual([10, 0]);
   });
+
+  // For a point past either end, the vertex added is exactly that endpoint, and cutting there leaves a half with no
+  // length
+  it.each([
+    ['start', [-1, 0]],
+    ['end', [11, 0]],
+  ])('refuses to cut at the %s of the line', (end, pressCoord) => {
+    const line = turf.lineString([[0, 0], [5, 0.1], [10, 0]]);
+    const [lineWithVertex, vertexAdded] = getFeatureWithNewVertex(turf.point(pressCoord), line);
+
+    expect(splitLineAtVertex(lineWithVertex, vertexAdded)).toBeNull();
+  });
+
+  it('refuses to cut where the rest of the line is one repeated point', () => {
+    const line = turf.lineString([[0, 0], [10, 0], [10, 0]]);
+
+    expect(splitLineAtVertex(line, turf.point([10, 0]))).toBeNull();
+  });
 });
 
 describe('getFeatureWithNewVertex', () => {

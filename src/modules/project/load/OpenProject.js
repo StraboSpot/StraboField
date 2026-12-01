@@ -13,8 +13,8 @@ import {MODAL_TRANSITION_DELAY} from '../../../shared/ui/modals/modal.constants'
 import {
   addedStatusMessage,
   clearedStatusMessages,
+  openedProjectLoadStatusModal,
   setIsProjectLoadSelectionModalVisible,
-  setIsStatusMessagesModalVisible,
   setLoadingStatus,
   setStatusMessageModalTitle,
 } from '../../home/home.slice';
@@ -59,8 +59,7 @@ const OpenProject = ({closeMainMenuPanel, closeNotebookPanel}) => {
     // beat runs a native present and dismiss at once and trips UIViewControllerHierarchyInconsistency (Sentry
     // STRABOSPOT-2-6JN). Let it finish dismissing first.
     if (Platform.OS === 'ios') await new Promise(resolve => setTimeout(resolve, MODAL_TRANSITION_DELAY));
-    dispatch(setLoadingStatus({view: 'modal', bool: true}));
-    dispatch(setIsStatusMessagesModalVisible(true));
+    dispatch(openedProjectLoadStatusModal());
     try {
       console.log('Selected Project:', project);
       const res = await loadProjectFromDevice(project.fileName);
