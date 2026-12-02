@@ -56,15 +56,7 @@ const useMapFeaturesCalculated = (mapRef) => {
       }
       else {
         const eachFeature = JSON.parse(JSON.stringify(featuresInRect[i]));
-        screenCoords = Platform.OS === 'web' ? mapRef.current.project(eachFeature.geometry.coordinates)
-          : await mapRef.current.getPointInView(eachFeature.geometry.coordinates);
-        if (Platform.OS === 'web') screenCoords = [screenCoords.x, screenCoords.y];
-        // getPointInView seems to include pixel ratio adjustment for Android
-        // now after updating @rnmapbox/maps from v10.1.39 to v10.2.10
-        // else if (Platform.OS === 'android') {
-        //   const pixelRatio = PixelRatio.get();
-        //   screenCoords = [screenCoords[0] / pixelRatio, screenCoords[1] / pixelRatio];
-        // }
+        screenCoords = await getScreenPoint(eachFeature.geometry.coordinates);
         eachFeature.geometry.coordinates = screenCoords;
         distances[i] = turf.distance(dummyFeature, eachFeature);
       }
@@ -83,6 +75,29 @@ const useMapFeaturesCalculated = (mapRef) => {
     const nearFeatures = Platform.OS === 'web' ? nearFeaturesCollection : nearFeaturesCollection.features;
     if (nearFeatures?.length > 0) console.log('Near features:', nearFeatures);
     return nearFeatures || [];
+  };
+
+  // Where [lng, lat] is on screen, as [x, y] screen points
+  const getScreenPoint = async (coord) => {
+    if (Platform.OS !== 'web') return mapRef.current.getPointInView(coord);
+    const {x, y} = mapRef.current.project(coord);
+    return [x, y];
+  };
+
+  // Get the Spot features within the press box for the given layers. A point counts only if the point itself is in
+  // the box: the map finds it anywhere on its symbol or label, which reach well past it.
+  // The same point comes back once per measurement, layer and tile, so each place is projected once.
+  const getSpotFeaturesInBBox = async ([x, y], layers, r = PRESS_BOX_PADDING) => {
+    const nearFeatures = await getFeaturesInBBox([x, y], layers, r);
+    const pointKeys = [...new Set(nearFeatures.filter(feature => feature.geometry?.type === 'Point')
+      .map(feature => feature.geometry.coordinates.join()))];
+    const screenPoints = await Promise.all(pointKeys.map(key => getScreenPoint(key.split(',').map(Number))));
+    const pointKeysInBox = new Set(pointKeys.filter((key, index) => {
+      const [pointX, pointY] = screenPoints[index];
+      return Math.abs(pointX - x) <= r && Math.abs(pointY - y) <= r;
+    }));
+    return nearFeatures.filter(feature => feature.geometry?.type !== 'Point'
+      || pointKeysInBox.has(feature.geometry.coordinates.join()));
   };
 
   /* Exported Functions */
@@ -138,6 +153,37 @@ const useMapFeaturesCalculated = (mapRef) => {
     return selectedSpots;
   };
 
+  // Get one feature at the press, chosen at random when several overlap (user zooms in to narrow it).
+  const getRandomFeatureInBBox = async ([x, y], layers) => {
+    const nearFeatures = await getFeaturesInBBox([x, y], layers);
+    const randomIndex = Math.floor(Math.random() * nearFeatures.length);
+    return Promise.resolve(nearFeatures[randomIndex] || []);
+  };
+
+  // Get the Spot where screen was pressed. A rendered feature need not be a saved Spot - the second half of a line
+  // split in Edit mode is not saved until Save, and the map trails a deleted Spot by a render - so fall back to
+  // the feature itself. Read the Spots directly: getSpotById would report each of these as a missing Spot. One is
+  // chosen at random when several overlap (user zooms in to narrow it).
+  const getSpotAtPress = async (screenPointX, screenPointY) => {
+    const nearFeatures = await getSpotFeaturesInBBox([screenPointX, screenPointY], SPOT_LAYERS);
+    const featureAtPress = nearFeatures[Math.floor(Math.random() * nearFeatures.length)];
+    const spotAtPress = featureAtPress?.properties?.id ? spots[featureAtPress.properties.id] || featureAtPress
+      : {};
+    if (isEmpty(spotAtPress)) console.log('No spots near press.');
+    else console.log('Got spot at press:', spotAtPress);
+    return Promise.resolve(...[spotAtPress]);
+  };
+
+  // Get every Spot overlapping the press, deduped and scoped to the current map, for the caller to
+  // disambiguate - vs getSpotAtPress (one random Spot) or getSpotsInBoundingBox (adds nested children).
+  // isPreciseHit shrinks the box so only a Spot directly under the press matches (e.g. Macrostrat).
+  const getSpotsAtPress = async (screenPointX, screenPointY, isPreciseHit = false) => {
+    const spotsAtPress = await getSpotsNearPress(screenPointX, screenPointY,
+      isPreciseHit ? PRESS_BOX_PADDING_PRECISE : PRESS_BOX_PADDING);
+    console.log('Got Spots at press:', spotsAtPress);
+    return spotsAtPress;
+  };
+
   // Get Spots within an axis-aligned map-extent bounding box given as two opposite corners in any
   // order: bbox = [cornerA lng, cornerA lat, cornerB lng, cornerB lat] (normalized below).
   // Uses a cheap coordinate range check for Point Spots (the common case) and only falls back to
@@ -187,41 +233,12 @@ const useMapFeaturesCalculated = (mapRef) => {
     return selectedSpots;
   };
 
-  // Get one feature at the press, chosen at random when several overlap (user zooms in to narrow it).
-  const getRandomFeatureInBBox = async ([x, y], layers) => {
-    const nearFeatures = await getFeaturesInBBox([x, y], layers);
-    const randomIndex = Math.floor(Math.random() * nearFeatures.length);
-    return Promise.resolve(nearFeatures[randomIndex] || []);
-  };
-
-  // Get the Spot where screen was pressed. A rendered feature need not be a saved Spot - the second half of a line
-  // split in Edit mode is not saved until Save, and the map trails a deleted Spot by a render - so fall back to
-  // the feature itself. Read the Spots directly: getSpotById would report each of these as a missing Spot.
-  const getSpotAtPress = async (screenPointX, screenPointY) => {
-    const featureAtPress = await getRandomFeatureInBBox([screenPointX, screenPointY], SPOT_LAYERS);
-    const spotAtPress = featureAtPress?.properties?.id ? spots[featureAtPress.properties.id] || featureAtPress
-      : {};
-    if (isEmpty(spotAtPress)) console.log('No spots near press.');
-    else console.log('Got spot at press:', spotAtPress);
-    return Promise.resolve(...[spotAtPress]);
-  };
-
-  // Get every Spot overlapping the press, deduped and scoped to the current map, for the caller to
-  // disambiguate - vs getSpotAtPress (one random Spot) or getSpotsInBoundingBox (adds nested children).
-  // isPreciseHit shrinks the box so only a Spot directly under the press matches (e.g. Macrostrat).
-  const getSpotsAtPress = async (screenPointX, screenPointY, isPreciseHit = false) => {
-    const spotsAtPress = await getSpotsNearPress(screenPointX, screenPointY,
-      isPreciseHit ? PRESS_BOX_PADDING_PRECISE : PRESS_BOX_PADDING);
-    console.log('Got Spots at press:', spotsAtPress);
-    return spotsAtPress;
-  };
-
-  // Get every Spot drawn within r screen points of the press, deduped and scoped to the current map. Returns the
-  // stored Spots: the rendered features are clipped at tile seams and simplified. isIncludingReadOnly adds the
-  // read-only layers.
+  // Get every Spot drawn within r screen points of the press, a point by the point itself, deduped and scoped to the
+  // current map. Returns the stored Spots: the rendered features are clipped at tile seams and simplified.
+  // isIncludingReadOnly adds the read-only layers.
   const getSpotsNearPress = async (screenPointX, screenPointY, r, isIncludingReadOnly = false) => {
     const layers = isIncludingReadOnly ? [...SPOT_LAYERS, ...READ_ONLY_SPOT_LAYERS] : SPOT_LAYERS;
-    const nearFeatures = await getFeaturesInBBox([screenPointX, screenPointY], layers, r);
+    const nearFeatures = await getSpotFeaturesInBBox([screenPointX, screenPointY], layers, r);
     // queryRenderedFeatures returns the same Spot multiple times (across layers and tile seams), so dedupe.
     const spotsIds = [...new Set(nearFeatures.map(feature => feature?.properties?.id).filter(id => id != null))];
     return getSpotsByIds(spotsIds).filter(isSpotOnCurrentMap);
