@@ -93,6 +93,12 @@ describe('handleMapPress in view mode', () => {
     expect(handlers.setIsShowSpotsAtPressModal).toHaveBeenCalledWith(true);
   });
 
+  it('clears the selection when it asks which Spot, so closing without a pick leaves none selected', async () => {
+    const {handlers, pressMap} = renderHook({mapMode: MAP_MODES.VIEW});
+    await pressMap([otherSpot, pointSpot]);
+    expect(handlers.clearSelectedSpots).toHaveBeenCalled();
+  });
+
   it('clears the selection on a press on empty map', async () => {
     const {handlers, pressMap} = renderHook({mapMode: MAP_MODES.VIEW});
     await pressMap([]);

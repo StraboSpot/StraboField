@@ -1,8 +1,9 @@
-import {PixelRatio, Platform} from 'react-native';
+import {Platform} from 'react-native';
 
 import * as turf from '@turf/turf';
 
 import useMapFeaturesCalculated from './features/useMapFeaturesCalculated';
+import {getPressScreenPoint} from './view/view.helpers';
 import {isEmpty} from '../../shared/helpers';
 
 const useMapMeasure = (mapRef) => {
@@ -14,9 +15,7 @@ const useMapMeasure = (mapRef) => {
 
   const getMeasureFeatures = async (e, measureFeaturesTemp, setDistance) => {
     let distance;
-    const [screenPointX, screenPointY] = Platform.OS === 'web' ? [e.point.x, e.point.y]
-      : Platform.OS === 'android' ? [e.properties.screenPointX / PixelRatio.get(), e.properties.screenPointY / PixelRatio.get()]
-        : [e.properties.screenPointX, e.properties.screenPointY];
+    const [screenPointX, screenPointY] = getPressScreenPoint(e);
 
     // Used to draw a line between points
     const linestring = {'type': 'Feature', 'geometry': {'type': 'LineString', 'coordinates': []}};
