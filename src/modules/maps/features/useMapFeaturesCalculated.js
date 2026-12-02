@@ -25,7 +25,7 @@ const useMapFeaturesCalculated = (mapRef) => {
   const spots = useSelector(state => state.spot.spots);
   const stratSection = useSelector(state => state.map.stratSection);
 
-  const {convertImagePixelsToLatLong, getBBoxPaddedInPixels} = useMapCoords();
+  const {convertImagePixelsToLatLong, getPressBBox} = useMapCoords();
   const {isSpotOnCurrentMap} = useMapFeatures();
   const {getChildrenGenerationsSpots} = useNesting();
   const {getSpotsByIds} = useSpots();
@@ -76,7 +76,7 @@ const useMapFeaturesCalculated = (mapRef) => {
   // (r near 0 requires a press directly on the feature; the default gives a comfortable tolerance).
   // Layers not on the map are skipped on web, where naming one makes the whole query return nothing.
   const getFeaturesInBBox = async ([x, y], layers, r = PRESS_BOX_PADDING) => {
-    const bbox = getBBoxPaddedInPixels([x, y], r);
+    const bbox = getPressBBox([x, y], r);
     const nearFeaturesCollection = Platform.OS === 'web'
       ? mapRef.current.queryRenderedFeatures(bbox, {layers: layers.filter(layer => mapRef.current.getLayer(layer))})
       : await mapRef.current.queryRenderedFeaturesInRect(bbox, null, layers);

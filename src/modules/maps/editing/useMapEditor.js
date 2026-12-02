@@ -1,5 +1,4 @@
 import {useEffect} from 'react';
-import {PixelRatio, Platform} from 'react-native';
 
 import * as turf from '@turf/turf';
 import {useDispatch, useSelector} from 'react-redux';
@@ -14,6 +13,7 @@ import useProject from '../../project/useProject';
 import {clearedSelectedSpots, editedOrCreatedSpots, setSelectedSpot} from '../../spots/spots.slice';
 import useMapFeaturesCalculated from '../features/useMapFeaturesCalculated';
 import {MAP_MODES} from '../maps.constants';
+import {getPressScreenPoint} from '../view/view.helpers';
 
 // Orchestrates map editing: routes a raw map press/long-press (plus the current mapMode) to the right action
 // and owns the edit lifecycle (enter/save/cancel) and displayed-Spot sync. Composes the geometry workers -
@@ -132,9 +132,7 @@ const useMapEditor = ({
   // dropped. The caller reads it, not this function, because the caller runs map queries of its own first and
   // a Save during those has to count too.
   const editSpot = async (e, editSession) => {
-    const [screenPointX, screenPointY] = Platform.OS === 'web' ? [e.point.x, e.point.y]
-      : Platform.OS === 'android' ? [e.properties.screenPointX / PixelRatio.get(), e.properties.screenPointY / PixelRatio.get()]
-        : [e.properties.screenPointX, e.properties.screenPointY];
+    const [screenPointX, screenPointY] = getPressScreenPoint(e);
     console.log('Select/Unselect vertex (and thus feature with the vertex) to edit');
     console.log('Selecting feature to edit...');
     if (isEmpty(spotEditing)) {
