@@ -112,7 +112,7 @@ const useMapPressEvents = ({
   //   VIEW -> select/deselect the Spot under the press:
   //     - Macrostrat basemap -> show the geologic unit info and select a Spot (random when several overlap).
   //     - One plainly meant (the only one, or getSpotMeantAtPress's pick of several) -> select it.
-  //     - Several tie -> show the picker so the user chooses which to select.
+  //     - Several tie -> clear the selection and show the picker so the user chooses which to select.
   //     - None -> select the strat section's own Spot if in one, otherwise deselect.
   //   EDIT -> a vertex under the press is a vertex gesture (editSpot); otherwise switch to another Spot
   //     under the press (picker if several), deselect on empty space, or do nothing if only the edited
@@ -166,7 +166,9 @@ const useMapPressEvents = ({
         }
         // Select the Spot the press plainly means, and let the user pick only when several tie.
         else if (spotMeant) dispatch(setSelectedSpot(spotMeant));
+        // The press is for another Spot, so the one selected goes; closing the picker without a pick leaves none
         else if (spotsFound.length > 1) {
+          clearSelectedSpots();
           setSpotsAtPress(spotsFound);
           setSpotsAtPressAction({type: 'select'});
           setIsShowSpotsAtPressModal(true);
