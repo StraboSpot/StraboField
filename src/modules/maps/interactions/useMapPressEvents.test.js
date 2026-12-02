@@ -29,11 +29,11 @@ let mockSpotsAtPress = [];
 
 const editedSpot = turf.lineString([[-105, 40], [-104, 41]], {id: 1});
 const otherSpot = turf.point([-105, 40], {id: 2});
-const press = {properties: {screenPointX: 100, screenPointY: 200}};
+const press = {geometry: {coordinates: [-105, 40], type: 'Point'}, properties: {screenPointX: 100, screenPointY: 200}};
 
 // The Spot being edited is selected, with its edit copy's geometry. Stored without geometry, it is a Spot given its
 // first geometry by Set in Current View. In view mode the same Spot is simply the one selected.
-const renderHook = ({isNewGeometry, mapMode = MAP_MODES.EDIT}) => {
+const renderHook = ({getZoom = async () => 14, isNewGeometry, mapMode = MAP_MODES.EDIT}) => {
   const storedSpot = isNewGeometry ? {...editedSpot, geometry: undefined} : editedSpot;
   const store = configureStore({
     preloadedState: {spot: {...spotReducer(undefined, {type: ''}), selectedSpot: editedSpot, spots: {1: storedSpot}}},
@@ -54,7 +54,7 @@ const renderHook = ({isNewGeometry, mapMode = MAP_MODES.EDIT}) => {
       getEditSession: () => 0,
       isEditingSpot: mapMode === MAP_MODES.EDIT,
       mapMode: mapMode,
-      mapRef: {current: null},
+      mapRef: {current: {getZoom}},
     });
     return null;
   };
@@ -97,6 +97,15 @@ describe('handleMapPress in view mode', () => {
     const {handlers, pressMap} = renderHook({mapMode: MAP_MODES.VIEW});
     await pressMap([otherSpot, pointSpot]);
     expect(handlers.clearSelectedSpots).toHaveBeenCalled();
+  });
+
+  it('still asks which Spot when the map cannot give its zoom for the backgrounds', async () => {
+    const getZoom = async () => {
+      throw new Error('Map not ready');
+    };
+    const {handlers, pressMap} = renderHook({getZoom, mapMode: MAP_MODES.VIEW});
+    await pressMap([otherSpot, pointSpot]);
+    expect(handlers.setIsShowSpotsAtPressModal).toHaveBeenCalledWith(true);
   });
 
   it('clears the selection on a press on empty map', async () => {

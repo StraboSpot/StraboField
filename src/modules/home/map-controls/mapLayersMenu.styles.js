@@ -8,14 +8,6 @@ import overlayStyles from '../../../shared/ui/modals/overlay.styles';
 const isWeb = Platform.OS === 'web';
 
 const mapLayersMenuStyles = StyleSheet.create({
-  attributionText: {
-    color: themes.DARKGREY,
-    fontSize: themes.SMALL_TEXT_SIZE,
-    paddingBottom: 10,
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    textAlign: 'center',
-  },
   // Spaced from the switch only, so Basemap starts in line with the thumbnail and the opacity label below
   basemapLabel: {
     paddingRight: isWeb ? 8 : 0,

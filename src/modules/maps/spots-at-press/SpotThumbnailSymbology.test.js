@@ -7,13 +7,13 @@ import {Image as SvgImage, Path, Pattern, TextPath} from 'react-native-svg';
 import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
-import {MAP_SYMBOLS} from './mapSymbology.constants';
-import SpotMapSymbolAvatar from './SpotMapSymbolAvatar';
+import SpotThumbnailSymbology from './SpotThumbnailSymbology';
 import homeReducer from '../../home/home.slice';
 import projectReducer from '../../project/projects.slice';
 import spotReducer from '../../spots/spots.slice';
 import mapReducer from '../maps.slice';
 import {STRAT_PATTERNS} from '../strat-section/stratSection.constants';
+import {MAP_SYMBOLS} from '../symbology/mapSymbology.constants';
 
 jest.mock('../../spots/useSpots', () => () => ({}));
 // The interval fill reads deep into the strat section settings; a test interval names its fill directly
@@ -26,7 +26,7 @@ jest.mock('../strat-section/useStratSectionSymbology', () => () => ({
 const deepFreeze = value => Object.values(Object.freeze(value)).forEach(v => typeof v === 'object' && v
   && deepFreeze(v));
 
-const renderAvatar = (spot, mapState = {}) => {
+const renderSymbology = (spot, mapState = {}) => {
   const store = configureStore({
     preloadedState: {
       map: {...mapReducer(undefined, {type: ''}), ...mapState},
@@ -36,14 +36,14 @@ const renderAvatar = (spot, mapState = {}) => {
   });
   let renderer;
   ReactTestRenderer.act(() => {
-    renderer = ReactTestRenderer.create(<Provider store={store}><SpotMapSymbolAvatar spot={spot}/></Provider>);
+    renderer = ReactTestRenderer.create(<Provider store={store}><SpotThumbnailSymbology spot={spot}/></Provider>);
   });
   return renderer.root;
 };
 
 const getTexts = root => root.findAllByType(Text).map(text => text.props.children).filter(Boolean);
 
-describe('SpotMapSymbolAvatar', () => {
+describe('SpotThumbnailSymbology', () => {
   it('stacks a symbol per measurement of a point, each with its label', () => {
     const spot = turf.point([-105, 40], {
       id: 1,
@@ -53,7 +53,7 @@ describe('SpotMapSymbolAvatar', () => {
         {feature_type: 'fold_hinge', trend: 250, plunge: 20, type: 'linear_orientation'},
       ],
     });
-    const root = renderAvatar(spot, {labelTypeOn: 'dip'});
+    const root = renderSymbology(spot, {labelTypeOn: 'dip'});
 
     const symbols = root.findAllByType(Image).map(image => image.props.source);
     expect(symbols).toEqual([MAP_SYMBOLS.bedding_inclined, MAP_SYMBOLS.lineation_general]);
@@ -66,7 +66,7 @@ describe('SpotMapSymbolAvatar', () => {
       name: 'Fault A',
       trace: {trace_type: 'geologic_struc', geologic_structure_type: 'fault', trace_quality: 'approximate'},
     });
-    const root = renderAvatar(spot, {labelTypeOn: 'name'});
+    const root = renderSymbology(spot, {labelTypeOn: 'name'});
 
     const line = root.findAllByType(Path).find(path => path.props.stroke);
     expect(line.props.stroke).toBe('#FF0000');
@@ -80,7 +80,7 @@ describe('SpotMapSymbolAvatar', () => {
       trace: {trace_type: 'geologic_struc', geologic_structure_type: 'fault'},
     });
     deepFreeze(spot);
-    const root = renderAvatar(spot);
+    const root = renderSymbology(spot);
 
     expect(root.findAllByType(Path).find(path => path.props.stroke).props.stroke).toBe('#FF0000');
   });
@@ -91,7 +91,7 @@ describe('SpotMapSymbolAvatar', () => {
       name: 'Outcrop',
       surface_feature: {surface_feature_type: 'contiguous_outcrop'},
     });
-    const root = renderAvatar(spot, {labelTypeOn: 'name'});
+    const root = renderSymbology(spot, {labelTypeOn: 'name'});
 
     const [fill, outline] = root.findAllByType(Path);
     expect(fill.props.fill).toBe('rgba(240, 128, 128, 0.4)');
@@ -104,7 +104,7 @@ describe('SpotMapSymbolAvatar', () => {
       id: 5,
       orientation_data: [{feature_type: 'bedding', strike: 30, dip: null, type: 'planar_orientation'}],
     });
-    const root = renderAvatar(spot);
+    const root = renderSymbology(spot);
 
     expect(root.findAllByType(Image)).toHaveLength(0);
     expect(root.findAll(node => node.props.style?.[1]?.borderRadius !== undefined)).toHaveLength(0);
@@ -112,7 +112,7 @@ describe('SpotMapSymbolAvatar', () => {
 
   it('draws a line whose points all sit in one place at the center', () => {
     const spot = turf.lineString([[-105, 40], [-105, 40]], {id: 6});
-    const root = renderAvatar(spot);
+    const root = renderSymbology(spot);
 
     const line = root.findAllByType(Path).find(path => path.props.stroke);
     expect(line.props.d).not.toContain('NaN');
@@ -122,9 +122,18 @@ describe('SpotMapSymbolAvatar', () => {
     const polygon = turf.polygon([[[0, 0], [10, 0], [10, 2], [0, 2], [0, 0]]]).geometry;
     const spot = turf.feature(turf.geometryCollection([polygon, turf.point([5, 1]).geometry]).geometry,
       {id: 7, strat_section_id: 9});
-    const root = renderAvatar(spot, {stratSection: {strat_section_id: 9}});
+    const root = renderSymbology(spot, {stratSection: {strat_section_id: 9}});
 
     expect(root.findAllByType(Path)).toHaveLength(2);   // The polygon's fill and outline
+  });
+
+  it('draws a GeometryCollection of points only as a point', () => {
+    const spot = turf.feature(turf.geometryCollection([turf.point([0, 0]).geometry, turf.point([5, 1]).geometry])
+      .geometry, {id: 11, name: 'Pair', strat_section_id: 9});
+    const root = renderSymbology(spot, {labelTypeOn: 'name', stratSection: {strat_section_id: 9}});
+
+    expect(root.findAllByType(Path)).toHaveLength(0);
+    expect(getTexts(root)).toContain('Pair');
   });
 
   it('fills a strat interval with its lithology pattern', () => {
@@ -134,7 +143,7 @@ describe('SpotMapSymbolAvatar', () => {
       surface_feature: {surface_feature_type: 'strat_interval'},
       testFillPattern: 'limestone',
     });
-    const root = renderAvatar(interval, {stratSection: {strat_section_id: 9}});
+    const root = renderSymbology(interval, {stratSection: {strat_section_id: 9}});
 
     const patternId = root.findByType(Pattern).props.id;
     expect(root.findAllByType(Path).some(path => path.props.fill === `url(#${patternId})`)).toBe(true);
@@ -151,7 +160,7 @@ describe('SpotMapSymbolAvatar', () => {
       testInterbedPattern: 'sandstone',
     });
     deepFreeze(interval);
-    const root = renderAvatar(interval, {stratSection: {strat_section_id: 9}});
+    const root = renderSymbology(interval, {stratSection: {strat_section_id: 9}});
 
     const patterns = root.findAllByType(Pattern).map(pattern => pattern.findByType(SvgImage).props.href);
     expect(patterns).toEqual([STRAT_PATTERNS.limestone, STRAT_PATTERNS.sandstone]);

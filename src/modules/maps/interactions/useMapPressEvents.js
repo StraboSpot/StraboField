@@ -15,8 +15,9 @@ import useMapFeatures from '../features/useMapFeatures';
 import useMapFeaturesCalculated from '../features/useMapFeaturesCalculated';
 import {MapEditContext} from '../MapEditContext';
 import {MAP_MODES} from '../maps.constants';
-import {convertImagePixelsToLatLong, getSpotMeantAtPress} from '../maps.helpers';
+import {convertImagePixelsToLatLong} from '../maps.helpers';
 import {setIntervalDragState} from '../maps.slice';
+import {getSpotMeantAtPress} from '../spots-at-press/spotsAtPress.helpers';
 import useMap from '../useMap';
 import useMapMeasure from '../useMapMeasure';
 import {getPressScreenPoint} from '../view/view.helpers';
@@ -42,32 +43,57 @@ const useMapPressEvents = ({
                            }) => {
   /* Data Hooks */
 
+  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
+  const {endMapEditing} = useContext(MapEditContext);
+
   const dispatch = useDispatch();
   const activeDatasetsIds = useSelector(state => state.project.activeDatasetsIds);
   const currentBasemap = useSelector(state => state.map.currentBasemap);
   const currentImageBasemap = useSelector(state => state.map.currentImageBasemap);
   const isDragIntervalMode = useSelector(state => state.map.isDragIntervalMode);
   const stratSection = useSelector(state => state.map.stratSection);
-  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
-  const {endMapEditing} = useContext(MapEditContext);
 
   const {isDrawMode} = useMap();
   const {getAllMappedSpots} = useMapFeatures();
-  const {isReadOnlyDataset} = useProject();
   const {getDrawFeatureAtPress, getSpotAtPress, getSpotsAtPress} = useMapFeaturesCalculated(mapRef);
   const {getMeasureFeatures} = useMapMeasure(mapRef);
+  const {isReadOnlyDataset} = useProject();
   const {getSpotWithThisStratSection} = useSpots();
   const store = useStore();
 
   /* Local State */
 
-  // What the picker does with the tapped Spot ('select' | 'edit' | 'switch'); holds long-press coords for 'edit'.
+  // What the picker does with the tapped Spot ('select' | 'edit' | 'switch'); holds long-press coords for 'edit', and,
+  // once the map's zoom is read, as pressView the [lng, lat] center and zoom of the press, where its map background is
+  // drawn.
   const [spotsAtPressAction, setSpotsAtPressAction] = useState(null);
 
   /* Derived Variables */
 
   // Only one dataset is shown and it is read only, so a long press has no Spot it could offer to edit
   const isSingleActiveReadOnlyDataset = activeDatasetsIds.length === 1 && isReadOnlyDataset(activeDatasetsIds[0]);
+
+  /* Internal Functions */
+
+  const getPressCoords = e => Platform.OS === 'web' ? [e.lngLat.lng, e.lngLat.lat] : e.geometry?.coordinates;
+
+  // Several Spots are at the press, so let the user pick one. The picker opens at once; the press view for its map
+  // backgrounds follows once the map's zoom is read, and the picker goes without them if it can't be. A view arriving
+  // after the picker has been opened again, for another press, is dropped.
+  const showSpotsAtPressPicker = async (e, spots, action) => {
+    setSpotsAtPress(spots);
+    setSpotsAtPressAction(action);
+    setIsShowSpotsAtPressModal(true);
+    const center = getPressCoords(e);
+    if (!center) return;
+    try {
+      const pressView = {center, zoom: await mapRef.current.getZoom()};
+      setSpotsAtPressAction(currentAction => currentAction === action ? {...action, pressView} : currentAction);
+    }
+    catch (err) {
+      console.warn('No zoom for the map backgrounds of the Spots at the press', err);
+    }
+  };
 
   /* Exported Functions */
 
@@ -88,9 +114,7 @@ const useMapPressEvents = ({
       if (!isEmpty(spotsToEdit) && hasUnsavedPageChanges() && !await confirmLeavePage()) return;
       // Several Spots overlap - let the user pick which to edit.
       if (spotsToEdit.length > 1) {
-        setSpotsAtPress(spotsToEdit);
-        setSpotsAtPressAction({screenPointX, screenPointY, type: 'edit'});
-        setIsShowSpotsAtPressModal(true);
+        await showSpotsAtPressPicker(e, spotsToEdit, {screenPointX, screenPointY, type: 'edit'});
       }
       else if (spotsToEdit.length === 1) {
         await switchToEditing(screenPointX, screenPointY, spotsToEdit[0], setMapModeToEdit);
@@ -156,8 +180,7 @@ const useMapPressEvents = ({
         const spotMeant = getSpotMeantAtPress(spotsFound);
         if (isMacrostratBasemap) {
           const currentZoom = await mapRef.current.getZoom();
-          setMacrostratLocation(
-            {coords: (Platform.OS !== 'web' ? e.geometry?.coordinates : Object.values(e.lngLat)), zoom: currentZoom});
+          setMacrostratLocation({coords: getPressCoords(e), zoom: currentZoom});
           // Skip the picker (it would stack over the unit info); pick at random so repeated taps can cycle.
           if (spotsFound.length >= 1) {
             dispatch(setSelectedSpot(spotsFound[Math.floor(Math.random() * spotsFound.length)]));
@@ -169,9 +192,7 @@ const useMapPressEvents = ({
         // The press is for another Spot, so the one selected goes; closing the picker without a pick leaves none
         else if (spotsFound.length > 1) {
           clearSelectedSpots();
-          setSpotsAtPress(spotsFound);
-          setSpotsAtPressAction({type: 'select'});
-          setIsShowSpotsAtPressModal(true);
+          await showSpotsAtPressPicker(e, spotsFound, {type: 'select'});
         }
         // No Spot hit, but in a strat section: fall back to selecting the section's own Spot.
         else if (stratSection) {
@@ -200,9 +221,7 @@ const useMapPressEvents = ({
             && (otherSpots.length > 0 || spotsAtPress.length === 0);
           if (isOffNewGeometry) await endMapEditing(MAP_EDIT_CHOICES.CANCEL);
           else if (otherSpots.length > 1) {
-            setSpotsAtPress(otherSpots);
-            setSpotsAtPressAction({type: 'switch'});
-            setIsShowSpotsAtPressModal(true);
+            await showSpotsAtPressPicker(e, otherSpots, {type: 'switch'});
           }
           else if (otherSpots.length === 1) setSpotToEditFromPicker(otherSpots[0]);
           else if (spotsAtPress.length === 0) await editSpot(e, editSession);  // empty press - editSpot deselects
@@ -307,6 +326,7 @@ const useMapPressEvents = ({
     handleMapPress,
     handleSpotAtPressSelected,
     isSpotsAtPressForEdit: spotsAtPressAction?.type === 'edit' || spotsAtPressAction?.type === 'switch',
+    spotsAtPressView: spotsAtPressAction?.pressView,
     startIntervalDrag,
   };
 };

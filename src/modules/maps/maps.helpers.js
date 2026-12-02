@@ -2,20 +2,16 @@ import * as turf from '@turf/turf';
 import proj4 from 'proj4';
 
 import {
+  BACKGROUND,
   DEFAULT_MAPS,
   GEO_LAT_LNG_PROJECTION,
-  GEOMETRY_TYPES_BY_PRESS_PRIORITY,
   MAP_MODES,
   MAP_PROVIDERS,
   PIXEL_PROJECTION,
 } from './maps.constants';
 import {isEmpty} from '../../shared/helpers';
 
-// Rank of a Spot's geometry among GEOMETRY_TYPES_BY_PRESS_PRIORITY, lowest first; anything else ranks last
-const getPressPriority = (spot) => {
-  const priority = GEOMETRY_TYPES_BY_PRESS_PRIORITY.findIndex(types => types.includes(spot.geometry?.type));
-  return priority === -1 ? GEOMETRY_TYPES_BY_PRESS_PRIORITY.length : priority;
-};
+/* Internal Functions */
 
 // proj4 definition for a UTM zone on the WGS84 datum
 const getUtmProjection = (zoneNumber, isNorthernHemisphere) =>
@@ -28,6 +24,8 @@ const getUtmZoneNumber = lng => Math.floor((((lng + 180) % 360) + 360) % 360 / 6
 // Easting/northing are displayed to the centimeter - finer than any field GPS, but precise enough that
 // converting a displayed value back to WGS84 does not visibly move the Spot
 const roundUtmMeters = meters => Math.round(meters * 100) / 100;
+
+/* Exported Functions */
 
 // Convert coordinates of a feature from one projection to another
 export const convertCoords = (feature, fromProjection, toProjection) => {
@@ -87,41 +85,6 @@ export const convertUtmToLatLng = (easting, northing, zone) => {
     GEO_LAT_LNG_PROJECTION, [Number(easting), Number(northing)]);
 };
 
-// Get the closest spot distance and index from an array of distances
-export const getClosestSpotDistanceAndIndex = (distancesFromSpot) => {
-  let minDistance = Number.MAX_VALUE;
-  let minIndex = -1;
-  for (let j = 0; j < distancesFromSpot.length; j++) {
-    if (minDistance > distancesFromSpot[j]) { // trying to get the minimum distance
-      minDistance = distancesFromSpot[j];
-      minIndex = j;
-    } // else we can ignore that feature.
-  }
-  return [minDistance, minIndex];
-};
-
-// The Spot a press plainly means: the only one there, or of several, a point over a line and a line over a polygon.
-// Undefined when there is none, or when several tie and the user has to pick.
-export const getSpotMeantAtPress = (spots) => {
-  const topPriority = Math.min(...spots.map(getPressPriority));
-  const topSpots = spots.filter(spot => getPressPriority(spot) === topPriority);
-  return topSpots.length === 1 ? topSpots[0] : undefined;
-};
-
-// The Spots at a press in the order to list them, ranked as getSpotMeantAtPress ranks them
-export const getSpotsAtPressInListOrder = spots => [...spots].sort((a, b) => getPressPriority(a) - getPressPriority(b));
-
-// One-line UTM readout for [lng, lat], e.g. 'UTM 13N  476915 mE  4429457 mN'
-export const getUtmDisplayString = ([lng, lat]) => {
-  const {easting, northing, zone} = convertLatLngToUtm([lng, lat]);
-  return `UTM ${zone}  ${Math.round(easting)} mE  ${Math.round(northing)} mN`;
-};
-
-// A map downloaded to the device is stored under a source of its own, so the provider it actually came from is
-// recovered from the custom map source kept beside it, or from the default map it is a copy of.
-export const getMapProviderSource = map => MAP_PROVIDERS[map?.source] ? map.source
-  : map?.customMapSource || DEFAULT_MAPS.find(defaultMap => defaultMap.id === map?.id)?.source;
-
 // The one credit line a list of maps owes: the map's own attribution control speaks only for the map being
 // rendered, not for the tiles drawn beside the names in the list. Built from each provider's `credits` rather than
 // its `attributions` sentence, which is worded for that control and repeats a name when several are joined. A
@@ -137,8 +100,33 @@ export const getAttributionText = (maps) => {
   return clauses.join(' · ');
 };
 
-// A basemap the app ships. Read the list rather than restating its ids, which drifts as maps are added.
-export const isDefaultMap = map => DEFAULT_MAPS.some(defaultMap => defaultMap.id === map.id);
+// Get the closest spot distance and index from an array of distances
+export const getClosestSpotDistanceAndIndex = (distancesFromSpot) => {
+  let minDistance = Number.MAX_VALUE;
+  let minIndex = -1;
+  for (let j = 0; j < distancesFromSpot.length; j++) {
+    if (minDistance > distancesFromSpot[j]) { // trying to get the minimum distance
+      minDistance = distancesFromSpot[j];
+      minIndex = j;
+    } // else we can ignore that feature.
+  }
+  return [minDistance, minIndex];
+};
+
+// A map downloaded to the device is stored under a source of its own, so the provider it actually came from is
+// recovered from the custom map source kept beside it, or from the default map it is a copy of.
+export const getMapProviderSource = map => MAP_PROVIDERS[map?.source] ? map.source
+  : map?.customMapSource || DEFAULT_MAPS.find(defaultMap => defaultMap.id === map?.id)?.source;
+
+// The style a map is drawn with: the basemap, or a plain background under an image basemap or strat section
+export const getMapStyle = (basemap, currentImageBasemap, stratSection) =>
+  currentImageBasemap || stratSection ? BACKGROUND : basemap;
+
+// One-line UTM readout for [lng, lat], e.g. 'UTM 13N  476915 mE  4429457 mN'
+export const getUtmDisplayString = ([lng, lat]) => {
+  const {easting, northing, zone} = convertLatLngToUtm([lng, lat]);
+  return `UTM ${zone}  ${Math.round(easting)} mE  ${Math.round(northing)} mN`;
+};
 
 // Whether every coordinate of the feature is a number, so turf can measure it. Older versions saved whatever was
 // typed into the Geography coordinates (e.g. 'abc' as NaN), and turf throws on those.
@@ -152,6 +140,9 @@ export const hasValidCoords = (feature) => {
     return false; // A geometry too malformed for turf to walk, e.g. coordinates: null
   }
 };
+
+// A basemap the app ships. Read the list rather than restating its ids, which drifts as maps are added.
+export const isDefaultMap = map => DEFAULT_MAPS.some(defaultMap => defaultMap.id === map.id);
 
 export const isDrawMode = mode => Object.values(MAP_MODES.DRAW).includes(mode);
 

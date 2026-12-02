@@ -5,7 +5,6 @@ import * as turf from '@turf/turf';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {canReachMapTiles, findCustomMap} from './custom-maps/customMaps.helpers';
-import SelectSpotsAtPressModal from './editing/SelectSpotsAtPressModal';
 import SetInCurrentViewOverlay from './editing/SetInCurrentViewOverlay';
 import useMapEditor from './editing/useMapEditor';
 import VertexActionsOverlay from './editing/VertexActionsOverlay';
@@ -17,6 +16,7 @@ import Map from './Map';
 import {DEFAULT_GEOM_VIEW_SHARE, SPOTS_EXTENT_ZOOM_DELAY, ZOOM} from './maps.constants';
 import {setSpotsInMapExtentIds} from './maps.slice';
 import useMapsOffline from './offline-maps/useMapsOffline';
+import SpotsAtPressPicker from './spots-at-press/SpotsAtPressPicker';
 import useStratSection from './strat-section/useStratSection';
 import useMap from './useMap';
 import useMapCoords from './view/useMapCoords';
@@ -40,11 +40,13 @@ const MapContainer = forwardRef(({
 
   /* Data Hooks */
 
+  const {macrostratLocation, setMacrostratLocation} = useContext(MacrostratContext);
+
   const dispatch = useDispatch();
   const activeDatasetsIds = useSelector(state => state.project.activeDatasetsIds);
+  const connectionStatus = useSelector(state => state.connections.isOnline);
   const currentBasemap = useSelector(state => state.map.currentBasemap);
   const currentImageBasemap = useSelector(state => state.map.currentImageBasemap);
-  const connectionStatus = useSelector(state => state.connections.isOnline);
   const customBasemap = useSelector(state => state.map.customMaps);
   const intervalDragState = useSelector(state => state.map.intervalDragState);
   const isDragIntervalMode = useSelector(state => state.map.isDragIntervalMode);
@@ -60,8 +62,6 @@ const MapContainer = forwardRef(({
   const {getExtentAndZoomCall, setBasemap} = useMap();
   const {convertFeatureGeometryToImagePixels} = useMapCoords();
   const mapRef = useRef(null);
-  const {getAllMappedSpots} = useMapFeatures();
-  const {getSpotsInBoundingBox} = useMapFeaturesCalculated(mapRef);
   const [isShowVertexActionsModal, setIsShowVertexActionsModal] = useState(false);
   const [vertexActionValues, setVertexActionValues] = useState(null);
   const {
@@ -99,8 +99,9 @@ const MapContainer = forwardRef(({
     setIsShowVertexActionsModal: setIsShowVertexActionsModal,
     setVertexActionValues: setVertexActionValues,
   });
+  const {getAllMappedSpots} = useMapFeatures();
+  const {getSpotsInBoundingBox} = useMapFeaturesCalculated(mapRef);
   const {getCurrentLocation} = useMapLocation();
-  const {macrostratLocation, setMacrostratLocation} = useContext(MacrostratContext);
   const [isShowSpotsAtPressModal, setIsShowSpotsAtPressModal] = useState(false);
   const [measureFeatures, setMeasureFeatures] = useState([]);
   const [spotsAtPress, setSpotsAtPress] = useState([]);
@@ -109,6 +110,7 @@ const MapContainer = forwardRef(({
     handleMapPress,
     handleSpotAtPressSelected,
     isSpotsAtPressForEdit,
+    spotsAtPressView,
     startIntervalDrag,
   } = useMapPressEvents({
     clearSelectedSpots,
@@ -130,10 +132,10 @@ const MapContainer = forwardRef(({
     switchToEditing,
   });
   const {getMapTilesBbox, switchToOfflineMap} = useMapsOffline();
-  const {activateDatasetsWithIntervals} = useStratSection();
   const {zoomToSpotsNow} = useMapView();
-  const {getRootSpotGeoCoords} = useSpots();
   const {getTilesFromHost} = useServerRequests();
+  const {getRootSpotGeoCoords} = useSpots();
+  const {activateDatasetsWithIntervals} = useStratSection();
 
   /* Local State */
 
@@ -456,16 +458,6 @@ const MapContainer = forwardRef(({
     }
   };
 
-  // Frame the downloaded tiles the same way the custom maps list frames a map, so how much of the download is
-  // on screen tells you what it covers. Takes the id rather than reading currentBasemap, which the caller has
-  // only just changed. Redux center/zoom cannot do this: the camera reads them solely when the image basemap
-  // or strat section changes, and panning writes them straight back.
-  const zoomToOfflineMapTiles = async (mapId) => {
-    const bbox = await getMapTilesBbox(mapId);
-    if (isEmpty(bbox)) return console.warn('No tiles found to zoom to for', mapId);
-    zoomToCustomMap(bbox.join(','));
-  };
-
   // Fly the map to the current location
   const zoomToCurrentLocation = async () => {
     if (Platform.OS !== 'web' && !cameraRef.current) throw 'Error Getting Map Camera';
@@ -512,6 +504,16 @@ const MapContainer = forwardRef(({
     }
   };
 
+  // Frame the downloaded tiles the same way the custom maps list frames a map, so how much of the download is
+  // on screen tells you what it covers. Takes the id rather than reading currentBasemap, which the caller has
+  // only just changed. Redux center/zoom cannot do this: the camera reads them solely when the image basemap
+  // or strat section changes, and panning writes them straight back.
+  const zoomToOfflineMapTiles = async (mapId) => {
+    const bbox = await getMapTilesBbox(mapId);
+    if (isEmpty(bbox)) return console.warn('No tiles found to zoom to for', mapId);
+    zoomToCustomMap(bbox.join(','));
+  };
+
   // Zoom map to the extent of given Spots
   const zoomToSpots = (spot) => {
     if (Platform.OS !== 'web' && !cameraRef.current) return;
@@ -541,6 +543,16 @@ const MapContainer = forwardRef(({
 
   return (
     <View style={{flex: 1, zIndex: -1}}>
+      {isShowSpotsAtPressModal && (
+        <SpotsAtPressPicker
+          basemap={currentBasemap}
+          closeModal={() => setIsShowSpotsAtPressModal(false)}
+          headerTitle={isSpotsAtPressForEdit ? 'Select Spot to Edit' : 'Select a Spot'}
+          onSpotPress={handleSpotAtPressSelected}
+          pressView={spotsAtPressView}
+          spots={spotsAtPress}
+        />
+      )}
       {currentBasemap ? (
         <Map
           allowMapViewMove={allowMapViewMove}
@@ -585,15 +597,6 @@ const MapContainer = forwardRef(({
             setIsShowVertexActionsModal={setIsShowVertexActionsModal}
             splitLine={splitLine}
             vertexActionValues={vertexActionValues}
-          />
-        )}
-        {isShowSpotsAtPressModal && (
-          <SelectSpotsAtPressModal
-            closeModal={() => setIsShowSpotsAtPressModal(false)}
-            headerTitle={isSpotsAtPressForEdit ? 'Select Spot to Edit' : 'Select a Spot'}
-            isVisible={isShowSpotsAtPressModal}
-            onSpotPress={handleSpotAtPressSelected}
-            spots={spotsAtPress}
           />
         )}
       </View>

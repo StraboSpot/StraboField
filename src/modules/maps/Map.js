@@ -7,7 +7,8 @@ import MapControlsContainer from './controls/MapControlsContainer';
 import VertexDrag from './editing/VertexDrag';
 import useMapMoveEvents from './interactions/useMapMoveEvents';
 import MapLayers from './layers/MapLayers';
-import {BACKGROUND, MAP_MODES, MAPBOX_TOKEN} from './maps.constants';
+import {MAP_MODES, MAPBOX_TOKEN} from './maps.constants';
+import {getMapStyle} from './maps.helpers';
 import mapStyles from './maps.styles';
 import SnapLineLayer from './strat-section/SnapLineLayer';
 import {SMALL_SCREEN} from '../../shared/styles.constants';
@@ -98,7 +99,7 @@ const Map = ({
         scaleBarEnabled={false}
         scrollEnabled={allowMapViewMove && !isDragIntervalMode}
         style={mapStyles.map}
-        styleURL={currentImageBasemap || stratSection ? JSON.stringify(BACKGROUND) : JSON.stringify(basemap)}
+        styleURL={JSON.stringify(getMapStyle(basemap, currentImageBasemap, stratSection))}
         zoomEnabled={allowMapViewMove && !isDragIntervalMode}
       >
         <MapLayers

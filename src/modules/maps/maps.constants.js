@@ -7,6 +7,9 @@ export const LATITUDE = 39.828175;      // Geographic center of US;
 export const LONGITUDE = -98.5795;      // Geographic center of US;
 export const GEO_LAT_LNG_PROJECTION = 'EPSG:4326';
 export const PIXEL_PROJECTION = 'EPSG:3857';
+export const IMAGE_BASEMAP_SOURCE_ID = 'currentImageBasemap';   // The map source that draws the image basemap
+export const MAPBOX_MAX_ZOOM = 22;      // The deepest zoom Mapbox draws
+export const MAPBOX_WORLD_SIZE = 512;   // The Earth's circumference in screen points at zoom 0, doubling per zoom level
 export const UTM_MAX_LATITUDE = 84;     // UTM is only defined from 80 degrees S to 84 degrees N;
 export const UTM_MIN_LATITUDE = -80;    // outside that the polar stereographic (UPS) grid is used instead
 export const ZOOM = 14;                 // Default zoom for geographic map and image basemaps
@@ -32,14 +35,6 @@ export const LOCATION_TIMEOUT = 30000;        // ms - give up if there is no fix
 // a press directly on the feature (e.g. Macrostrat).
 export const PRESS_BOX_PADDING = 10;
 export const PRESS_BOX_PADDING_PRECISE = 1;
-
-// Which Spot a press on several means, first to last. Points are drawn over lines and lines over polygons, and the
-// larger feature can still be pressed away from the smaller one.
-export const GEOMETRY_TYPES_BY_PRESS_PRIORITY = [
-  ['Point', 'MultiPoint'],
-  ['LineString', 'MultiLineString'],
-  ['Polygon', 'MultiPolygon'],
-];
 
 // Marks a button that saves a map to the device for offline use
 export const DOWNLOAD_ICON = {color: PRIMARY_ACCENT_COLOR, name: 'cloud-download-outline', type: 'ionicon'};
