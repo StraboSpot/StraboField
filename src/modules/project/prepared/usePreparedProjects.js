@@ -131,13 +131,12 @@ const usePreparedProjects = () => {
     }
   };
 
-  // isWithYourData: the student's newest save of the project is opened, with the package added to it
-  const confirmOpen = (projectName, isWithYourData) => new Promise((resolve) => {
+  // note: what is opened, when that is the student's work rather than the package as it was downloaded
+  const confirmOpen = (projectName, note) => new Promise((resolve) => {
     const isProjectOpen = !isEmpty(store.getState().project.project);
     alert(`Open ${projectName}?`,
       [
-        isWithYourData && 'Your newest save of this project is opened, and the new package is added to it, keeping'
-          + ' all of your data.',
+        note,
         isProjectOpen && 'It replaces the open project. A backup of that one is saved to the device first.',
       ].filter(Boolean).join('\n\n'),
       [
@@ -217,7 +216,8 @@ const usePreparedProjects = () => {
       else if (latestSave) {
         dispatch(setLoadingStatus({view: 'modal', bool: false}));
         dispatch(addedStatusMessage(`Saved to Projects on Device as ${folderName}.`));
-        isInstalled = await confirmOpen(projectName, true);
+        isInstalled = await confirmOpen(projectName, 'Your newest save of this project is opened, and the new package'
+          + ' is added to it, keeping all of your data.');
         if (isInstalled) {
           dispatch(setLoadingStatus({view: 'modal', bool: true}));
           isInstalled = await openPackageFolder(latestSave) && await mergePackageFolder(folderName);
@@ -249,11 +249,15 @@ const usePreparedProjects = () => {
   const openSavedPreparedProject = async (preparedProject) => {
     if (isInstallInFlight) return console.warn('A prepared project is already installing.');
     const projectName = getPreparedProjectName(preparedProject);
-    if (!await confirmOpen(projectName)) return;
+    const latestSave = await findLatestSaveOfProject(preparedProject.project_id);
+    if (!await confirmOpen(projectName, latestSave
+      ? 'You will continue where you left off: this opens the copy of this project you last worked on, with all of'
+        + ' the Spots and other data you added to it.'
+      : 'You haven\'t worked on this project on this device yet, so this opens it as it was prepared, with no Spots'
+        + ' or data of your own.')) return;
     isInstallInFlight = true;
     try {
       await showStatusModal(projectName);
-      const latestSave = await findLatestSaveOfProject(preparedProject.project_id);
       await openPackageFolder(latestSave
         || getPackageFolderName(preparedProject, preparedProject.package.installed_version));
     }
