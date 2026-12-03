@@ -107,7 +107,7 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   // Memos belong to the project rather than a dataset, so the datasets line names them as a source of their own.
   // Each source is named only while the filters can show its images.
   const isMemosSourceShown = !isEmpty(reportsWithImages) && canFiltersShowMemoImages(activeFilters);
-  const extraSourceText = isMemosSourceShown ? 'Memos: Whole Project' : undefined;
+  const extraSourceText = isMemosSourceShown ? 'Project Memos' : undefined;
   const isDatasetsHidden = !canFiltersShowSpotImages(activeFilters);
 
   const resetAndSetSpotsSorted = useCallback((val) => {

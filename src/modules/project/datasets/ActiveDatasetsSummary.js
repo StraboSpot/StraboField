@@ -11,7 +11,7 @@ const textStyle = [commonStyles.standardDescriptionText, {textAlign: 'center'}];
 // Names the active datasets above a list drawn from them, so a record in a dataset that's switched off doesn't look
 // missing. Pressing it opens the Datasets page, unless the list can't be left mid-edit and passes no openDatasetsPage.
 // A list that also draws on something outside the datasets names it in extraSourceText, with a label of its own so
-// it doesn't read as one more dataset, e.g. 'Memos: Whole Project'. A list showing only that other source, such as
+// it doesn't read as one more dataset, e.g. 'Project Memos'. A list showing only that other source, such as
 // the Images page filtered to memos, passes isDatasetsHidden. countBreakdown follows countText, its parts separated
 // by bullets, e.g. ['8 in Spots', '6 in Memos'].
 const ActiveDatasetsSummary = ({countBreakdown, countText, extraSourceText, isDatasetsHidden, openDatasetsPage}) => {
