@@ -1,6 +1,6 @@
-import {getSpotMeantAtPress, getSpotsAtPressInListOrder} from './spotsAtPress.helpers';
+import {getSpotMeantAtPress, getStackedSpotsInListOrder} from './stackedSpots.helpers';
 
-describe('Spots at a press', () => {
+describe('Stacked Spots', () => {
   const spot = (id, type) => ({geometry: {coordinates: [], type}, properties: {id}, type: 'Feature'});
   const station = spot(1, 'Point');
   const outcrop = spot(4, 'Polygon');
@@ -23,10 +23,10 @@ describe('Spots at a press', () => {
     });
   });
 
-  describe('getSpotsAtPressInListOrder', () => {
+  describe('getStackedSpotsInListOrder', () => {
     it('ranks by geometry, keeping the order within a rank', () => {
       const pointB = spot(6, 'Point');
-      expect(getSpotsAtPressInListOrder([outcrop, pointB, contact, station]))
+      expect(getStackedSpotsInListOrder([outcrop, pointB, contact, station]))
         .toEqual([pointB, station, contact, outcrop]);
     });
   });

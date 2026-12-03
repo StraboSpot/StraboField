@@ -6,7 +6,7 @@ import polylabel from 'polylabel';
 import Svg, {Defs, Image as SvgImage, Path, Pattern, Text as SvgText, TextPath} from 'react-native-svg';
 import {useSelector} from 'react-redux';
 
-import {SPOT_THUMBNAIL_INSIDE_SIZE, SPOT_THUMBNAIL_SHAPE_PADDING, SPOT_THUMBNAIL_SIZE} from './spotsAtPress.constants';
+import {SPOT_THUMBNAIL_INSIDE_SIZE, SPOT_THUMBNAIL_SHAPE_PADDING, SPOT_THUMBNAIL_SIZE} from './stackedSpots.constants';
 import {isEmpty, isEqual} from '../../../shared/helpers';
 import {BLACK} from '../../../shared/styles.constants';
 import {isLineSpot, isPolygonSpot} from '../../spots/spots.helpers';
@@ -40,8 +40,8 @@ const SYMBOL_SIZE = 40;
 // What SpotThumbnail draws inside its frame: a Spot as the map draws it, with the labels for the current label
 // setting. A point is drawn bottom to top as its tag/geologic unit color halo, its sample starburst when samples are
 // shown, then a symbol per measurement, all stacked and turned. It is placed where it lies in pointsView, the view
-// the points' map background is a picture of, or else centered in the frame. A line or polygon is fitted to the frame and drawn
-// with the map's fill, fill pattern, outline, color, width and dashes.
+// the points' map background is a picture of, or else centered in the frame. A line or polygon is fitted to the frame
+// and drawn with the map's fill, fill pattern, outline, color, width and dashes.
 const SpotThumbnailSymbology = ({pointsView, spot}) => {
   /* Data Hooks */
 

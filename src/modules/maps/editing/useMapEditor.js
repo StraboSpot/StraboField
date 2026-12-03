@@ -297,7 +297,7 @@ const useMapEditor = ({
     clearEditing();
   };
 
-  // Edit the Spot picked from the overlapping-Spots picker; reuses its in-progress edited copy so a switch
+  // Edit the Spot picked from the stacked-Spots picker; reuses its in-progress edited copy so a switch
   // doesn't discard edits.
   const setSpotToEditFromPicker = (spot) => {
     const editedSpot = spotsEdited.find(s => s.properties.id === spot.properties.id);

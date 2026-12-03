@@ -1,13 +1,13 @@
 import React, {useMemo, useRef, useState} from 'react';
 
-import SelectSpotsAtPressModal from './SelectSpotsAtPressModal';
+import SpotThumbnailBackgroundMap from './SpotThumbnailBackgroundMap';
 import {
   SPOT_THUMBNAIL_INSIDE_SIZE,
   SPOT_THUMBNAIL_POINT_PADDING,
   SPOT_THUMBNAIL_SHAPE_PADDING,
-} from './spotsAtPress.constants';
-import {getSpotsAtPressInListOrder} from './spotsAtPress.helpers';
-import SpotThumbnailBackgroundMap from './SpotThumbnailBackgroundMap';
+} from './stackedSpots.constants';
+import {getStackedSpotsInListOrder} from './stackedSpots.helpers';
+import StackedSpotsModal from './StackedSpotsModal';
 import {isEmpty} from '../../../shared/helpers';
 import useMapFeatures from '../features/useMapFeatures';
 import {getFramedPointsView, getFramedShapes, getFramedShapesView} from '../symbology/mapSymbology.helpers';
@@ -18,7 +18,7 @@ import useMapSymbology from '../symbology/useMapSymbology';
 // redraws only the picker, never the main map. Placed before the main map, so the hidden map sits behind it.
 // The Spots drawn as points share one picture, framed to show them all: a Spot can be pressed anywhere on its symbol or
 // label, which reach well past the press.
-const SpotsAtPressPicker = ({basemap, closeModal, headerTitle, onSpotPress, pressView, spots}) => {
+const StackedSpotsPicker = ({basemap, closeModal, headerTitle, onSpotPress, pressView, spots}) => {
   /* Data Hooks */
 
   const {getSpotsAsFeatures} = useMapFeatures();
@@ -33,7 +33,7 @@ const SpotsAtPressPicker = ({basemap, closeModal, headerTitle, onSpotPress, pres
 
   /* Derived State */
 
-  const spotsInListOrder = useMemo(() => getSpotsAtPressInListOrder(spots), [spots]);
+  const spotsInListOrder = useMemo(() => getStackedSpotsInListOrder(spots), [spots]);
   // The views the hidden map takes pictures at: pointsView, framing the Spots drawn as points, for them if there are
   // any, then one per Spot with lines or polygons, fitted as its thumbnail fits them. A Spot with no line or polygon
   // is drawn as a point, as SpotThumbnailSymbology draws it.
@@ -81,7 +81,7 @@ const SpotsAtPressPicker = ({basemap, closeModal, headerTitle, onSpotPress, pres
           visibleSpotIdsRef={visibleSpotIdsRef}
         />
       )}
-      <SelectSpotsAtPressModal
+      <StackedSpotsModal
         closeModal={closeModal}
         headerTitle={headerTitle}
         mapBackgroundUris={backgroundUris}
@@ -94,4 +94,4 @@ const SpotsAtPressPicker = ({basemap, closeModal, headerTitle, onSpotPress, pres
   );
 };
 
-export default SpotsAtPressPicker;
+export default StackedSpotsPicker;

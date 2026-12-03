@@ -5,7 +5,7 @@ import MapboxGL from '@rnmapbox/maps';
 import RNFS from 'react-native-fs';
 import {useSelector} from 'react-redux';
 
-import {SPOT_THUMBNAIL_INSIDE_SIZE} from './spotsAtPress.constants';
+import {SPOT_THUMBNAIL_INSIDE_SIZE} from './stackedSpots.constants';
 import useSpotThumbnailBackgroundViews from './useSpotThumbnailBackgroundViews';
 import BackgroundLayers from '../layers/BackgroundLayers';
 import {MAPBOX_MAX_ZOOM} from '../maps.constants';

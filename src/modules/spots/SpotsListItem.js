@@ -10,7 +10,7 @@ import {isEmpty} from '../../shared/helpers';
 import {SAMPLES_COLOR} from '../../shared/styles.constants';
 import SpotGeometryAvatar from '../../shared/ui/avatars/SpotGeometryAvatar';
 import CheckboxList from '../../shared/ui/CheckboxList';
-import SpotThumbnail from '../maps/spots-at-press/SpotThumbnail';
+import SpotThumbnail from '../maps/stacked-spots/SpotThumbnail';
 import useTags from '../tags/useTags';
 
 const SpotsListItem = ({

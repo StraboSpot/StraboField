@@ -42,9 +42,9 @@ const renderHook = ({getZoom = async () => 14, isNewGeometry, mapMode = MAP_MODE
   const handlers = {
     clearSelectedSpots: jest.fn(),
     editSpot: jest.fn(),
-    setIsShowSpotsAtPressModal: jest.fn(),
-    setSpotsAtPress: jest.fn(),
+    setIsShowStackedSpotsPicker: jest.fn(),
     setSpotToEditFromPicker: jest.fn(),
+    setStackedSpots: jest.fn(),
   };
   const endMapEditing = jest.fn();
   let hookApi;
@@ -83,14 +83,14 @@ describe('handleMapPress in view mode', () => {
     const {handlers, pressMap, store} = renderHook({mapMode: MAP_MODES.VIEW});
     await pressMap([editedSpot, pointSpot]);
     expect(store.getState().spot.selectedSpot).toEqual(pointSpot);
-    expect(handlers.setIsShowSpotsAtPressModal).not.toHaveBeenCalled();
+    expect(handlers.setIsShowStackedSpotsPicker).not.toHaveBeenCalled();
   });
 
   it('asks which Spot when several tie', async () => {
     const {handlers, pressMap} = renderHook({mapMode: MAP_MODES.VIEW});
     await pressMap([otherSpot, pointSpot]);
-    expect(handlers.setSpotsAtPress).toHaveBeenCalledWith([otherSpot, pointSpot]);
-    expect(handlers.setIsShowSpotsAtPressModal).toHaveBeenCalledWith(true);
+    expect(handlers.setStackedSpots).toHaveBeenCalledWith([otherSpot, pointSpot]);
+    expect(handlers.setIsShowStackedSpotsPicker).toHaveBeenCalledWith(true);
   });
 
   it('clears the selection when it asks which Spot, so closing without a pick leaves none selected', async () => {
@@ -105,7 +105,7 @@ describe('handleMapPress in view mode', () => {
     };
     const {handlers, pressMap} = renderHook({getZoom, mapMode: MAP_MODES.VIEW});
     await pressMap([otherSpot, pointSpot]);
-    expect(handlers.setIsShowSpotsAtPressModal).toHaveBeenCalledWith(true);
+    expect(handlers.setIsShowStackedSpotsPicker).toHaveBeenCalledWith(true);
   });
 
   it('clears the selection on a press on empty map', async () => {

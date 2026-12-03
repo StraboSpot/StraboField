@@ -1,8 +1,8 @@
 import React from 'react';
 import {Image, View} from 'react-native';
 
-import {SPOT_THUMBNAIL_BORDER_WIDTH, SPOT_THUMBNAIL_INSIDE_SIZE, SPOT_THUMBNAIL_SIZE} from './spotsAtPress.constants';
 import SpotThumbnailSymbology from './SpotThumbnailSymbology';
+import {SPOT_THUMBNAIL_BORDER_WIDTH, SPOT_THUMBNAIL_INSIDE_SIZE, SPOT_THUMBNAIL_SIZE} from './stackedSpots.constants';
 import {LIGHTGREY, MEDIUMGREY} from '../../../shared/styles.constants';
 
 // A Spot as the map draws it, in a frame like a piece of the map: a mapBackgroundUri, a picture the size of the inside

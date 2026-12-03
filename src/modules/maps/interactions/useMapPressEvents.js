@@ -17,7 +17,7 @@ import {MapEditContext} from '../MapEditContext';
 import {MAP_MODES} from '../maps.constants';
 import {convertImagePixelsToLatLong} from '../maps.helpers';
 import {setIntervalDragState} from '../maps.slice';
-import {getSpotMeantAtPress} from '../spots-at-press/spotsAtPress.helpers';
+import {getSpotMeantAtPress} from '../stacked-spots/stackedSpots.helpers';
 import useMap from '../useMap';
 import useMapMeasure from '../useMapMeasure';
 import {getPressScreenPoint} from '../view/view.helpers';
@@ -33,12 +33,12 @@ const useMapPressEvents = ({
                              measureFeatures,
                              setDistance,
                              setDrawFeaturesNew,
-                             setIsShowSpotsAtPressModal,
+                             setIsShowStackedSpotsPicker,
                              setMacrostratLocation,
                              setMapModeToEdit,
                              setMeasureFeatures,
-                             setSpotsAtPress,
                              setSpotToEditFromPicker,
+                             setStackedSpots,
                              switchToEditing,
                            }) => {
   /* Data Hooks */
@@ -66,7 +66,7 @@ const useMapPressEvents = ({
   // What the picker does with the tapped Spot ('select' | 'edit' | 'switch'); holds long-press coords for 'edit', and,
   // once the map's zoom is read, as pressView the [lng, lat] center and zoom of the press, where its map background is
   // drawn.
-  const [spotsAtPressAction, setSpotsAtPressAction] = useState(null);
+  const [stackedSpotsAction, setStackedSpotsAction] = useState(null);
 
   /* Derived Variables */
 
@@ -80,15 +80,15 @@ const useMapPressEvents = ({
   // Several Spots are at the press, so let the user pick one. The picker opens at once; the press view for its map
   // backgrounds follows once the map's zoom is read, and the picker goes without them if it can't be. A view arriving
   // after the picker has been opened again, for another press, is dropped.
-  const showSpotsAtPressPicker = async (e, spots, action) => {
-    setSpotsAtPress(spots);
-    setSpotsAtPressAction(action);
-    setIsShowSpotsAtPressModal(true);
+  const showStackedSpotsPicker = async (e, spots, action) => {
+    setStackedSpots(spots);
+    setStackedSpotsAction(action);
+    setIsShowStackedSpotsPicker(true);
     const center = getPressCoords(e);
     if (!center) return;
     try {
       const pressView = {center, zoom: await mapRef.current.getZoom()};
-      setSpotsAtPressAction(currentAction => currentAction === action ? {...action, pressView} : currentAction);
+      setStackedSpotsAction(currentAction => currentAction === action ? {...action, pressView} : currentAction);
     }
     catch (err) {
       console.warn('No zoom for the map backgrounds of the Spots at the press', err);
@@ -114,7 +114,7 @@ const useMapPressEvents = ({
       if (!isEmpty(spotsToEdit) && hasUnsavedPageChanges() && !await confirmLeavePage()) return;
       // Several Spots overlap - let the user pick which to edit.
       if (spotsToEdit.length > 1) {
-        await showSpotsAtPressPicker(e, spotsToEdit, {screenPointX, screenPointY, type: 'edit'});
+        await showStackedSpotsPicker(e, spotsToEdit, {screenPointX, screenPointY, type: 'edit'});
       }
       else if (spotsToEdit.length === 1) {
         await switchToEditing(screenPointX, screenPointY, spotsToEdit[0], setMapModeToEdit);
@@ -192,7 +192,7 @@ const useMapPressEvents = ({
         // The press is for another Spot, so the one selected goes; closing the picker without a pick leaves none
         else if (spotsFound.length > 1) {
           clearSelectedSpots();
-          await showSpotsAtPressPicker(e, spotsFound, {type: 'select'});
+          await showStackedSpotsPicker(e, spotsFound, {type: 'select'});
         }
         // No Spot hit, but in a strat section: fall back to selecting the section's own Spot.
         else if (stratSection) {
@@ -221,7 +221,7 @@ const useMapPressEvents = ({
             && (otherSpots.length > 0 || spotsAtPress.length === 0);
           if (isOffNewGeometry) await endMapEditing(MAP_EDIT_CHOICES.CANCEL);
           else if (otherSpots.length > 1) {
-            await showSpotsAtPressPicker(e, otherSpots, {type: 'switch'});
+            await showStackedSpotsPicker(e, otherSpots, {type: 'switch'});
           }
           else if (otherSpots.length === 1) setSpotToEditFromPicker(otherSpots[0]);
           else if (spotsAtPress.length === 0) await editSpot(e, editSession);  // empty press - editSpot deselects
@@ -233,12 +233,12 @@ const useMapPressEvents = ({
     }
   };
 
-  // Act on the Spot picked from the overlapping-Spots picker: 'edit' enters editing, 'switch' switches, else select.
-  const handleSpotAtPressSelected = async (spot) => {
-    if (spotsAtPressAction?.type === 'edit') {
-      await switchToEditing(spotsAtPressAction.screenPointX, spotsAtPressAction.screenPointY, spot, setMapModeToEdit);
+  // Act on the Spot picked from the stacked-Spots picker: 'edit' enters editing, 'switch' switches, else select.
+  const handleStackedSpotSelected = async (spot) => {
+    if (stackedSpotsAction?.type === 'edit') {
+      await switchToEditing(stackedSpotsAction.screenPointX, stackedSpotsAction.screenPointY, spot, setMapModeToEdit);
     }
-    else if (spotsAtPressAction?.type === 'switch') setSpotToEditFromPicker(spot);
+    else if (stackedSpotsAction?.type === 'switch') setSpotToEditFromPicker(spot);
     else dispatch(setSelectedSpot(spot));
   };
 
@@ -324,9 +324,9 @@ const useMapPressEvents = ({
   return {
     handleMapLongPress,
     handleMapPress,
-    handleSpotAtPressSelected,
-    isSpotsAtPressForEdit: spotsAtPressAction?.type === 'edit' || spotsAtPressAction?.type === 'switch',
-    spotsAtPressView: spotsAtPressAction?.pressView,
+    handleStackedSpotSelected,
+    isStackedSpotsForEdit: stackedSpotsAction?.type === 'edit' || stackedSpotsAction?.type === 'switch',
+    stackedSpotsView: stackedSpotsAction?.pressView,
     startIntervalDrag,
   };
 };

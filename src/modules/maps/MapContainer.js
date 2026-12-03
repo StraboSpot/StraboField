@@ -16,7 +16,7 @@ import Map from './Map';
 import {DEFAULT_GEOM_VIEW_SHARE, SPOTS_EXTENT_ZOOM_DELAY, ZOOM} from './maps.constants';
 import {setSpotsInMapExtentIds} from './maps.slice';
 import useMapsOffline from './offline-maps/useMapsOffline';
-import SpotsAtPressPicker from './spots-at-press/SpotsAtPressPicker';
+import StackedSpotsPicker from './stacked-spots/StackedSpotsPicker';
 import useStratSection from './strat-section/useStratSection';
 import useMap from './useMap';
 import useMapCoords from './view/useMapCoords';
@@ -102,15 +102,15 @@ const MapContainer = forwardRef(({
   const {getAllMappedSpots} = useMapFeatures();
   const {getSpotsInBoundingBox} = useMapFeaturesCalculated(mapRef);
   const {getCurrentLocation} = useMapLocation();
-  const [isShowSpotsAtPressModal, setIsShowSpotsAtPressModal] = useState(false);
+  const [isShowStackedSpotsPicker, setIsShowStackedSpotsPicker] = useState(false);
   const [measureFeatures, setMeasureFeatures] = useState([]);
-  const [spotsAtPress, setSpotsAtPress] = useState([]);
+  const [stackedSpots, setStackedSpots] = useState([]);
   const {
     handleMapLongPress,
     handleMapPress,
-    handleSpotAtPressSelected,
-    isSpotsAtPressForEdit,
-    spotsAtPressView,
+    handleStackedSpotSelected,
+    isStackedSpotsForEdit,
+    stackedSpotsView,
     startIntervalDrag,
   } = useMapPressEvents({
     clearSelectedSpots,
@@ -123,12 +123,12 @@ const MapContainer = forwardRef(({
     measureFeatures,
     setDistance,
     setDrawFeaturesNew,
-    setIsShowSpotsAtPressModal,
+    setIsShowStackedSpotsPicker,
     setMacrostratLocation,
     setMapModeToEdit,
     setMeasureFeatures,
-    setSpotsAtPress,
     setSpotToEditFromPicker,
+    setStackedSpots,
     switchToEditing,
   });
   const {getMapTilesBbox, switchToOfflineMap} = useMapsOffline();
@@ -543,14 +543,14 @@ const MapContainer = forwardRef(({
 
   return (
     <View style={{flex: 1, zIndex: -1}}>
-      {isShowSpotsAtPressModal && (
-        <SpotsAtPressPicker
+      {isShowStackedSpotsPicker && (
+        <StackedSpotsPicker
           basemap={currentBasemap}
-          closeModal={() => setIsShowSpotsAtPressModal(false)}
-          headerTitle={isSpotsAtPressForEdit ? 'Select Spot to Edit' : 'Select a Spot'}
-          onSpotPress={handleSpotAtPressSelected}
-          pressView={spotsAtPressView}
-          spots={spotsAtPress}
+          closeModal={() => setIsShowStackedSpotsPicker(false)}
+          headerTitle={isStackedSpotsForEdit ? 'Select Spot to Edit' : 'Select a Spot'}
+          onSpotPress={handleStackedSpotSelected}
+          pressView={stackedSpotsView}
+          spots={stackedSpots}
         />
       )}
       {currentBasemap ? (

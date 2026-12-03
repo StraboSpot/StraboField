@@ -3,7 +3,7 @@ import {Text, useWindowDimensions, View} from 'react-native';
 
 import {useSelector} from 'react-redux';
 
-import {SPOT_THUMBNAIL_SIZE} from './spotsAtPress.constants';
+import {SPOT_THUMBNAIL_SIZE} from './stackedSpots.constants';
 import commonStyles from '../../../shared/common.styles';
 import {isEmpty} from '../../../shared/helpers';
 import {MAX_CONTENT_WIDTH} from '../../../shared/styles.constants';
@@ -25,15 +25,15 @@ const ROW_MIN_HEIGHT = SPOT_THUMBNAIL_SIZE + 2 * commonStyles.listItem.padding;
 // rows are on screen whenever they may have changed, so their pictures can be taken first.
 // A row takes a while to build, so the modal opens with only as many as could fill the screen, and the rest are added
 // a batch at a time once it is shown, leaving room between batches for scrolling and the map backgrounds.
-const SelectSpotsAtPressModal = ({
-                                   closeModal,
-                                   headerTitle,
-                                   mapBackgroundUris,
-                                   onSpotPress,
-                                   onVisibleSpotsChange,
-                                   pointsView,
-                                   spots,
-                                 }) => {
+const StackedSpotsModal = ({
+                             closeModal,
+                             headerTitle,
+                             mapBackgroundUris,
+                             onSpotPress,
+                             onVisibleSpotsChange,
+                             pointsView,
+                             spots,
+                           }) => {
   /* Data Hooks */
 
   const currentBasemap = useSelector(state => state.map.currentBasemap);
@@ -147,4 +147,4 @@ const SelectSpotsAtPressModal = ({
   );
 };
 
-export default SelectSpotsAtPressModal;
+export default StackedSpotsModal;
