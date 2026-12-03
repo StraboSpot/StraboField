@@ -60,6 +60,29 @@ const imageStyles = StyleSheet.create({
   galleryImageContainer: {
     flex: 1,
   },
+  // A rule with its label centered in it, set apart from the grey section headers it divides into groups. Opaque, as
+  // the memos' line sticks over the images like a header.
+  groupDivider: {
+    alignItems: 'center',
+    backgroundColor: SECONDARY_BACKGROUND_COLOR,
+    flexDirection: 'row',
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
+  // The summary above the bar already leaves a gap under itself
+  groupDividerBar: {
+    paddingTop: 0,
+  },
+  groupDividerLine: {
+    borderBottomColor: themes.MEDIUMGREY,
+    borderBottomWidth: 1,
+    flex: 1,
+  },
+  groupDividerText: {
+    color: themes.PRIMARY_TEXT_COLOR,
+    fontSize: MEDIUM_TEXT_SIZE,
+    paddingHorizontal: 10,
+  },
   icon: {
     paddingRight: 10,
   },

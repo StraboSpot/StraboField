@@ -1,5 +1,5 @@
 import React, {useCallback, useMemo, useState} from 'react';
-import {SectionList, View} from 'react-native';
+import {SectionList, Text, View} from 'react-native';
 
 import {useNavigation} from '@react-navigation/native';
 import {useDispatch, useSelector} from 'react-redux';
@@ -20,6 +20,7 @@ import {PICKER_KEYS} from '../spots/spots.constants';
 import {canFiltersShowMemoImages, canFiltersShowSpotImages} from '../spots/spots.helpers';
 import useSpots from '../spots/useSpots';
 
+const MEMOS_SOURCE_TEXT = 'Project Memos';
 const SECTIONS_PER_PAGE = 30;
 
 const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
@@ -46,6 +47,7 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
     () => getReportsToList(reports, straboUserId).filter(report => !isEmpty(report.images)), [reports, straboUserId]);
   const parentsBySampleId = useMemo(() => getParentsBySampleId(spots), [spots]);
 
+  const [isMemosAtTop, setIsMemosAtTop] = useState(false);
   const [reportsFiltered, setReportsFiltered] = useState([]);
   const [scopeText, setScopeText] = useState('');
   const [spotsSorted, setSpotsSorted] = useState(activeSpots);
@@ -54,9 +56,11 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   /* Derived Variables */
 
   // The listed Spots and memos with their images in title order, the sections drawn from them - Spots then memos,
-  // each Sample under its parent - and how many images came from each source. Paging through the sections leaves all
-  // of it alone.
-  const {sections, sortedReportsWithImages, sortedSpotsWithImages, sourceCounts} = useMemo(() => {
+  // each Sample under its parent - and how many images came from each source. With both listed, the list is split
+  // into a Spots group and a memos group, and an empty section between them holds the memos' line. Its header sticks
+  // like the others, so the line pushes the last Spot's header off the top rather than scrolling away under it.
+  // Paging through the sections leaves all of it alone.
+  const {isGroupsDivided, sections, sortedReportsWithImages, sortedSpotsWithImages, sourceCounts} = useMemo(() => {
     // Each Sample follows its parent Spot, in the parent's order, so its images sit with the Spot it was taken at. A
     // Sample whose parent isn't in the results stays where the sort put it.
     const spotsById = new Map(spotsSorted.map(spot => [String(spot.properties.id), spot]));
@@ -80,9 +84,12 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
     gotSortedReportsWithImages.forEach((report) => {
       counts.Memos += report.images.length;
     });
+    const isDivided = !isEmpty(gotSortedSpotsWithImages) && !isEmpty(gotSortedReportsWithImages);
     return {
+      isGroupsDivided: isDivided,
       sections: [
         ...gotSortedSpotsWithImages.map(spot => ({spot: spot, data: [spot.properties.images]})),
+        ...isDivided ? [{isMemosLine: true, data: []}] : [],
         ...gotSortedReportsWithImages.map(report => ({report: report, data: [report.images]})),
       ],
       sortedReportsWithImages: gotSortedReportsWithImages,
@@ -95,19 +102,24 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   const scopeSuffix = scopeText ? ` ${scopeText}` : '';
   const filterPrefix = scopeText ? 'Filtered Results: ' : '';
   const count = sourceCounts.Spots + sourceCounts.Samples + sourceCounts.Memos;
-  // Without a filter, say where the images come from, e.g. "12 Images: 8 in Spots · 3 in Samples · 1 in Memos". The
-  // counts are of images, so each needs its "in". A filter's own phrase takes that place once one is set.
+  // Divided groups are each labeled with their own counts: in a bar above the list naming the group at the top, and in
+  // the memos' line, so the first memo doesn't read as one more Spot. The counts are of images, so each needs its "in".
+  const spotsGroupText = ['Spots', 'Samples'].filter(source => sourceCounts[source] > 0)
+    .map(source => `${sourceCounts[source]} in ${source}`).join(' · ');
+  const memosGroupText = `${sourceCounts.Memos} in ${MEMOS_SOURCE_TEXT}`;
+  // The total, followed in a single group without a filter by where the images come from, e.g. "11 Images: 8 in
+  // Spots · 3 in Samples". Divided groups carry those counts themselves, and a filter's own phrase takes their place.
   const sources = Object.entries(sourceCounts).filter(([, sourceCount]) => sourceCount > 0);
   let countText = `${filterPrefix}${count + (count === 1 ? ' Image' : ' Images')}${scopeSuffix}`;
   let countBreakdown;
-  if (!scopeText) {
+  if (!scopeText && !isGroupsDivided) {
     if (sources.length === 1) countText += ` in ${sources[0][0]}`;
     else countBreakdown = sources.map(([source, sourceCount]) => `${sourceCount} in ${source}`);
   }
   // Memos belong to the project rather than a dataset, so the datasets line names them as a source of their own.
   // Each source is named only while the filters can show its images.
   const isMemosSourceShown = !isEmpty(reportsWithImages) && canFiltersShowMemoImages(activeFilters);
-  const extraSourceText = isMemosSourceShown ? 'Project Memos' : undefined;
+  const extraSourceText = isMemosSourceShown ? MEMOS_SOURCE_TEXT : undefined;
   const isDatasetsHidden = !canFiltersShowSpotImages(activeFilters);
 
   const resetAndSetSpotsSorted = useCallback((val) => {
@@ -128,6 +140,15 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
     dispatch(setLoadingStatus({view: 'home', bool: false}));
   };
 
+  // Which group is at the top of the list, for the bar above it. The memos' line counts as theirs, so the bar never
+  // shows the Spots' counts above it. Never replaced, as the list does not allow a new onViewableItemsChanged once it
+  // is drawn.
+  const handleViewableItemsChanged = useCallback(({viewableItems}) => {
+    if (isEmpty(viewableItems)) return;
+    const {section} = viewableItems[0];
+    setIsMemosAtTop(!!section.report || !!section.isMemosLine);
+  }, []);
+
   // A listed memo may hold only the images that passed the filters, so the memo itself is opened
   const handleOpenReport = (reportId) => {
     dispatch(setModalValues(reports.find(report => report.id === reportId)));
@@ -141,6 +162,16 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   }, []);
 
   /* Render Functions */
+
+  const renderGroupDivider = (text, style) => {
+    return (
+      <View style={[imageStyles.groupDivider, style]}>
+        <View style={imageStyles.groupDividerLine}/>
+        <Text style={imageStyles.groupDividerText}>{text}</Text>
+        <View style={imageStyles.groupDividerLine}/>
+      </View>
+    );
+  };
 
   // Memo images are read only here - the cards would save a rename or delete to a Spot, so they're edited in the memo
   const renderImagesInSection = (images, section) => {
@@ -164,7 +195,8 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
     );
   };
 
-  const renderSectionHeader = ({report, spot}) => {
+  const renderSectionHeader = ({isMemosLine, report, spot}) => {
+    if (isMemosLine) return renderGroupDivider(memosGroupText);
     if (report) {
       return (
         <SectionDividerWithRightButton
@@ -207,10 +239,13 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
         />
         {isEmptyResult ? <ListEmptyText text={`No Images${scopeSuffix}`}/> : (
           <View style={imageStyles.galleryImageContainer}>
+            {isGroupsDivided
+              && renderGroupDivider(isMemosAtTop ? memosGroupText : spotsGroupText, imageStyles.groupDividerBar)}
             <SectionList
               keyExtractor={(item, index) => item + index}
               onEndReached={loadMoreSections}
               onEndReachedThreshold={0.5}
+              onViewableItemsChanged={handleViewableItemsChanged}
               renderItem={({item, section}) => renderImagesInSection(item, section)}
               renderSectionHeader={({section}) => renderSectionHeader(section)}
               sections={sections.slice(0, visibleSectionCount)}
