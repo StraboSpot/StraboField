@@ -205,6 +205,23 @@ const RELEASE_NOTES = [
             text: 'Memo button: on a large screen, the memo button for a Spot with no memos opens the Memos page instead of a blank new-memo form',
             commit: 'adda2d2b7',
           },
+          {
+            text: 'Pressing Spots: on Android, a press picks Spots as precisely as on iOS, and a point Spot is picked only when the point itself is pressed',
+            commit: 'fa3ec0dbf',
+          },
+          {
+            text: 'No zooming out while editing: on iOS, a pinch while editing a Spot no longer zooms the map out',
+            commit: '16f4c7253',
+            platforms: ['ios'],
+          },
+          {
+            text: 'Tag colors: Spots on the map change color as soon as a tag is edited or a Spot is added to one',
+            commit: '5554bde08',
+          },
+          {
+            text: 'Fewer crashes: a Spot with no name no longer crashes the Images page, and an Other Feature whose type isn\'t text no longer crashes its list',
+            commit: 'df869a35e',
+          },
         ],
       },
     ],

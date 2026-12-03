@@ -16,11 +16,13 @@ MAP LAYERS & OFFLINE MAPS
 • Offline map details: open a panel for each offline map showing its tiles, size, zoom levels, and location
 • Preview downloads: a Preview button shows what a download covers, with a banner naming the map
 • Offline viewing: downloaded custom maps can be viewed offline, even on a LAN database, and the basemap comes back after a preview
+• Maps that are on: Map Layers shows the names of the maps that are turned on in bold
 
 DRAWING & MAP EDITING
 • Snap to Spots: new vertices and edits snap to the nearest vertex or edge of a nearby Spot, with an adjustable tolerance under Adding New Spots
 • Safer map edits: you're asked to save a map edit or interval drag before anything else can change a Spot, with Discard, Keep Editing, or Save
 • Spot picker previews: when Spots overlap, the picker shows each one as the map draws it, with its symbol, colors and label, so you can tell them apart
+• Shortcuts say where the Spot goes: shortcut screens say a new Spot is being made at your current location and name the dataset it will be saved in
 
 NOTEBOOK & FORMS
 • Unsaved changes prompt: leaving a notebook page with unsaved changes, by any route, asks whether to Discard, Keep Editing, or Save
@@ -33,17 +35,13 @@ SEDIMENTARY
 
 BACKUPS & SYNC
 • Saved before sync: the open project is saved to the device before an upload or download, so recent changes can't be lost
+• Saved before switching: the open project is also saved to the device before you open another project or start a new one
 • Manage saves: delete single saves or all of them from My Saves and Auto Saves tabs, each showing how much space it takes
 • More auto saves: each project keeps its own 30 most recent auto saves, so one project no longer prunes another's
 
 SAMPLES & DATASETS
 • Samples stay with their Spot: moving a Spot moves its samples too, and a new sample is filed in its parent's dataset
 
-FIXES
-• Selecting Spots: pressing a point inside a polygon selects the point instead of asking which Spot you meant; the picker only opens when Spots truly overlap
-• Failed image uploads: an upload with failed images ends on "Uploaded With Errors!" saying how many failed, instead of "All Uploaded!"
-• Missing images: an image that's missing can be deleted from the memo or sample that holds it
-• Memos keep their place: adding Spots to a memo or deleting one of its images no longer moves it to the end of the memo list
-• Memo button: on a large screen, the memo button for a Spot with no memos opens the Memos page instead of a blank new-memo form
+Full notes: https://github.com/StraboSpot/StraboField/releases/tag/v2.33.0
 
 Thanks for using StraboSpot!

@@ -3,9 +3,11 @@ import {Platform} from 'react-native';
 import RNFS from 'react-native-fs';
 import {useDispatch} from 'react-redux';
 
+import {describeMergeCounts} from './mergePreparedPackage';
 import {getPackageFolderName, getPreparedProjectName} from './preparedProjects.helpers';
 import useDevice from '../../../services/device/useDevice';
-import {APP_DIRECTORIES} from '../../../services/files/directories.constants';
+import {isAutoSave} from '../../../services/files/autoSave.helpers';
+import {APP_DIRECTORIES, AUTO_SAVES_FOLDER} from '../../../services/files/directories.constants';
 import {useAutoSaveNow} from '../../../services/files/useAutoSave';
 import useImport from '../../../services/files/useImport';
 import {getDeviceIdHeader} from '../../../services/network/serverRequests.helpers';
@@ -35,7 +37,7 @@ const usePreparedProjects = () => {
   const dispatch = useDispatch();
 
   const {unZipAndCopyImportedData, doesBackupFileExist} = useDevice();
-  const {loadProjectFromDevice} = useImport();
+  const {loadProjectFromDevice, mergeProjectFromDevice} = useImport();
   const {autoSaveNow} = useAutoSaveNow();
   const {postPreparedProjectInstalled} = useServerRequests();
 
@@ -50,6 +52,33 @@ const usePreparedProjects = () => {
         {onPress: () => resolve(true), style: 'destructive', text: 'Install Anyway'},
       ]);
   });
+
+  const confirmMergeWithoutBackup = () => new Promise((resolve) => {
+    alert('Backup Failed',
+      'The open project could not be saved to the device first. Adding the package keeps all of its data, but'
+      + ' there will be no copy of the project from before it was added.',
+      [
+        {onPress: () => resolve(false), style: 'cancel', text: 'Cancel'},
+        {onPress: () => resolve(true), text: 'Add Anyway'},
+      ]);
+  });
+
+  // The student's work on a prepared project is in its auto saves, not in the package folder, which stays as it was
+  // downloaded. The newest save of the project is the one to open, read newest first until one is that project.
+  const findLatestSaveOfProject = async (projectId) => {
+    if (!await RNFS.exists(APP_DIRECTORIES.AUTO_SAVES)) return undefined;
+    const fileNames = (await RNFS.readdir(APP_DIRECTORIES.AUTO_SAVES)).filter(isAutoSave).sort().reverse();
+    for (const fileName of fileNames) {
+      try {
+        const saved = JSON.parse(await RNFS.readFile(APP_DIRECTORIES.AUTO_SAVES + fileName, 'utf8'));
+        if (String(saved?.projectDb?.project?.id) === String(projectId)) return AUTO_SAVES_FOLDER + '/' + fileName;
+      }
+      catch (err) {
+        console.warn('Could not read the auto save', fileName, err);
+      }
+    }
+    return undefined;
+  };
 
   // The package is the same .zip as "Save and Zip" makes, so it is saved under Projects on Device just as an
   // imported one is
@@ -102,10 +131,14 @@ const usePreparedProjects = () => {
     }
   };
 
-  const confirmOpen = projectName => new Promise((resolve) => {
+  // note: what is opened, when that is the student's work rather than the package as it was downloaded
+  const confirmOpen = (projectName, note) => new Promise((resolve) => {
     const isProjectOpen = !isEmpty(store.getState().project.project);
     alert(`Open ${projectName}?`,
-      isProjectOpen ? 'It replaces the open project. A backup of that one is saved to the device first.' : '',
+      [
+        note,
+        isProjectOpen && 'It replaces the open project. A backup of that one is saved to the device first.',
+      ].filter(Boolean).join('\n\n'),
       [
         {onPress: () => resolve(false), style: 'cancel', text: 'Not Now'},
         {onPress: () => resolve(true), text: 'Open'},
@@ -117,9 +150,23 @@ const usePreparedProjects = () => {
     const {hasFailed} = await autoSaveNow();
     if (hasFailed && !await confirmInstallWithoutBackup()) {
       dispatch(addedStatusMessage('Not opened. The current project is still open.'));
-      return;
+      return false;
     }
     await loadProjectFromDevice(folderName);
+    return true;
+  };
+
+  // Adds the package to the open copy of its project, saving that copy first
+  const mergePackageFolder = async (folderName) => {
+    const {hasFailed} = await autoSaveNow();
+    if (hasFailed && !await confirmMergeWithoutBackup()) {
+      dispatch(addedStatusMessage('Not added. The open project is as it was.'));
+      return false;
+    }
+    const counts = await mergeProjectFromDevice(folderName);
+    dispatch(addedStatusMessage(describeMergeCounts(counts) + '\n\nAll of your Spots and other data were kept.'
+      + ' Upload the project to save the changes to the server.'));
+    return true;
   };
 
   const showStatusModal = async (projectName) => {
@@ -144,27 +191,37 @@ const usePreparedProjects = () => {
 
   /* Exported Functions */
 
-  // Installs as if the .zip had been imported by hand, then opens it, or with shouldAskToOpen asks first. A
-  // project already open with Spots is never replaced by its own package (a newer version, say): the package is
-  // saved beside it under Projects on Device.
+  // Installs as if the .zip had been imported by hand, then opens it, or with shouldAskToOpen asks first. A package
+  // of a project the student already has (a newer version, say) is never opened in place of their copy: it is
+  // added to it, keeping all their data. That copy is the open project if it is this one, otherwise its newest
+  // save on the device, which is opened first.
   const installPreparedProject = async (preparedProject, {shouldAskToOpen = false} = {}) => {
     if (isInstallInFlight) return console.warn('A prepared project is already installing.');
     isInstallInFlight = true;
     const projectName = getPreparedProjectName(preparedProject);
     const folderName = getPackageFolderName(preparedProject);
     try {
-      const {project: {project}, spot: {spots}} = store.getState();
-      const isOpenWithData = String(project?.id) === String(preparedProject.project_id) && !isEmpty(spots);
+      const isOpen = String(store.getState().project.project?.id) === String(preparedProject.project_id);
 
       await showStatusModal(projectName);
+      const latestSave = isOpen ? undefined : await findLatestSaveOfProject(preparedProject.project_id);
       if (await doesBackupFileExist(folderName)) {
         dispatch(addedStatusMessage('This package is already saved on the device.'));
       }
       else await downloadAndSavePackage(preparedProject, folderName);
 
-      if (isOpenWithData) {
-        dispatch(addedStatusMessage(`The newer package was saved to Projects on Device as ${folderName}.`
-          + '\n\nThe open project already has Spots, so it was not replaced.'));
+      // Left unmarked when the package isn't added to the student's copy, so it is still offered as newer
+      let isInstalled = true;
+      if (isOpen) isInstalled = await mergePackageFolder(folderName);
+      else if (latestSave) {
+        dispatch(setLoadingStatus({view: 'modal', bool: false}));
+        dispatch(addedStatusMessage(`Saved to Projects on Device as ${folderName}.`));
+        isInstalled = await confirmOpen(projectName, 'Your newest save of this project is opened, and the new package'
+          + ' is added to it, keeping all of your data.');
+        if (isInstalled) {
+          dispatch(setLoadingStatus({view: 'modal', bool: true}));
+          isInstalled = await openPackageFolder(latestSave) && await mergePackageFolder(folderName);
+        }
       }
       else if (shouldAskToOpen) {
         dispatch(setLoadingStatus({view: 'modal', bool: false}));
@@ -176,7 +233,7 @@ const usePreparedProjects = () => {
       }
       else await openPackageFolder(folderName);
 
-      await markInstalled(preparedProject);
+      if (isInstalled) await markInstalled(preparedProject);
     }
     catch (err) {
       reportFailure(err, 'installing');
@@ -187,15 +244,22 @@ const usePreparedProjects = () => {
     }
   };
 
-  // Opens the installed package already saved under Projects on Device, after asking, with no download
+  // Opens the student's newest save of the project, or with none the installed package saved under Projects on
+  // Device, after asking, with no download
   const openSavedPreparedProject = async (preparedProject) => {
     if (isInstallInFlight) return console.warn('A prepared project is already installing.');
     const projectName = getPreparedProjectName(preparedProject);
-    if (!await confirmOpen(projectName)) return;
+    const latestSave = await findLatestSaveOfProject(preparedProject.project_id);
+    if (!await confirmOpen(projectName, latestSave
+      ? 'You will continue where you left off: this opens the copy of this project you last worked on, with all of'
+        + ' the Spots and other data you added to it.'
+      : 'You haven\'t worked on this project on this device yet, so this opens it as it was prepared, with no Spots'
+        + ' or data of your own.')) return;
     isInstallInFlight = true;
     try {
       await showStatusModal(projectName);
-      await openPackageFolder(getPackageFolderName(preparedProject, preparedProject.package.installed_version));
+      await openPackageFolder(latestSave
+        || getPackageFolderName(preparedProject, preparedProject.package.installed_version));
     }
     catch (err) {
       reportFailure(err, 'opening');

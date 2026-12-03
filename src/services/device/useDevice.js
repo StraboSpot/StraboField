@@ -528,12 +528,14 @@ const useDevice = () => {
     }
   };
 
-  const pruneOldProjectSaves = async (savedFileName) => {
+  // keepFileName: a save about to be opened, which is left even if it is past the limit now
+  const pruneOldProjectSaves = async (savedFileName, keepFileName) => {
     try {
       const dirExists = await RNFS.exists(APP_DIRECTORIES.AUTO_SAVES);
       if (!dirExists) return;
       const allItems = await RNFS.readdir(APP_DIRECTORIES.AUTO_SAVES);
-      const toDelete = getAutoSavesToPrune(allItems, savedFileName, MAX_SAVES_PER_PROJECT);
+      const toDelete = getAutoSavesToPrune(allItems, savedFileName, MAX_SAVES_PER_PROJECT)
+        .filter(file => file !== keepFileName);
       for (const file of toDelete) {
         await RNFS.unlink(APP_DIRECTORIES.AUTO_SAVES + file);
         console.log('Auto save pruned:', file);
