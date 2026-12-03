@@ -69,8 +69,9 @@ const imageStyles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 10,
   },
-  // The summary above the bar already leaves a gap under itself
+  // Closer under the summary than its own gap, so the bar reads as the next line of the count above it
   groupDividerBar: {
+    marginTop: -4,
     paddingTop: 0,
   },
   groupDividerLine: {
@@ -78,10 +79,13 @@ const imageStyles = StyleSheet.create({
     borderBottomWidth: 1,
     flex: 1,
   },
+  // A caption, below the summary and the section headers in weight
   groupDividerText: {
-    color: themes.PRIMARY_TEXT_COLOR,
-    fontSize: MEDIUM_TEXT_SIZE,
+    color: themes.DARKGREY,
+    fontSize: themes.SMALL_TEXT_SIZE,
+    letterSpacing: 1,
     paddingHorizontal: 10,
+    textTransform: 'uppercase',
   },
   icon: {
     paddingRight: 10,

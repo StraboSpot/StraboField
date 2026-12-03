@@ -3,10 +3,13 @@ import {Pressable, Text} from 'react-native';
 
 import commonStyles from '../../../shared/common.styles';
 import {joinNamesWithMore} from '../../../shared/helpers';
+import {DARKGREY} from '../../../shared/styles.constants';
 import BulletedText, {keepTogether} from '../../../shared/ui/BulletedText';
 import useProject from '../useProject';
 
-const textStyle = [commonStyles.standardDescriptionText, {textAlign: 'center'}];
+// The count is what the list is about, so it's bold, and the sources it's drawn from are grey beside it
+const countTextStyle = [commonStyles.standardDescriptionText, {fontWeight: 'bold', textAlign: 'center'}];
+const sourceTextStyle = [commonStyles.standardDescriptionText, {color: DARKGREY, textAlign: 'center'}];
 
 // Names the active datasets above a list drawn from them, so a record in a dataset that's switched off doesn't look
 // missing. Pressing it opens the Datasets page, unless the list can't be left mid-edit and passes no openDatasetsPage.
@@ -31,7 +34,7 @@ const ActiveDatasetsSummary = ({countBreakdown, countText, extraSourceText, isDa
   /* Render Functions */
 
   const renderSources = () => {
-    if (isDatasetsHidden) return !!extraSourceText && <Text style={textStyle}>{extraSourceText}</Text>;
+    if (isDatasetsHidden) return !!extraSourceText && <Text style={sourceTextStyle}>{extraSourceText}</Text>;
     if (extraSourceText) {
       return (
         <BulletedText
@@ -39,18 +42,18 @@ const ActiveDatasetsSummary = ({countBreakdown, countText, extraSourceText, isDa
           lead={datasetsText}
           leadNumberOfLines={2}
           parts={[extraSourceText]}
-          textStyle={textStyle}
+          textStyle={sourceTextStyle}
         />
       );
     }
-    return <Text numberOfLines={2} style={textStyle}>{datasetsText}</Text>;
+    return <Text numberOfLines={2} style={sourceTextStyle}>{datasetsText}</Text>;
   };
 
   const renderCount = () => {
     if (countBreakdown) {
-      return <BulletedText lead={keepTogether(`${countText}:`)} parts={countBreakdown} textStyle={textStyle}/>;
+      return <BulletedText lead={keepTogether(`${countText}:`)} parts={countBreakdown} textStyle={countTextStyle}/>;
     }
-    return !!countText && <Text style={textStyle}>{countText}</Text>;
+    return !!countText && <Text style={countTextStyle}>{countText}</Text>;
   };
 
   /* View */
