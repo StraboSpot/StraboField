@@ -1,0 +1,24 @@
+# Check the open project has a custom map named ${MAP} and a geologic unit matching ${UNIT}, the ones the
+# package brought. Each check is skipped when its env var is empty (PP_CUSTOM_MAP / PP_UNIT not passed).
+appId: org.StraboSpot2
+---
+- runFlow:
+    when:
+      true: ${!!MAP}
+    commands:
+      - runFlow: open-main-menu.yaml
+      # The main menu is taller than the screen, so the item may be below the fold
+      - scrollUntilVisible: { element: "Custom Maps", direction: DOWN }
+      - tapOn: "Custom Maps"
+      - assertVisible: ".*${MAP}.*"
+      - runFlow: close-side-panels.yaml
+- runFlow:
+    when:
+      true: ${!!UNIT}
+    commands:
+      - runFlow: open-main-menu.yaml
+      # The main menu is taller than the screen, so the item may be below the fold
+      - scrollUntilVisible: { element: "Geologic Units", direction: DOWN }
+      - tapOn: "Geologic Units"
+      - scrollUntilVisible: { element: ".*${UNIT}.*", direction: DOWN }
+      - runFlow: close-side-panels.yaml

@@ -1,0 +1,22 @@
+# Show the Prepared Projects entry ${PREPARED_ID} expanded: on the welcome screen when no project
+# is open, otherwise in the project switcher (StraboField Projects). Leaves its status line on screen.
+appId: org.StraboSpot2
+---
+- runFlow:
+    when:
+      notVisible: "Welcome to StraboField"
+    commands:
+      - runFlow: open-project-switcher.yaml
+- scrollUntilVisible:
+    element: { id: "prepared-project-${PREPARED_ID}" }
+    direction: DOWN
+    timeout: 20000
+- runFlow:
+    when:
+      notVisible: { id: "prepared-project-status-${PREPARED_ID}" }
+    commands:
+      - tapOn: { id: "prepared-project-${PREPARED_ID}" }
+      - waitForAnimationToEnd
+- scrollUntilVisible:
+    element: { id: "prepared-project-status-${PREPARED_ID}" }
+    direction: DOWN

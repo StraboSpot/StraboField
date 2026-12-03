@@ -9,6 +9,7 @@ const CloseButton = ({onPress, title}) => {
     return (
       <Button
         onPress={onPress}
+        testID={'modal-close-button'}
         title={title}
         titleStyle={{color: BLACK, fontSize: MEDIUM_TEXT_SIZE}}
         type={'clear'}
@@ -27,6 +28,7 @@ const CloseButton = ({onPress, title}) => {
           style: {padding: 5},
         }}
         onPress={onPress}
+        testID={'modal-close-button'}
         type={'clear'}
       />
     );

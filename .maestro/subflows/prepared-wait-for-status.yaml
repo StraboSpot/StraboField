@@ -1,0 +1,14 @@
+# Wait out the Status dialog of a prepared-project install, open or merge (a full package download with its
+# offline map tiles can take minutes), then close it. Its messages aren't exposed to accessibility; its close
+# button only appears once loading has finished.
+appId: org.StraboSpot2
+---
+- extendedWaitUntil:
+    visible: "Status"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: { id: "modal-close-button" }
+    timeout: ${TIMEOUT || 900000}
+- tapOn: { id: "modal-close-button" }
+- waitForAnimationToEnd
+- runFlow: close-side-panels.yaml

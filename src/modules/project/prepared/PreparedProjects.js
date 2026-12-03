@@ -119,11 +119,16 @@ const PreparedProjects = ({closeMainMenuPanel}) => {
     const isNewer = hasNewerPackage(preparedProject);
     return (
       <>
-        {!isOpen && isSaved && <OutlineButton onPress={() => onOpen(preparedProject)} title={'Open'}/>}
+        {!isOpen && isSaved && <OutlineButton
+            onPress={() => onOpen(preparedProject)}
+            testID={'prepared-project-open-' + preparedProject.id}
+            title={'Open'}
+          />}
         {!isOpen && isInstalled && !isSaved && !isNewer && (
           <OutlineButton
             disabled={!isConnectionAvailable}
             onPress={() => onDownload(preparedProject, {shouldAskToOpen: true})}
+            testID={'prepared-project-download-again-' + preparedProject.id}
             title={'Download Again'}
           />
         )}
@@ -131,6 +136,7 @@ const PreparedProjects = ({closeMainMenuPanel}) => {
           <OutlineButton
             disabled={!isConnectionAvailable}
             onPress={() => onDownload(preparedProject)}
+            testID={'prepared-project-install-' + preparedProject.id}
             title={'Download and Install'}
           />
         )}
@@ -139,6 +145,7 @@ const PreparedProjects = ({closeMainMenuPanel}) => {
           <OutlineButton
             disabled={!isConnectionAvailable}
             onPress={() => onDownload(preparedProject)}
+            testID={'prepared-project-update-' + preparedProject.id}
             title={'Download Newer Version'}
           />
         )}
@@ -179,6 +186,7 @@ const PreparedProjects = ({closeMainMenuPanel}) => {
                   name={'refresh'}
                   onPress={() => onCheckForUpdates(preparedProject)}
                   size={24}
+                  testID={'prepared-project-check-' + preparedProject.id}
                   type={'material'}
                 />
               )}
@@ -187,12 +195,15 @@ const PreparedProjects = ({closeMainMenuPanel}) => {
         isExpanded={expandedIds.includes(preparedProject.id)}
         key={preparedProject.id}
         onPress={() => onToggleExpanded(preparedProject.id)}
+        testID={'prepared-project-' + preparedProject.id}
       >
         <View style={{paddingBottom: 5, paddingHorizontal: 15}}>
           <Text style={overlayStyles.statusMessageText}>
             {[kindLabel, describePackage(preparedProject)].filter(Boolean).join(' · ')}
           </Text>
-          <Text style={overlayStyles.statusMessageText}>{getPreparedProjectStatus(preparedProject, state)}</Text>
+          <Text style={overlayStyles.statusMessageText} testID={'prepared-project-status-' + preparedProject.id}>
+            {getPreparedProjectStatus(preparedProject, state)}
+          </Text>
           {renderActions(preparedProject, state)}
         </View>
       </ListItem.Accordion>

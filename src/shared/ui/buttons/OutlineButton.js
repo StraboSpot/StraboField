@@ -14,6 +14,7 @@ const OutlineButton = ({
                          iconPosition,
                          loading,
                          onPress,
+                         testID,
                          title,
                          titleStyle,
                        }) => {
@@ -30,6 +31,7 @@ const OutlineButton = ({
       iconPosition={iconPosition}
       loading={loading}
       onPress={onPress}
+      testID={testID}
       title={title}
       titleStyle={[buttonStyles.standardButtonText, {textAlign: 'center'}, titleStyle]}
       type={'outline'}

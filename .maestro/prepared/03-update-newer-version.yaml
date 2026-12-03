@@ -1,0 +1,51 @@
+# A newer package is merged into the student's copy: after 02, log out and sign in to an account that
+# installed an older version of the same package. Download Newer Version finds the student's newest save of the
+# camp on this device (left by 02), opens it and adds the package to it. The Spot and note survive the update,
+# the package's maps and units are there, and the server records the new version as installed.
+# MARKS THE NEW VERSION INSTALLED FOR ${PP_UPDATE_ACCOUNT}, which can't be undone: once used, an account only
+# qualifies again after the package is rebuilt on the website.
+# env: PP_UPDATE_ACCOUNT (installed an older version), PP_PASSWORD; optional PP_CUSTOM_MAP, PP_UNIT
+appId: org.StraboSpot2
+name: Prepared project newer version merges into the student's save
+tags: [server, prepared]
+---
+- runScript:
+    file: ../scripts/prepared-api.js
+    env: { ACCOUNT: "${PP_UPDATE_ACCOUNT}", PASSWORD: "${PP_PASSWORD}", CHECK: "newer" }
+- evalScript: ${output.camp = output.pp; output.map = PP_CUSTOM_MAP || ''; output.unit = PP_UNIT || ''}
+- launchApp:
+    permissions: { all: allow }
+# Switch away first so the camp is saved, then leave this account. The device keeps its saved projects.
+- runFlow: { file: ../subflows/start-signed-in-project.yaml, env: { PROJECT_NAME: "E2E-pp-scratch3" } }
+- runFlow: ../subflows/log-out.yaml
+- runFlow:
+    file: ../subflows/prepared-sign-in.yaml
+    env: { ACCOUNT: "${PP_UPDATE_ACCOUNT}", PASSWORD: "${PP_PASSWORD}", CLEAR: "false" }
+# Installed before (an older version), so no offer; the welcome screen flags the newer version
+- extendedWaitUntil:
+    visible: "Welcome to StraboField"
+    timeout: 60000
+- assertNotVisible: "Install Prepared Project\\?"
+- assertVisible: "Newer version available"
+- runFlow: { file: ../subflows/prepared-open-list.yaml, env: { PREPARED_ID: "${output.camp.id}" } }
+- assertVisible: { id: "prepared-project-status-${output.camp.id}", text: ".*A newer version of this package is available.*" }
+- tapOn: { id: "prepared-project-update-${output.camp.id}" }
+- extendedWaitUntil:
+    visible: "Open ${output.camp.projectName}\\?"
+    timeout: 900000            # after the download
+- assertVisible: ".*Your newest save of this project is opened.*"
+- tapOn: "Open"
+- runFlow: ../subflows/prepared-wait-for-status.yaml
+- runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "1" } }
+- runFlow: { file: ../subflows/open-spot-from-list.yaml, env: { SPOT: "01" } }
+- assertVisible: "PP-02 student note, edited"
+- runFlow: ../subflows/close-side-panels.yaml
+- runFlow:
+    file: ../subflows/prepared-assert-package-contents.yaml
+    env: { MAP: "${output.map}", UNIT: "${output.unit}" }
+- runScript:
+    file: ../scripts/prepared-api.js
+    env: { ACCOUNT: "${PP_UPDATE_ACCOUNT}", PASSWORD: "${PP_PASSWORD}", CHECK: "installed" }
+- runFlow: { file: ../subflows/prepared-open-list.yaml, env: { PREPARED_ID: "${output.camp.id}" } }
+- assertVisible: { id: "prepared-project-status-${output.camp.id}", text: "Open now" }
+- assertNotVisible: { id: "prepared-project-update-${output.camp.id}" }

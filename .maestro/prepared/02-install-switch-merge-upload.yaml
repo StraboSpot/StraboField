@@ -1,0 +1,107 @@
+# The whole life of a prepared project on one account, after 01:
+#  1. Install from the sign-in offer: the package opens and the server records the install.
+#  2. Add a Spot and note, then start a new project: the camp is saved to the device first.
+#  3. Open it again from Prepared Projects: the student's save opens, not the bare package.
+#  4. Edit the note, then open another project from Projects on Device: the camp is saved first again.
+#  5. Delete the package folder, then Download Again: the package is merged into the student's newest save, and
+#     every Spot, note, unit and map is still there.
+#  6. Upload: the server's copy of the camp has the student's Spot and note.
+# INSTALLS THE PACKAGE FOR ${PP_FRESH_ACCOUNT}, which can't be undone: use a fresh account on the next run.
+# env: PP_FRESH_ACCOUNT, PP_PASSWORD; optional PP_CUSTOM_MAP and PP_UNIT, a custom map and a geologic unit
+# in the package to look for (skipped when not passed)
+appId: org.StraboSpot2
+name: Prepared project install, switch, reopen, merge, upload
+tags: [server, prepared]
+---
+- runScript:
+    file: ../scripts/prepared-api.js
+    env: { ACCOUNT: "${PP_FRESH_ACCOUNT}", PASSWORD: "${PP_PASSWORD}", CHECK: "not-installed" }
+- evalScript: ${output.camp = output.pp; output.map = PP_CUSTOM_MAP || ''; output.unit = PP_UNIT || ''}
+
+# 1. Install from the offer
+- runFlow:
+    file: ../subflows/prepared-sign-in.yaml
+    env: { ACCOUNT: "${PP_FRESH_ACCOUNT}", PASSWORD: "${PP_PASSWORD}", CLEAR: "true" }
+- extendedWaitUntil:
+    visible: "Install Prepared Project\\?"
+    timeout: 60000
+- tapOn: "Install"
+- runFlow: ../subflows/prepared-wait-for-status.yaml
+- runFlow: ../subflows/open-main-menu.yaml
+- assertVisible: ".*${output.camp.projectName}.*"
+- runFlow: ../subflows/close-side-panels.yaml
+- runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "0" } }
+- runFlow:
+    file: ../subflows/prepared-assert-package-contents.yaml
+    env: { MAP: "${output.map}", UNIT: "${output.unit}" }
+- runScript:
+    file: ../scripts/prepared-api.js
+    env: { ACCOUNT: "${PP_FRESH_ACCOUNT}", PASSWORD: "${PP_PASSWORD}", CHECK: "installed" }
+- runFlow: { file: ../subflows/prepared-open-list.yaml, env: { PREPARED_ID: "${output.camp.id}" } }
+- assertVisible: { id: "prepared-project-status-${output.camp.id}", text: "Open now" }
+- assertNotVisible: { id: "prepared-project-install-${output.camp.id}" }
+- assertNotVisible: { id: "prepared-project-update-${output.camp.id}" }
+- tapOn: { id: "prepared-project-check-${output.camp.id}" }
+- extendedWaitUntil:
+    visible: "No Updates"
+    timeout: 30000
+- tapOn: "OK"
+- runFlow: ../subflows/close-side-panels.yaml
+
+# 2. Student data, then switch away: the camp is saved first
+- runFlow: ../subflows/set-target-dataset.yaml
+- runFlow: ../subflows/add-point-spot.yaml
+- runFlow: { file: ../subflows/add-note.yaml, env: { NOTE: "PP-02 student note" } }
+- runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "1" } }
+- runFlow: { file: ../subflows/start-signed-in-project.yaml, env: { PROJECT_NAME: "E2E-pp-scratch" } }
+- runFlow: { file: ../subflows/save-backup.yaml, env: { BACKUP_NAME: "E2E-pp-scratch", ZIP: "false" } }
+
+# 3. Open from Prepared Projects: the student's save comes back, not the bare package
+- runFlow: { file: ../subflows/prepared-open-list.yaml, env: { PREPARED_ID: "${output.camp.id}" } }
+- assertVisible: { id: "prepared-project-status-${output.camp.id}", text: "Installed and saved under Projects on Device" }
+- tapOn: { id: "prepared-project-open-${output.camp.id}" }
+- extendedWaitUntil:
+    visible: "Open ${output.camp.projectName}\\?"
+    timeout: 10000
+- assertVisible: ".*You will continue where you left off.*"
+- tapOn: "Open"
+- runFlow: ../subflows/prepared-wait-for-status.yaml
+- runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "1" } }
+- runFlow: { file: ../subflows/open-spot-from-list.yaml, env: { SPOT: "01" } }
+- assertVisible: "PP-02 student note"
+
+# 4. Edit, then open another project from Projects on Device: the camp is saved first again
+- runFlow: { file: ../subflows/add-note.yaml, env: { NOTE: "PP-02 student note, edited" } }
+- runFlow: ../subflows/close-side-panels.yaml
+- runFlow: { file: ../subflows/restore-saved-backup.yaml, env: { BACKUP_NAME: "E2E-pp-scratch" } }
+- runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "0" } }
+
+# 5. Without the package folder, Download Again merges the package into the student's newest save
+- runFlow: { file: ../subflows/delete-saved-backup.yaml, env: { BACKUP_NAME: "${output.camp.folderName}" } }
+- runFlow: { file: ../subflows/prepared-open-list.yaml, env: { PREPARED_ID: "${output.camp.id}" } }
+- assertVisible: { id: "prepared-project-status-${output.camp.id}", text: "Installed before, but not on this device now" }
+- tapOn: { id: "prepared-project-download-again-${output.camp.id}" }
+- extendedWaitUntil:
+    visible: "Open ${output.camp.projectName}\\?"
+    timeout: 900000            # after the download
+- assertVisible: ".*Your newest save of this project is opened.*"
+- tapOn: "Open"
+- runFlow: ../subflows/prepared-wait-for-status.yaml
+- runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "1" } }
+- runFlow: { file: ../subflows/open-spot-from-list.yaml, env: { SPOT: "01" } }
+- assertVisible: "PP-02 student note, edited"
+- runFlow: ../subflows/close-side-panels.yaml
+- runFlow:
+    file: ../subflows/prepared-assert-package-contents.yaml
+    env: { MAP: "${output.map}", UNIT: "${output.unit}" }
+
+# 6. Upload, and the server's copy has the student's work
+- runFlow: ../subflows/upload-project.yaml
+- runScript:
+    file: ../scripts/prepared-api.js
+    env:
+      ACCOUNT: "${PP_FRESH_ACCOUNT}"
+      PASSWORD: "${PP_PASSWORD}"
+      CHECK: "uploaded"
+      NOTE: "PP-02 student note, edited"
+- assertTrue: ${output.serverTagCount > 0}

@@ -23,6 +23,20 @@ appId: org.StraboSpot2
 - tapOn: { id: "project_name" }
 - inputText: ${PROJECT_NAME}
 - tapOn: "BASIC INFO"   # dismisses the keyboard, which can cover Save New Project in the side panel
+- waitForAnimationToEnd
+# The open project is saved to the device before the new one starts, and under Maestro that can take 30s or more
+# (a few seconds by hand), so wait a long while for the new project before deciding the tap was lost and retrying.
 - tapOn: "Save New Project"
-- assertVisible: "Project: ${PROJECT_NAME}"
+- extendedWaitUntil:
+    visible: "Project: ${PROJECT_NAME}"
+    timeout: 60000
+    optional: true
+- runFlow:
+    when:
+      visible: "Save New Project"
+    commands:
+      - tapOn: "Save New Project"
+- extendedWaitUntil:
+    visible: "Project: ${PROJECT_NAME}"
+    timeout: 60000
 - runFlow: close-side-panels.yaml

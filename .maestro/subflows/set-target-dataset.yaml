@@ -1,0 +1,10 @@
+# Main menu -> Datasets -> star ${DATASET} (default Default) as the target, so the map's draw buttons show.
+# Loading a project picks no target, so run this after a load and before drawing. Tapping an already starred
+# dataset would unstar it, so only call it when none is set.
+appId: org.StraboSpot2
+---
+- runFlow: open-main-menu.yaml
+- tapOn: "Datasets.*"
+- tapOn: { id: "dataset-target-${DATASET || 'Default'}" }
+- runFlow: close-side-panels.yaml
+- assertVisible: { id: "draw-point-button" }

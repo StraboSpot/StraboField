@@ -41,6 +41,53 @@ These talk to the **live StraboSpot server** with whatever account is signed in 
 - **Each run leaves projects on the server**, named `E2E-<MMDDhhmm>-rt` / `-gd` / `-ig` (UTC). Delete
   them from the account now and then. Locally they also replace the open project on that simulator.
 
+### Prepared project tests (`prepared/`, field-camp accounts)
+
+| Flow | Checks |
+|---|---|
+| `prepared/01` | Signing in to an account that never installed its prepared project offers it; **Not Now** leaves it uninstalled on the device and the server, listed on the welcome screen with Download and Install; the refresh symbol still reports it not installed |
+| `prepared/02` | Install from the offer (package opens, server records the install, custom map and geologic unit present, refresh says up to date) → add a Spot and note → New Project saves the camp first → **Open** in Prepared Projects brings back the student's save, not the bare package → edit the note → opening another project from Projects on Device saves the camp first → delete the package folder → **Download Again** merges the package into the student's newest save, keeping the Spot, edited note, maps and units → upload, and the server's copy has the note |
+| `prepared/03` | After 02, log out and sign in to an account that installed an **older** package version: the welcome screen flags the newer version, **Download Newer Version** merges it into the student's save from 02 (Spot, note, maps and units all there) and the server records the new version |
+
+These sign in to student accounts of a camp made with the website's **Field Camp Wizard**
+(strabospot.org/field_camp_wizard, under the account that owns the camp), so they run on their own, in order,
+on one simulator: 01 and 02 use the same account, and 03 uses the camp save 02 leaves on the device. Both
+accounts must belong to **the same camp**, since 03 merges into 02's copy of that camp's project. The camp's
+password (one for all its accounts, set on the Accounts step) is passed at run time and never stored here.
+
+```bash
+maestro --device "<UDID>" test \
+  -e PP_FRESH_ACCOUNT=nrandr_camp-3 -e PP_UPDATE_ACCOUNT=nrandr_camp-2 -e PP_PASSWORD=<camp password> \
+  -e PP_CUSTOM_MAP="AZ mining 1910" .maestro/prepared/
+```
+
+- **Turn off password AutoFill on the test simulator first** (Settings > General > AutoFill & Passwords >
+  AutoFill Passwords and Passkeys). Otherwise iOS offers to save the password after sign-in, and its sheet
+  hides the app from Maestro and ignores Maestro's taps. It stays off on that simulator once set.
+- **Picking accounts.** The camp's **Student work** step shows each account's package state: "package not
+  loaded yet" is a `PP_FRESH_ACCOUNT`, "an older package loaded" is a `PP_UPDATE_ACCOUNT`. 03 checks first and
+  stops with a message if its account has no older package installed.
+- **Accounts are used up.** The server only records an install of the current package version and has no way
+  to undo one, so 02 permanently installs the package for `PP_FRESH_ACCOUNT` and 03 for `PP_UPDATE_ACCOUNT`.
+  01 changes nothing. When a camp runs out, add accounts on its Accounts step, or change the camp (its units or
+  maps) so the package is rebuilt: every account that loaded the old one then qualifies for 03 again.
+- **Package contents.** Optional `PP_CUSTOM_MAP` and `PP_UNIT` name a custom map and a geologic unit the
+  package should bring (the camp's Package step lists the maps; the Rock units step the tag names). Each check
+  is skipped when not passed.
+- The flows find the account's prepared project themselves; pass `PREPARED_ID` to the script only if an account
+  ever has more than one.
+- `scripts/prepared-api.js` reads the account's prepared project and uploaded camp from the server (GETs only)
+  to check what the app told it.
+- 02 uploads the camp project to `PP_FRESH_ACCOUNT`, so it shows on the camp's Student work step.
+- Each flow downloads the package once or twice (37 MB for Nathan's camp, 2.7 MB for Jessica's); waits allow
+  15 minutes.
+- Turning on Testing Mode types the app's own testing-mode password (from `TestingMode.js`).
+- What the flows can't reach: a package whose content changed (new tags or maps) needs the camp to be changed
+  and its package rebuilt; the merge rules themselves are covered by
+  `src/modules/project/prepared/mergePreparedPackage.test.js`.
+- The **Field Project Wizard** makes the same kind of prepared project for any StraboSpot account. The app
+  treats every kind the same, so these flows cover it too; point them at such an account the same way.
+
 Shared steps live in `subflows/`: starting a guest or signed-in project, adding a point Spot or note,
 force-quit, checking the dataset count, closing side panels, saving/restoring/deleting a device backup,
 importing a zip, uploading, and opening a server project.
@@ -78,6 +125,11 @@ Prefer `testID`s over screen coordinates or display text. Added for these tests:
   so `open-project-switcher` falls back to its screen position)
 - `notebook-footer-<pageKey>`, e.g. `notebook-footer-notes` (notebook footer icons)
 - every form text field gets its form field `name`, e.g. `project_name`, `note`
+- `sign-in-username`, `sign-in-password`, `testing-mode-password`; the testing-mode switch is labeled
+  "Use Testing Mode"
+- `dataset-target-<name>` (the star that makes a dataset the target), `modal-close-button` (any dialog's X)
+- `prepared-project-<id>` (row header), `prepared-project-status-<id>`, `prepared-project-check-<id>` (refresh),
+  `prepared-project-open-<id>`, `-install-<id>`, `-download-again-<id>`, `-update-<id>`
 
 `IconButton` now passes `testID` through, so other icon buttons only need the prop.
 

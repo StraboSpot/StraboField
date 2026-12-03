@@ -1,0 +1,37 @@
+# Signing in to an account with a prepared project it never installed asks to install it. "Not Now" leaves it
+# uninstalled, here and on the server, and listed on the welcome screen with Download and Install.
+# Changes nothing on the server, so the account stays fresh for 02.
+# env: PP_FRESH_ACCOUNT (never installed the package), PP_PASSWORD
+appId: org.StraboSpot2
+name: Prepared project offer, Not Now
+tags: [server, prepared]
+---
+- runScript:
+    file: ../scripts/prepared-api.js
+    env: { ACCOUNT: "${PP_FRESH_ACCOUNT}", PASSWORD: "${PP_PASSWORD}", CHECK: "not-installed" }
+- evalScript: ${output.camp = output.pp}
+- runFlow:
+    file: ../subflows/prepared-sign-in.yaml
+    env: { ACCOUNT: "${PP_FRESH_ACCOUNT}", PASSWORD: "${PP_PASSWORD}", CLEAR: "true" }
+- extendedWaitUntil:
+    visible: "Install Prepared Project\\?"
+    timeout: 60000
+- assertVisible: ".*${output.camp.projectName}.*has been prepared for your account.*"
+- tapOn: "Not Now"
+- extendedWaitUntil:
+    visible: "Welcome to StraboField"
+    timeout: 10000
+- runFlow: { file: ../subflows/prepared-open-list.yaml, env: { PREPARED_ID: "${output.camp.id}" } }
+- assertVisible: { id: "prepared-project-status-${output.camp.id}", text: "Not installed yet" }
+- assertVisible: { id: "prepared-project-install-${output.camp.id}" }
+- assertNotVisible: { id: "prepared-project-open-${output.camp.id}" }
+# The refresh symbol downloads the profile again and still finds it not installed
+- tapOn: { id: "prepared-project-check-${output.camp.id}" }
+- extendedWaitUntil:
+    visible: "Update Available"
+    timeout: 30000
+- assertVisible: ".*is not installed yet.*"
+- tapOn: "OK"
+- runScript:
+    file: ../scripts/prepared-api.js
+    env: { ACCOUNT: "${PP_FRESH_ACCOUNT}", PASSWORD: "${PP_PASSWORD}", CHECK: "not-installed" }

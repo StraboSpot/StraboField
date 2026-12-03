@@ -68,6 +68,7 @@ const DatasetListItem = ({dataset, setDatasetToView}) => {
           disabledStyle={{backgroundColor: themes.SECONDARY_BACKGROUND_COLOR}}
           name={isTarget ? 'star' : isReadOnly ? 'lock-closed' : 'star-outline'}
           onPress={() => toggleTargetDataset(dataset.id)}
+          testID={'dataset-target-' + dataset.name}
           type={'ionicon'}
         />
 

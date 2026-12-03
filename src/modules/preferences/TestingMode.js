@@ -86,6 +86,7 @@ const TestingMode = ({isTestingMode, textStyles}) => {
         onChangeText={userEntry}
         placeholder={'Password'}
         placeholderTextColor={themes.MEDIUMGREY}
+        testID={'testing-mode-password'}
       />
     </ModalWrapper>
   );
@@ -99,6 +100,7 @@ const TestingMode = ({isTestingMode, textStyles}) => {
           Use Testing Mode?
         </Text>
         <SwitchWrapper
+          accessibilityLabel={'Use Testing Mode'}
           onValueChange={onTestingSwitchChange}
           value={isTestingMode}
         />

@@ -1,0 +1,16 @@
+# Main menu -> Profile -> Log Out -> confirm. Projects saved on the device stay; the open project is closed.
+appId: org.StraboSpot2
+---
+- runFlow: open-main-menu.yaml
+- tapOn: "Profile"
+- scrollUntilVisible:
+    element: "Log Out"
+    direction: DOWN
+- tapOn: "Log Out"
+- extendedWaitUntil:
+    visible: "Log Out\\?"
+    timeout: 10000
+- tapOn: { text: "Log Out", index: 1 }   # the dialog's button; index 0 is the page's own Log Out
+- extendedWaitUntil:
+    visible: "Continue as Guest"
+    timeout: 30000

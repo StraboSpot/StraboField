@@ -81,6 +81,7 @@ const SignIn = ({navigation}) => {
           placeholderTextColor={themes.MEDIUMGREY}
           returnKeyType={'go'}
           style={signInStyles.input}
+          testID={'sign-in-username'}
           value={username || ''}
         />
         <TextInput
@@ -92,6 +93,7 @@ const SignIn = ({navigation}) => {
           returnKeyType={'go'}
           secureTextEntry={true}
           style={signInStyles.input}
+          testID={'sign-in-password'}
           value={password || ''}
         />
         <Pressable

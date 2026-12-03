@@ -1,0 +1,54 @@
+# Sign-in screen -> turn on Testing Mode (Prepared Projects only show in testing mode) -> log in as ${ACCOUNT}.
+# With CLEAR=true it starts from a fresh install; otherwise the sign-in screen must already be showing (after
+# a log out), and the device's saved projects are kept. Stops right after Log In: the caller waits for the
+# prepared-project offer or the welcome screen, after turning down iOS's offer to save the password.
+appId: org.StraboSpot2
+---
+- runFlow:
+    when:
+      true: ${CLEAR == 'true'}
+    commands:
+      - launchApp:
+          clearState: true
+          permissions: { all: allow }
+- extendedWaitUntil:
+    visible: "Continue as Guest"
+    timeout: 30000
+- repeat:                    # a tap right after launch can leave the switch unchanged, so retry
+    while:
+      notVisible: "Enter Password"
+    times: 4
+    commands:
+      - tapOn: "Use Testing Mode"
+      - waitForAnimationToEnd
+- assertVisible: "Enter Password"
+- tapOn: { id: "testing-mode-password" }
+- eraseText: 30
+- inputText: "Strab0R0cks"   # the app's own testing-mode password (TestingMode.js), not an account secret
+- hideKeyboard
+- repeat:                    # with the keyboard just closing, the first tap on Ok can be lost
+    while:
+      visible: "Enter Password"
+    times: 3
+    commands:
+      - tapOn: "Ok"
+      - waitForAnimationToEnd
+- assertNotVisible: "Enter Password"
+- tapOn: { id: "sign-in-username" }
+- inputText: ${ACCOUNT}
+- tapOn: { id: "sign-in-password" }
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn: "Log In"
+# iOS offers to save the password after a sign-in, and its sheet hides the whole app from Maestro until it is
+# answered. It is iOS's, not the app's, so turn it down if it comes.
+- extendedWaitUntil:
+    visible: "Save Password\\?"
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      visible: "Save Password\\?"
+    commands:
+      - tapOn: "Not Now"
+      - waitForAnimationToEnd
