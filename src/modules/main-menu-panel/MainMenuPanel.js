@@ -155,6 +155,7 @@ const MainMenuPanel = forwardRef(({
           <Tags
             closeTagsOverflowMenu={() => setIsTagsOverflowMenuVisible(false)}
             isOverflowMenuVisible={isTagsOverflowMenuVisible}
+            key={MAIN_MENU_ITEMS.PROJECT_DATA.TAGS}
           />
         );
       case MAIN_MENU_ITEMS.PROJECT_DATA.GEOLOGIC_UNITS:
@@ -163,6 +164,7 @@ const MainMenuPanel = forwardRef(({
             closeTagsOverflowMenu={() => setIsTagsOverflowMenuVisible(false)}
             isGeologicUnits
             isOverflowMenuVisible={isTagsOverflowMenuVisible}
+            key={MAIN_MENU_ITEMS.PROJECT_DATA.GEOLOGIC_UNITS}
           />
         );
       case MAIN_MENU_ITEMS.PROJECT_DATA.STRAT_SECTIONS :

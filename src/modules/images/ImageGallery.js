@@ -7,17 +7,24 @@ import {useDispatch, useSelector} from 'react-redux';
 import {sortImagesByTitle} from './image.helpers';
 import imageStyles from './image.styles';
 import ImagesList from './ImagesList';
+import {IMAGES_QUERY} from './query/imageQuery.constants';
+import {
+  canFiltersShowMemoImages,
+  canFiltersShowSpotImages,
+  getReportsWithImagesMatching,
+  getSpotsWithImagesMatching,
+} from './query/imageQuery.helpers';
 import {isEmpty} from '../../shared/helpers';
 import ListEmptyText from '../../shared/ui/ListEmptyText';
+import ListQueryBar from '../../shared/ui/query/ListQueryBar';
+import useListQuery from '../../shared/ui/query/useListQuery';
 import SectionDividerWithRightButton from '../../shared/ui/SectionDividerWithRightButton';
 import {setActiveModal, setLoadingStatus, setModalValues} from '../home/home.slice';
 import {MODAL_KEYS, PAGE_KEYS} from '../page/pageKeys.constants';
 import ActiveDatasetsSummary from '../project/datasets/ActiveDatasetsSummary';
 import {getReportsToList} from '../reports/reports.helpers';
 import {getParentsBySampleId, getSampleTitle} from '../samples/samples.helpers';
-import SpotQuery from '../spots/SpotQuery';
-import {PICKER_KEYS} from '../spots/spots.constants';
-import {canFiltersShowMemoImages, canFiltersShowSpotImages} from '../spots/spots.helpers';
+import useSpotsListed from '../spots/query/useSpotsListed';
 import useSpots from '../spots/useSpots';
 
 const MEMOS_SOURCE_TEXT = 'Project Memos';
@@ -29,7 +36,6 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const imagesFilter = useSelector(state => state.mainMenu.listFilters?.[PICKER_KEYS.IMAGES]);
   const reports = useSelector(state => state.project.project?.reports);
   const spots = useSelector(state => state.spot.spots);
   const {straboUserId} = useSelector(state => state.user);
@@ -37,21 +43,23 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   const navigate = useNavigation();
 
   const {getActiveSpotsObj, isSpotReadOnly} = useSpots();
+  const {barProps, getScopeText, query} = useListQuery(IMAGES_QUERY);
 
   /* Local State */
 
-  const activeSpotsObj = useMemo(() => getActiveSpotsObj(), [getActiveSpotsObj]);
-  const activeSpots = useMemo(() => Object.values(activeSpotsObj), [activeSpotsObj]);
+  const activeSpots = Object.values(getActiveSpotsObj());
   // The memos this user may see that hold images, most recently edited first as on the Memos page
   const reportsWithImages = useMemo(
     () => getReportsToList(reports, straboUserId).filter(report => !isEmpty(report.images)), [reports, straboUserId]);
   const parentsBySampleId = useMemo(() => getParentsBySampleId(spots), [spots]);
+  const reportsListed = useMemo(
+    () => getReportsWithImagesMatching(reportsWithImages, query), [query, reportsWithImages]);
+  const spotsListed = useSpotsListed(activeSpots, query, getSpotsWithImagesMatching);
 
   const [isMemosAtTop, setIsMemosAtTop] = useState(false);
-  const [reportsFiltered, setReportsFiltered] = useState([]);
-  const [scopeText, setScopeText] = useState('');
-  const [spotsSorted, setSpotsSorted] = useState(activeSpots);
-  const [visibleSectionCount, setVisibleSectionCount] = useState(SECTIONS_PER_PAGE);
+  // How many sections are shown, kept with the query they were paged in for, so a new search, filter or sort starts
+  // the list again from its first page in the same render
+  const [paging, setPaging] = useState({query, sectionCount: SECTIONS_PER_PAGE});
 
   /* Derived Variables */
 
@@ -63,8 +71,8 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   const {isGroupsDivided, sections, sortedReportsWithImages, sortedSpotsWithImages, sourceCounts} = useMemo(() => {
     // Each Sample follows its parent Spot, in the parent's order, so its images sit with the Spot it was taken at. A
     // Sample whose parent isn't in the results stays where the sort put it.
-    const spotsById = new Map(spotsSorted.map(spot => [String(spot.properties.id), spot]));
-    const spotsInParentOrder = spotsSorted.flatMap((spot) => {
+    const spotsById = new Map(spotsListed.map(spot => [String(spot.properties.id), spot]));
+    const spotsInParentOrder = spotsListed.flatMap((spot) => {
       if (spot.properties.isSample) {
         const parent = parentsBySampleId[spot.properties.id];
         return parent && !parent.properties.isSample && spotsById.has(String(parent.properties.id)) ? [] : [spot];
@@ -75,7 +83,7 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
     });
     const gotSortedSpotsWithImages = spotsInParentOrder.filter(spot => !isEmpty(spot.properties.images))
       .map(spot => ({...spot, properties: {...spot.properties, images: sortImagesByTitle(spot.properties.images)}}));
-    const gotSortedReportsWithImages = reportsFiltered.map(
+    const gotSortedReportsWithImages = reportsListed.map(
       report => ({...report, images: sortImagesByTitle(report.images)}));
     const counts = {Spots: 0, Samples: 0, Memos: 0};
     gotSortedSpotsWithImages.forEach((spot) => {
@@ -96,12 +104,14 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
       sortedSpotsWithImages: gotSortedSpotsWithImages,
       sourceCounts: counts,
     };
-  }, [parentsBySampleId, reportsFiltered, spotsSorted]);
+  }, [parentsBySampleId, reportsListed, spotsListed]);
 
-  const activeFilters = Array.isArray(imagesFilter) ? imagesFilter : [];
+  const {activeFilters} = query;
+  const visibleSectionCount = paging.query === query ? paging.sectionCount : SECTIONS_PER_PAGE;
+  const count = sourceCounts.Spots + sourceCounts.Samples + sourceCounts.Memos;
+  const scopeText = getScopeText(count);
   const scopeSuffix = scopeText ? ` ${scopeText}` : '';
   const filterPrefix = scopeText ? 'Filtered Results: ' : '';
-  const count = sourceCounts.Spots + sourceCounts.Samples + sourceCounts.Memos;
   // Divided groups are each labeled with their own counts: in a bar above the list naming the group at the top, and in
   // the memos' line, so the first memo doesn't read as one more Spot. The counts are of images, so each needs its "in".
   const spotsGroupText = ['Spots', 'Samples'].filter(source => sourceCounts[source] > 0)
@@ -121,11 +131,6 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   const isMemosSourceShown = !isEmpty(reportsWithImages) && canFiltersShowMemoImages(activeFilters);
   const extraSourceText = isMemosSourceShown ? MEMOS_SOURCE_TEXT : undefined;
   const isDatasetsHidden = !canFiltersShowSpotImages(activeFilters);
-
-  const resetAndSetSpotsSorted = useCallback((val) => {
-    setVisibleSectionCount(SECTIONS_PER_PAGE);
-    setSpotsSorted(val);
-  }, []);
 
   /* Event Handlers */
 
@@ -158,8 +163,8 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   /* Logic Helpers */
 
   const loadMoreSections = useCallback(() => {
-    setVisibleSectionCount(prev => prev + SECTIONS_PER_PAGE);
-  }, []);
+    setPaging({query, sectionCount: visibleSectionCount + SECTIONS_PER_PAGE});
+  }, [query, visibleSectionCount]);
 
   /* Render Functions */
 
@@ -222,14 +227,9 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
     const isEmptyResult = isEmpty(sections);
     return (
       <>
-        <SpotQuery
-          activeSpots={activeSpots}
-          isImagesSearch={true}
-          reports={reportsWithImages}
-          setReportsFiltered={setReportsFiltered}
-          setScopeText={setScopeText}
-          setSpotsSorted={resetAndSetSpotsSorted}
-        />
+        <View style={{paddingBottom: 10}}>
+          <ListQueryBar {...barProps}/>
+        </View>
         <ActiveDatasetsSummary
           countBreakdown={isEmptyResult ? undefined : countBreakdown}
           countText={isEmptyResult ? undefined : countText}

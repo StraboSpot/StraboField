@@ -1,6 +1,21 @@
-import {getTimestampFromId} from '../../../shared/helpers';
-import {getTagTitle} from '../tags.helpers';
 import {TAG_SORT_ORDER, TEMPORAL_FIELD_GROUPS, TEMPORAL_VALUE_RANGES} from './tagQuery.constants';
+import {getTimestampFromId, isEmpty} from '../../../shared/helpers';
+import {MAP_EXTENT_FILTER} from '../../../shared/ui/query/listQuery.constants';
+import {getTagTitle} from '../tags.helpers';
+
+// The tags a list shows for its query (see useListQuery): with Map Extent on, only those on a Spot in the extent;
+// then those whose title holds the search, in the chosen order
+export const getTagsListed = (tags, {activeFilters, isReverseSort, search, sortOrder}, spotsInMapExtentIds) => {
+  let tagsListed = tags;
+  if (activeFilters.includes(MAP_EXTENT_FILTER)) {
+    tagsListed = tagsListed.filter(
+      tag => tag.spots && !isEmpty(tag.spots.find(spotId => spotsInMapExtentIds?.includes(spotId))));
+  }
+  if (!isEmpty(search)) {
+    tagsListed = tagsListed.filter(tag => getTagTitle(tag).toLowerCase().includes(search.toLowerCase()));
+  }
+  return sortTagsByOrder(tagsListed, sortOrder, isReverseSort);
+};
 
 export const sortTagsAlphabetically = tagsToSort =>
   [...tagsToSort].sort((a, b) => getTagTitle(a).localeCompare(getTagTitle(b)));

@@ -3,9 +3,7 @@ import {View} from 'react-native';
 
 import {SearchBar} from '@rn-vui/base';
 
-import ClearButton from './buttons/ClearButton';
-import HorizontalLine from './HorizontalLine';
-import {isEmpty} from '../helpers';
+import {isEmpty} from '../../helpers';
 import {
   DARKGREY,
   PRIMARY_ACCENT_COLOR,
@@ -13,11 +11,13 @@ import {
   PRIMARY_TEXT_SIZE,
   SECONDARY_BACKGROUND_COLOR,
   WHITE,
-} from '../styles.constants';
-import PickerOverlay from './modals/PickerOverlay';
-import TextInput from './TextInput';
+} from '../../styles.constants';
+import ClearButton from '../buttons/ClearButton';
+import HorizontalLine from '../HorizontalLine';
+import PickerOverlay from '../modals/PickerOverlay';
+import TextInput from '../TextInput';
 
-// Presentational search + filter + sort + reverse bar shared by the Spots and Tags lists. Owns only the
+// Presentational search + filter + sort + reverse bar shared by the lists (see useListQuery). Owns only the
 // picker open/close state; consumers supply the option data, the current values, and the callbacks. The filter,
 // sort and reverse buttons are each shown only when given their callback, so a list can offer search alone.
 const ListQueryBar = ({

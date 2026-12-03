@@ -1,4 +1,3 @@
-import {FILTERS, IMAGE_DATA_FILTERS, IMAGE_SOURCE_FILTERS} from './spots.constants';
 import {isEmpty, isSameId} from '../../shared/helpers';
 import {DEFAULT_ORIENTATION_FIELDS} from '../compass/compass.helpers';
 import {EARTHQUAKE_ORIENTATION_FIELDS} from '../geomorph/geomorph.constants';
@@ -25,21 +24,6 @@ export const calculateMissingOrientations = (orientation, orientationFields) => 
   return isOrientationEdited;
 };
 
-// Whether the Images page's filters let memo images through. Memos aren't in a dataset or on the map, so Recent Views
-// and Map Extent leave none, nor does a Source filter other than In Memos.
-export const canFiltersShowMemoImages = (activeFilters) => {
-  if (activeFilters.some(filter => !IMAGE_DATA_FILTERS.includes(filter) && !IMAGE_SOURCE_FILTERS.includes(filter))) {
-    return false;
-  }
-  return getImageSourcesShown(activeFilters).includes(FILTERS.IN_MEMOS);
-};
-
-// Whether the Images page's filters let the images in Spots or Samples through - the ones from the active datasets
-export const canFiltersShowSpotImages = (activeFilters) => {
-  const sourcesShown = getImageSourcesShown(activeFilters);
-  return sourcesShown.includes(FILTERS.IN_SPOTS) || sourcesShown.includes(FILTERS.IN_SAMPLES);
-};
-
 // Whether the Spots can be moved into a dataset without changing a read only one. They move together or not at all:
 // they are a Spot and its samples, and moving only those free to go would split them across datasets. The reducer
 // and the web listener ask through this, and the Metadata page asks its two halves, so they can never disagree.
@@ -55,12 +39,6 @@ export const getImageBasemapsInSpot = (spot) => {
   return spot.properties.images && spot.properties.images.reduce((acc, image) => {
     return image.annotated ? [...acc, image] : acc;
   }, []) || [];
-};
-
-// The Images page's Source filters that are in effect: the ones checked, or every source when none is
-export const getImageSourcesShown = (activeFilters) => {
-  const sourceFilters = activeFilters.filter(filter => IMAGE_SOURCE_FILTERS.includes(filter));
-  return isEmpty(sourceFilters) ? IMAGE_SOURCE_FILTERS : sourceFilters;
 };
 
 // How many images the Spots a dataset lists hold, counted from the Spots on the device so it stays right as Spots and
