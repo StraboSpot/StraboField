@@ -9,6 +9,7 @@ const documentDir = RNFS.DocumentDirectoryPath;
 const appDir = documentDir + '/StraboSpot';
 const backupDir = documentDir + '/ProjectBackups/';
 const imagesDir = appDir + '/Images/';
+const experimentalDir = appDir + '/Experimental/';
 const microDir = appDir + '/Micro/';
 const microZipsDir = appDir + '/Micro/Zips/';
 const tilesDir = documentDir + '/StraboSpotTiles';
@@ -33,6 +34,8 @@ const androidDownloadsBackupDir = RNFS.DownloadDirectoryPath + '/StraboSpot2/Bac
 // iOS uses Distribution/; Android uses AndroidExportFiles/ as a staging area before MediaStore copy
 export const APP_EXPORT_DIRECTORY = isIOS ? iosDistributionDir : androidTempExportDir;
 
+const experimentalExportsDir = (isIOS ? documentDir : RNFS.DownloadDirectoryPath + '/StraboSpot2')
+  + '/StraboExperimental PDFs/';
 const microExportsDir = (isIOS ? documentDir : RNFS.DownloadDirectoryPath + '/StraboSpot2') + '/StraboMicro Projects/';
 
 export const TEMP_IMAGES_DOWNSIZED_DIRECTORY = appDir + '/TempImages';
@@ -46,6 +49,8 @@ export const APP_DIRECTORIES = {
   APP_DIR: appDir,
   AUTO_SAVES: backupDir + AUTO_SAVES_FOLDER + '/',
   BACKUP_DIR: backupDir,
+  EXPERIMENTAL: experimentalDir,
+  EXPERIMENTAL_EXPORTS: experimentalExportsDir,
   GLYPHS: glyphsDir,
   IMAGES: imagesDir,
   PROFILE_IMAGE: imagesDir + 'profileImage.jpg',

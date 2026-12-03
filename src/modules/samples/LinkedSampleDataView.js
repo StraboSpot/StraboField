@@ -15,6 +15,9 @@ const KNOWN_WORDS = {
   smple: 'sample',
 };
 
+// StraboExperimental's sample_json repeats the sample's other fields as JSON text, so it isn't shown
+const HIDDEN_KEYS = ['sample_json', 'samplejson'];
+
 // What StraboMicro or StraboExperimental holds for a linked sample, shown read only. It is that app's own payload,
 // with no form to lay it out, so it is shown as it comes: each value under its key, and anything nested under a
 // heading of its own.
@@ -30,12 +33,13 @@ const LinkedSampleDataView = ({data}) => {
     .split(' ')
     .map(word => KNOWN_WORDS[word.toLowerCase()] || word)
     .join(' '))
-    .replace(/\bId\b/g, 'ID');
+    .replace(/\bId\b/g, 'ID')
+    .replace(/\bIgsn\b/g, 'IGSN');
 
   /* Render Functions */
 
   const renderEntry = ([key, value], depth) => {
-    if (isEmpty(value)) return null;
+    if (isEmpty(value) || (depth === 0 && HIDDEN_KEYS.includes(String(key).toLowerCase()))) return null;
     if (typeof value === 'object') {
       return (
         <View key={key} style={{paddingLeft: depth > 0 ? 10 : 0}}>

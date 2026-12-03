@@ -49,6 +49,15 @@ export const MICRO_PATHS = {
   WEB_PROJECT: microDB + '/webProject',
 };
 
+// StraboExperimental
+const experimentalDB = '/expdb';
+
+export const EXPERIMENTAL_PATHS = {
+  EXPERIMENT: experimentalDB + '/experiment/',  // + id + '/pdf' for its PDF
+  MY_PROJECTS: experimentalDB + '/myProjects',
+  PROJECT: experimentalDB + '/project/',
+};
+
 // StraboSamples
 const samplesDB = '/samplesdb';
 

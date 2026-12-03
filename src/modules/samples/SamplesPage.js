@@ -8,6 +8,7 @@ import {SAMPLE_DETAIL_TABS} from './samples.constants';
 import {getMicroProjectId} from './samples.helpers';
 import SamplesList from './SamplesList';
 import {isEmpty} from '../../shared/helpers';
+import ExperimentPDFLinks from '../experimental/ExperimentPDFLinks';
 import {setActiveModal} from '../home/home.slice';
 import MicroProjectPDFLink from '../micro/MicroProjectPDFLink';
 import {setNotebookPageVisible, setRequestedSampleDetailTab} from '../notebook-panel/notebook.slice';
@@ -118,6 +119,7 @@ const SamplesPage = ({
       tabContent={selectedTab.dataKey && (
         <>
           {selectedTab.key === 'micro' && !isEmpty(microProjectId) && <MicroProjectPDFLink projectId={microProjectId}/>}
+          {selectedTab.key === 'experimental' && <ExperimentPDFLinks isReadOnly={isReadOnly} spot={spot}/>}
           <LinkedSampleDataView data={spot.properties[selectedTab.dataKey]}/>
         </>
       )}
