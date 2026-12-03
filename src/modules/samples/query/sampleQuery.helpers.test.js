@@ -34,6 +34,14 @@ describe('getSpotsWithSamplesMatching', () => {
     expect(getSpotsWithSamplesMatching([parent], {...query, search: 'schist'}, {31: sampleSpot})).toEqual([parent]);
   });
 
+  it('filters a sample by the IGSN on its Sample Spot', () => {
+    const stub = {id: 31};
+    const sampleSpot = {properties: {id: 31, isSample: true, samples: [{Sample_IGSN: 'IEABC0002', id: 31}]}};
+    const parent = {properties: {id: 30, samples: [stub]}};
+    const igsnQuery = {...query, activeFilters: [SAMPLE_FILTERS.SAMPLE_IGSN]};
+    expect(getSpotsWithSamplesMatching([parent], igsnQuery, {31: sampleSpot})).toEqual([parent]);
+  });
+
   it('searches only the samples the filters left', () => {
     const igsnQuery = {activeFilters: [SAMPLE_FILTERS.SAMPLE_IGSN], search: 'granite'};
     expect(getSpotsWithSamplesMatching([spot], igsnQuery, spots)).toEqual([]);
