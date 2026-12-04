@@ -6,14 +6,23 @@ import polylabel from 'polylabel';
 import Svg, {Defs, Image as SvgImage, Path, Pattern, Text as SvgText, TextPath} from 'react-native-svg';
 import {useSelector} from 'react-redux';
 
+import {SPOT_THUMBNAIL_INSIDE_SIZE, SPOT_THUMBNAIL_SHAPE_PADDING, SPOT_THUMBNAIL_SIZE} from './stackedSpots.constants';
+import {isEmpty, isEqual} from '../../../shared/helpers';
+import {BLACK} from '../../../shared/styles.constants';
+import {isLineSpot, isPolygonSpot} from '../../spots/spots.helpers';
+import useMapFeatures from '../features/useMapFeatures';
+import {getFeaturesWithSamples} from '../layers/layers.helpers';
+import {STRAT_PATTERN_IMAGE_SIZE, STRAT_PATTERNS} from '../strat-section/stratSection.constants';
 import {
   LINE_PATTERNS,
   MAP_DEFAULT_COLOR,
   MAP_DEFAULT_LINE_WIDTH,
   MAP_SYMBOL_IMAGE_SIZE,
   MAP_SYMBOLS,
-} from './mapSymbology.constants';
+} from '../symbology/mapSymbology.constants';
 import {
+  getFramedPointPosition,
+  getFramedShapes,
   getFrameProjection,
   getLabelOffsetX,
   getLabelText,
@@ -21,29 +30,19 @@ import {
   getSymbolRotation,
   getTurnedSymbolBounds,
   getUprightLine,
-} from './mapSymbology.helpers';
-import useMapSymbology from './useMapSymbology';
-import {isEmpty, isEqual} from '../../../shared/helpers';
-import {BLACK, LIGHTGREY, MEDIUMGREY} from '../../../shared/styles.constants';
-import {isLineSpot, isOnGeoMap, isPolygonSpot} from '../../spots/spots.helpers';
-import useMapFeatures from '../features/useMapFeatures';
-import {getFeaturesWithSamples} from '../layers/layers.helpers';
-import {STRAT_PATTERN_IMAGE_SIZE, STRAT_PATTERNS} from '../strat-section/stratSection.constants';
+} from '../symbology/mapSymbology.helpers';
+import useMapSymbology from '../symbology/useMapSymbology';
 
-const FRAME_BORDER_WIDTH = 1;
-const FRAME_SIZE = 48;
-const INSIDE_SIZE = FRAME_SIZE - 2 * FRAME_BORDER_WIDTH;
 const MAP_TEXT_MAX_WIDTH = 10;     // Mapbox's default text-max-width in ems, past which the map's labels wrap
 const MAP_TEXT_SIZE = 16;          // Mapbox's default text-size, which the map's labels use
-const SHAPE_PADDING = 4;
 const SYMBOL_SIZE = 40;
 
-// A Spot drawn as the map draws it, in a frame like a piece of the map, with the labels for the current label setting.
-// A point is centered in the frame and drawn bottom to top as its tag/geologic unit color halo, its sample starburst
-// when samples are shown, then a symbol per measurement, all stacked and turned. A line or polygon is fitted to the
-// frame and drawn with the map's fill, fill pattern, outline, color, width and dashes. Whatever runs past the frame is
-// cut off, as at the edge of the map.
-const SpotMapSymbolAvatar = ({spot}) => {
+// What SpotThumbnail draws inside its frame: a Spot as the map draws it, with the labels for the current label
+// setting. A point is drawn bottom to top as its tag/geologic unit color halo, its sample starburst when samples are
+// shown, then a symbol per measurement, all stacked and turned. It is placed where it lies in pointsView, the view
+// the points' map background is a picture of, or else centered in the frame. A line or polygon is fitted to the frame
+// and drawn with the map's fill, fill pattern, outline, color, width and dashes.
+const SpotThumbnailSymbology = ({pointsView, spot}) => {
   /* Data Hooks */
 
   const isShowSamplesOn = useSelector(state => state.map.isShowSamplesOn);
@@ -54,11 +53,14 @@ const SpotMapSymbolAvatar = ({spot}) => {
 
   /* Derived Variables */
 
+  const features = getSpotsAsFeatures(addSymbology([spot]));
+
   const {point, pointColorHalo, sample} = getMapSymbology();
   const scale = SYMBOL_SIZE / (MAP_SYMBOL_IMAGE_SIZE * point.iconSize);
+  // Every line and polygon, in the map's Web Mercator proportions. A Spot with none, such as a GeometryCollection of
+  // points only, is drawn as a point.
+  const shapeFeatures = getFramedShapes(features, spot);
   const textSize = MAP_TEXT_SIZE * scale;
-  const features = getSpotsAsFeatures(addSymbology([spot]));
-  const isPoint = spot.geometry.type === 'Point' || spot.geometry.type === 'MultiPoint';
 
   /* Render Functions */
 
@@ -70,11 +72,11 @@ const SpotMapSymbolAvatar = ({spot}) => {
         key={key}
         style={{
           alignItems: isAnchoredLeft ? 'flex-start' : 'center',
-          height: 2 * FRAME_SIZE,
+          height: 2 * SPOT_THUMBNAIL_SIZE,
           justifyContent: 'center',
           left: isAnchoredLeft ? x : x - width / 2,
           position: 'absolute',
-          top: y - FRAME_SIZE,
+          top: y - SPOT_THUMBNAIL_SIZE,
           width: width,
         }}
       >
@@ -96,17 +98,20 @@ const SpotMapSymbolAvatar = ({spot}) => {
       rotation: getSymbolRotation(feature.properties.orientation),
     })).filter(symbol => symbol.imageName);
 
-    // Place the Spot so the box around everything drawn under the labels is centered
-    const getScaledBounds = (imageName, rotation, size) => getTurnedSymbolBounds(imageName, rotation)
-      .map(edge => edge * size / MAP_SYMBOL_IMAGE_SIZE);
-    const drawnBounds = symbols.map(({imageName, rotation}) => getScaledBounds(imageName, rotation, SYMBOL_SIZE));
-    if (isSampleShown) drawnBounds.push(getScaledBounds(sample.iconImage, 0, sampleSize));
-    if (isHaloShown) drawnBounds.push([-haloSize / 2, -haloSize / 2, haloSize / 2, haloSize / 2]);
-    if (isEmpty(drawnBounds)) drawnBounds.push([0, 0, 0, 0]);   // Only labels: the Spot goes at the center
-    const getSpotPosition = (startEdge, endEdge) => INSIDE_SIZE / 2 - (Math.min(...drawnBounds.map(b => b[startEdge]))
-      + Math.max(...drawnBounds.map(b => b[endEdge]))) / 2;
-    const spotX = getSpotPosition(0, 2);
-    const spotY = getSpotPosition(1, 3);
+    // With no map background, place the Spot so the box around everything drawn under the labels is centered
+    const getCenteredSpotPosition = () => {
+      const getScaledBounds = (imageName, rotation, size) => getTurnedSymbolBounds(imageName, rotation)
+        .map(edge => edge * size / MAP_SYMBOL_IMAGE_SIZE);
+      const drawnBounds = symbols.map(({imageName, rotation}) => getScaledBounds(imageName, rotation, SYMBOL_SIZE));
+      if (isSampleShown) drawnBounds.push(getScaledBounds(sample.iconImage, 0, sampleSize));
+      if (isHaloShown) drawnBounds.push([-haloSize / 2, -haloSize / 2, haloSize / 2, haloSize / 2]);
+      if (isEmpty(drawnBounds)) drawnBounds.push([0, 0, 0, 0]);   // Only labels: the Spot goes at the center
+      const getPosition = (startEdge, endEdge) => SPOT_THUMBNAIL_INSIDE_SIZE / 2
+        - (Math.min(...drawnBounds.map(b => b[startEdge])) + Math.max(...drawnBounds.map(b => b[endEdge]))) / 2;
+      return [getPosition(0, 2), getPosition(1, 3)];
+    };
+    const [spotX, spotY] = pointsView ? getFramedPointPosition(spot, pointsView, SPOT_THUMBNAIL_INSIDE_SIZE)
+      : getCenteredSpotPosition();
 
     // Absolutely positioned square of the given size, centered on the Spot
     const getCenteredStyle = size => ({
@@ -138,11 +143,9 @@ const SpotMapSymbolAvatar = ({spot}) => {
   };
 
   const renderShapes = () => {
-    // Place every line and polygon in the frame, in the map's Web Mercator proportions. A GeometryCollection can hold
-    // other kinds of geometry too, which have no shape to draw.
-    const shapeFeatures = features.filter(feature => isLineSpot(feature) || isPolygonSpot(feature))
-      .map(feature => isOnGeoMap(spot) ? {...feature, geometry: turf.toMercator(feature.geometry)} : feature);
-    const toFrame = getFrameProjection(turf.bbox(turf.featureCollection(shapeFeatures)), INSIDE_SIZE, SHAPE_PADDING);
+    // Place every line and polygon in the frame
+    const toFrame = getFrameProjection(turf.bbox(turf.featureCollection(shapeFeatures)), SPOT_THUMBNAIL_INSIDE_SIZE,
+      SPOT_THUMBNAIL_SHAPE_PADDING);
 
     // One part per piece drawn, as a Multi geometry is drawn as several
     const getParts = geometry => geometry.type.startsWith('Multi') ? geometry.coordinates : [geometry.coordinates];
@@ -164,7 +167,7 @@ const SpotMapSymbolAvatar = ({spot}) => {
 
     return (
       <>
-        <Svg height={INSIDE_SIZE} style={{position: 'absolute'}} width={INSIDE_SIZE}>
+        <Svg height={SPOT_THUMBNAIL_INSIDE_SIZE} style={{position: 'absolute'}} width={SPOT_THUMBNAIL_INSIDE_SIZE}>
           <Defs>
             {polygonParts.map((part, index) => !!part.properties.symbology?.fillPattern && (
               <Pattern
@@ -229,20 +232,8 @@ const SpotMapSymbolAvatar = ({spot}) => {
 
   /* View */
 
-  return (
-    <View
-      style={{
-        backgroundColor: LIGHTGREY,
-        borderColor: MEDIUMGREY,
-        borderWidth: FRAME_BORDER_WIDTH,
-        height: FRAME_SIZE,
-        overflow: 'hidden',
-        width: FRAME_SIZE,
-      }}
-    >
-      {isPoint ? renderPoint() : renderShapes()}
-    </View>
-  );
+  return isEmpty(shapeFeatures) ? renderPoint() : renderShapes();
 };
 
-export default SpotMapSymbolAvatar;
+// Only the row a new map background is for redraws, and its Spot is drawn the same as before
+export default React.memo(SpotThumbnailSymbology);

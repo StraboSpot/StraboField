@@ -3,16 +3,14 @@ import React, {forwardRef, useEffect, useMemo, useState} from 'react';
 import MapboxGL from '@rnmapbox/maps';
 import {useSelector} from 'react-redux';
 
-import CustomOverlayLayers from './CustomOverlayLayers';
+import BackgroundLayers from './BackgroundLayers';
 import DrawLayers from './DrawLayers';
 import EditLayers from './EditLayers';
 import FeaturesLayers from './FeaturesLayers';
-import ImageBasemapLayer from './ImageBasemapLayer';
 import MacrostratMarkerLayer from './MacrostratMarkerLayer';
 import MeasureLayers from './MeasureLayers';
 import CoveredIntervalsXLines from '../strat-section/CoveredIntervalsXLines';
 import DraggedIntervalLayer from '../strat-section/DraggedIntervalLayer';
-import StratSectionBackground from '../strat-section/StratSectionBackground';
 import useMapView from '../view/useMapView';
 
 const MapLayers = ({
@@ -78,14 +76,7 @@ const MapLayers = ({
         zoomLevel={initialZoom}
       />
 
-      {/* Custom Overlay Layer */}
-      {!currentImageBasemap && !stratSection && <CustomOverlayLayers basemap={basemap}/>}
-
-      {/* Strat Section Background Layer */}
-      {stratSection && <StratSectionBackground/>}
-
-      {/* Image Basemap Layer */}
-      <ImageBasemapLayer/>
+      <BackgroundLayers basemap={basemap}/>
 
       {/* Features Layers */}
       <FeaturesLayers

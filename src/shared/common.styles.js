@@ -7,6 +7,15 @@ const commonStyles = StyleSheet.create({
   alignItemsCenter: {
     alignItems: 'center',
   },
+  // The credit line under a list showing pieces of maps
+  attributionText: {
+    color: themes.DARKGREY,
+    fontSize: themes.SMALL_TEXT_SIZE,
+    paddingBottom: 10,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    textAlign: 'center',
+  },
   buttonContainer: {
     paddingTop: 10,
   },
