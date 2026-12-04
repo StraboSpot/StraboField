@@ -6,6 +6,7 @@ import {
   addPendingDatasetId,
   resetSyncState,
   setLocalSaveNeeded,
+  setPendingImagesChanges,
   setProjectSyncNeeded,
 } from '../../modules/connections/connections.slice';
 import {
@@ -314,6 +315,10 @@ const useImport = () => {
     dispatch(addedStatusMessage('Project data merged.'));
     dispatch(addedStatusMessage('Importing image files...'));
     await copyImages(selectedProject);
+    // Flagged only once the files are copied, so an upload can't start before they are on the device
+    const hasNewSpotImages = Object.keys(merged.spots)
+      .some(id => !spot.spots[id] && !isEmpty(merged.spots[id].properties?.images));
+    if (hasNewSpotImages) dispatch(setPendingImagesChanges(true));
     await checkForMaps(dataFile, selectedProject, false, true);
     dispatch(addedStatusMessage('Complete!'));
     return merged.counts;
