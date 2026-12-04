@@ -69,8 +69,10 @@ const useListQuery = ({defaultSort, filterDefinitions, filterGroups, filterTitle
 
   const toggleFilter = (label) => {
     const filter = Object.keys(filterDefinitions).find(key => filterDefinitions[key].label === label);
-    const newFilters = activeFilters.includes(filter) ? activeFilters.filter(f => f !== filter)
-      : [...activeFilters, filter];
+    // Toggled against the stored filters, so a testing-only one hidden outside testing mode is kept
+    const storedFilters = Array.isArray(pageFilter) ? pageFilter.filter(f => filterDefinitions[f]) : NO_FILTERS;
+    const newFilters = storedFilters.includes(filter) ? storedFilters.filter(f => f !== filter)
+      : [...storedFilters, filter];
     dispatch(setListFilters({page: pageKey, value: newFilters}));
   };
 

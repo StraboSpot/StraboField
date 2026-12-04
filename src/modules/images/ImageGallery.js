@@ -156,7 +156,9 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
 
   // A listed memo may hold only the images that passed the filters, so the memo itself is opened
   const handleOpenReport = (reportId) => {
-    dispatch(setModalValues(reports.find(report => report.id === reportId)));
+    const report = reports.find(r => r.id === reportId);
+    if (!report) return; // Deleted or synced away since the list was built
+    dispatch(setModalValues(report));
     dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.REPORTS}));
   };
 

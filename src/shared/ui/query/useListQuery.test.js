@@ -69,4 +69,11 @@ describe('a testing-only filter', () => {
     expect(barProps.filterOptions).toEqual(['Notes', 'QA/QC']);
     expect(query.activeFilters).toEqual(['QAQC']);
   });
+
+  it('is kept when another filter is toggled outside testing mode', () => {
+    mockDispatch.mockClear();
+    const {barProps} = getHook({pageFilter: ['QAQC']});
+    act(() => barProps.onFilterToggle('Notes'));
+    expect(mockDispatch.mock.calls[0][0].payload).toEqual({page: 'page', value: ['QAQC', 'NOTES']});
+  });
 });

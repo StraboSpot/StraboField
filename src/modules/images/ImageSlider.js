@@ -60,8 +60,10 @@ const ImageSlider = ({route, navigation}) => {
     const {reportId, spotId} = imagesObj[imageIndex];
     // navigate would push a second Home (and map) here instead of returning to the existing one so use popTo.
     if (reportId) {
+      const report = reports.find(r => r.id === reportId);
+      if (!report) return; // Deleted or synced away since the slider opened
       navigation.popTo('HomeScreen');
-      dispatch(setModalValues(reports.find(report => report.id === reportId)));
+      dispatch(setModalValues(report));
       dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.REPORTS}));
     }
     else {
