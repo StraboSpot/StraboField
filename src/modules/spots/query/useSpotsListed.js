@@ -10,8 +10,8 @@ import useSpots from '../useSpots';
 
 const MAP_PREDICATES = {
   [SPOT_FILTERS.MAPPED_ON_GEOGRAPHIC_MAP]: s => !isEmpty(s.geometry) && isOnGeoMap(s),
-  [SPOT_FILTERS.MAPPED_ON_IMAGE_BASEMAP]: isOnImageBasemap,
-  [SPOT_FILTERS.MAPPED_ON_STRAT_SECTION]: isOnStratSection,
+  [SPOT_FILTERS.MAPPED_ON_IMAGE_BASEMAP]: s => !isEmpty(isOnImageBasemap(s)),
+  [SPOT_FILTERS.MAPPED_ON_STRAT_SECTION]: s => !isEmpty(isOnStratSection(s)),
   [SPOT_FILTERS.NOT_MAPPED]: s => isEmpty(s.geometry),
 };
 const SPOT_DATA_PREDICATES = {
