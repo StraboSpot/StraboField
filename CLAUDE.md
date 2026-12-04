@@ -136,7 +136,8 @@ npm run remove:packages    # clean node_modules + iOS Pods
 - **Nesting** — parent/child spot hierarchy via `properties.nesting`.
 - **Feature type** — the category/schema a spot's measurements follow.
 - **Tag** — cross-cutting label linking spots (lives in projects.slice).
-- **Memo** — what the UI calls a report; code and data (`project.reports`) say report.
+- **Memo** — formerly "report". New code says memo; only the stored data keeps report (`project.reports` and its
+  fields), and older code still says report until it is renamed.
 
 ## Why It's Built This Way
 
