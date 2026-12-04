@@ -90,6 +90,7 @@ const homeConfig = {
     'messageModal',
     'modalValues',
     'activeModal',
+    'pendingModal',
     'offlineMapToSaveId',
     'statusMessageModalTitle',
     'statusMessages',
