@@ -16,6 +16,7 @@ const ImagesList = ({
                       onOpenImageProperties,
                       onPressEmpty,
                       saveUpdatedImage,
+                      unfilteredImages,
                     }) => {
   /* Data Hooks */
 
@@ -29,10 +30,13 @@ const ImagesList = ({
   /* Derived Variables */
 
   const sortedImages = sortImagesByTitle(images);
+  // An untitled image is numbered by its place among all the images of its Spot, Sample or memo, so it keeps its number
+  // when a filter or search lists only some of them
+  const indexById = new Map(sortImagesByTitle(unfilteredImages || images).map((image, index) => [image.id, index]));
 
   /* Render Functions */
 
-  const renderImageCard = (image, index) => {
+  const renderImageCard = (image) => {
     return (
       <View key={image.id} style={isThumbnailOnly ? undefined : imageStyles.imageCardWrapper}>
         <ImageCard
@@ -40,7 +44,7 @@ const ImagesList = ({
           deleteImage={deleteImage}
           image={image}
           imageThumbnailURIs={imageThumbnailURIs}
-          index={index}
+          index={indexById.get(image.id)}
           isReadOnlyImage={isReadOnlyImages}
           isThumbnailOnly={isThumbnailOnly}
           onOpenImage={onOpenImage}
@@ -62,7 +66,7 @@ const ImagesList = ({
           <View
             style={[imageStyles.imagesListContainer, {justifyContent: isThumbnailOnly ? 'flex-start' : 'space-evenly'}]}
           >
-            {sortedImages.map((image, index) => renderImageCard(image, index))}
+            {sortedImages.map(renderImageCard)}
           </View>
         )
       }

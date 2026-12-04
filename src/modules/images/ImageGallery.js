@@ -179,15 +179,19 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
     );
   };
 
-  // Memo images are read only here - the cards would save a rename or delete to a Spot, so they're edited in the memo
+  // Memo images are read only here - the cards would save a rename or delete to a Spot, so they're edited in the memo.
+  // A section may hold only the images that passed the filters, so the list is also given all of the Spot's or memo's.
   const renderImagesInSection = (images, section) => {
     const isReadOnly = section.memo ? true : isSpotReadOnly(section.spot);
+    const unfilteredImages = section.memo ? memos.find(memo => memo.id === section.memo.id)?.images
+      : spots[section.spot.properties.id]?.properties.images;
     return (
       <ImagesList
         images={images}
         isReadOnlyImages={isReadOnly}
         isThumbnailOnly
         onOpenImage={handleOpenImage}
+        unfilteredImages={unfilteredImages}
       />
     );
   };
