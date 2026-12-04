@@ -42,8 +42,11 @@ const useMemoModal = ({openSpotInNotebook}) => {
 
   /* Derived Variables */
 
+  // A saved memo's comments go into the project as they are added, so only a new memo's are still to be saved
+  const hasUnsavedComments = !memo?.id && !isEmpty(comments);
   // Whether there is anything to save, so a memo only opened to read offers Done rather than Update
   const hasUnsavedChanges = isFormDirty
+    || hasUnsavedComments
     || !isEqual(memoImages, updatedImages)
     || !isEqual(memoSpots, checkedSpotsIds)
     || !isEqual(memoTags, checkedTagsIds);
@@ -87,10 +90,7 @@ const useMemoModal = ({openSpotInNotebook}) => {
   };
 
   const checkMemoChanged = (itemText, go) => {
-    const isImageObjChanged = !isEqual(memoImages, updatedImages);
-    const isSpotsObjChanged = !isEqual(memoSpots, checkedSpotsIds);
-    const isTagsObjChanged = !isEqual(memoTags, checkedTagsIds);
-    if (isFormDirty || isImageObjChanged || isSpotsObjChanged || isTagsObjChanged) {
+    if (hasUnsavedChanges) {
       alert(
         'Unsaved Changes',
         'Would you like to save your memo before ' + (itemText ? 'navigating to this ' + itemText : 'continuing') + '?',

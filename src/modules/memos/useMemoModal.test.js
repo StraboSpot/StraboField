@@ -10,6 +10,12 @@ import mainMenuReducer from '../main-menu-panel/mainMenuPanel.slice';
 import projectReducer from '../project/projects.slice';
 import userReducer from '../user/userProfile.slice';
 
+// Whether closing asks about unsaved changes is all that matters here, not the native dialog
+jest.mock('../../shared/ui/alert', () => jest.fn());
+const mockAlert = require('../../shared/ui/alert');
+
+beforeEach(() => mockAlert.mockClear());
+
 const COLLABORATOR_ID = 7;
 const ownersMemo = {id: 'memo-a', modified_timestamp: 1, straboUserId: 3, subject: 'Owner\'s memo'};
 const otherMemo = {id: 'memo-b', modified_timestamp: 1, straboUserId: 3, subject: 'Another memo'};
@@ -70,5 +76,27 @@ describe('handleSaveComment', () => {
     ReactTestRenderer.act(() => getMemoModalApi().handleSaveComment('Before the memo is saved'));
     expect(getMemoModalApi().comments.map(comment => comment.text)).toEqual(['Before the memo is saved']);
     expect(store.getState().project.project.reports).toEqual([ownersMemo, otherMemo]);
+  });
+});
+
+describe('confirmCloseModal', () => {
+  const getAlertTitles = () => mockAlert.mock.calls.map(([title]) => title);
+
+  // The comment is all there is to lose, so closing asks rather than dropping it
+  it('asks before closing a new memo holding only a comment', () => {
+    const {getMemoModalApi} = renderMemoModalApi({});
+    ReactTestRenderer.act(() => getMemoModalApi().handleSaveComment('Before the memo is saved'));
+    expect(getMemoModalApi().hasUnsavedChanges).toBe(true);
+    ReactTestRenderer.act(() => getMemoModalApi().confirmCloseModal());
+    expect(getAlertTitles()).toEqual(['Unsaved Changes']);
+  });
+
+  // A saved memo's comment went into the project when it was added, so there is nothing left to save
+  it('closes a saved memo without asking after a comment', () => {
+    const {getMemoModalApi} = renderMemoModalApi(ownersMemo);
+    ReactTestRenderer.act(() => getMemoModalApi().handleSaveComment('Looks like a fault'));
+    expect(getMemoModalApi().hasUnsavedChanges).toBe(false);
+    ReactTestRenderer.act(() => getMemoModalApi().confirmCloseModal());
+    expect(getAlertTitles()).toEqual([]);
   });
 });
