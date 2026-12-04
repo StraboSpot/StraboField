@@ -3,8 +3,8 @@ import React, {useState} from 'react';
 import {ListItem} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {REPORT_FORM_NAME} from './reports.constants';
-import {replaceReport} from './reports.helpers';
+import {MEMO_FORM_NAME} from './memos.constants';
+import {replaceMemo} from './memos.helpers';
 import commonStyles from '../../shared/common.styles';
 import {isEmpty} from '../../shared/helpers';
 import {PRIMARY_TEXT_COLOR} from '../../shared/styles.constants';
@@ -12,20 +12,20 @@ import useForm from '../form/useForm';
 import {updatedProject} from '../project/projects.slice';
 import useTags from '../tags/useTags';
 
-const ReportsListItem = ({
-                           doShowTags,
-                           isCheckedList,
-                           isItemChecked,
-                           onChecked,
-                           onPress,
-                           report,
-                         }) => {
-  console.log('Rendering ReportsListItem', report.id, '...');
+const MemosListItem = ({
+                         doShowTags,
+                         isCheckedList,
+                         isItemChecked,
+                         memo,
+                         onChecked,
+                         onPress,
+                       }) => {
+  console.log('Rendering MemosListItem', memo.id, '...');
 
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const reports = useSelector(state => state.project.project?.reports) || [];
+  const memos = useSelector(state => state.project.project?.reports) || [];
   const selectedSpots = useSelector(state => state.spot.intersectedSpotsForTagging);
 
   const {getLabel} = useForm();
@@ -33,39 +33,39 @@ const ReportsListItem = ({
 
   /* Local State */
 
-  const [selectedReports, setSelectedReports] = useState([]);
+  const [selectedMemos, setSelectedMemos] = useState([]);
 
   /* Derived Variables */
 
-  const reportTypeLabel = report.report_type ? getLabel(report.report_type, REPORT_FORM_NAME) : 'No Type';
+  const memoTypeLabel = memo.report_type ? getLabel(memo.report_type, MEMO_FORM_NAME) : 'No Type';
   // A caller with its own onChecked is picking memos for something and says which are checked. Without one the
   // list is the Add Spots to Memo flow, which checks a memo as it writes the Spots into it and is done with it
-  const isChecked = onChecked ? !!isItemChecked : selectedReports.includes(report.id);
+  const isChecked = onChecked ? !!isItemChecked : selectedMemos.includes(memo.id);
   // A picker's box stays put; the Add Spots to Memo list turns it into a chevron once the Spots are written
   const isShowCheckBox = isCheckedList && (!!onChecked || !isChecked);
 
   /* Event Handlers */
 
-  const handleCheckBoxPressed = () => onChecked ? onChecked(report) : addSpotsToReports();
+  const handleCheckBoxPressed = () => onChecked ? onChecked(memo) : addSpotsToMemos();
 
   // A picker checks and unchecks from the row as well as the box. The Add Spots to Memo list instead opens a memo
   // it has already written the Spots into, and ignores a press on one it has not
   const handlePressed = () => {
     if (onChecked) handleCheckBoxPressed();
-    else if (!isCheckedList || isChecked) onPress(report);
+    else if (!isCheckedList || isChecked) onPress(memo);
   };
 
   /* Logic Helpers */
 
-  const addSpotsToReports = () => {
-    setSelectedReports(prevState => [...prevState, report.id]);
-    let reportSpotsIds = report.spots || [];
-    reportSpotsIds = [... new Set([...reportSpotsIds, ...selectedSpots.map(s=>s.properties.id)])];
-    console.log('Add selected spot ids', reportSpotsIds, 'to report', report);
-    const editedReport = JSON.parse(JSON.stringify(report));
-    editedReport.modified_timestamp = Date.now();
-    editedReport.spots = reportSpotsIds;
-    dispatch(updatedProject({field: 'reports', value: replaceReport(reports, editedReport)}));
+  const addSpotsToMemos = () => {
+    setSelectedMemos(prevState => [...prevState, memo.id]);
+    let memoSpotsIds = memo.spots || [];
+    memoSpotsIds = [... new Set([...memoSpotsIds, ...selectedSpots.map(s=>s.properties.id)])];
+    console.log('Add selected spot ids', memoSpotsIds, 'to memo', memo);
+    const editedMemo = JSON.parse(JSON.stringify(memo));
+    editedMemo.modified_timestamp = Date.now();
+    editedMemo.spots = memoSpotsIds;
+    dispatch(updatedProject({field: 'reports', value: replaceMemo(memos, editedMemo)}));
   };
 
   /* Render Functions */
@@ -80,7 +80,7 @@ const ReportsListItem = ({
   };
 
   const renderTags = () => {
-    const tags = getTagsAtSpot(report.id);
+    const tags = getTagsAtSpot(memo.id);
     const tagsString = tags.map(tag => tag.name).sort().join(', ');
     return !isEmpty(tagsString) && <ListItem.Subtitle>{tagsString}</ListItem.Subtitle>;
   };
@@ -94,15 +94,15 @@ const ReportsListItem = ({
       onPress={handlePressed}
     >
       <ListItem.Content>
-        <ListItem.Title style={[commonStyles.listItemTitle, {fontWeight: 'bold'}]}>{reportTypeLabel}</ListItem.Title>
+        <ListItem.Title style={[commonStyles.listItemTitle, {fontWeight: 'bold'}]}>{memoTypeLabel}</ListItem.Title>
         <ListItem.Subtitle style={[commonStyles.listItemSubtitle, {color: PRIMARY_TEXT_COLOR}]}>
-          {report?.subject || 'No Subject'}
+          {memo?.subject || 'No Subject'}
         </ListItem.Subtitle>
-        {doShowTags && report && renderTags()}
+        {doShowTags && memo && renderTags()}
       </ListItem.Content>
-      {isShowCheckBox ? renderCheckboxes() : report && <ListItem.Chevron/>}
+      {isShowCheckBox ? renderCheckboxes() : memo && <ListItem.Chevron/>}
     </ListItem>
   );
 };
 
-export default ReportsListItem;
+export default MemosListItem;

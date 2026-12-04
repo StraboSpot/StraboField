@@ -5,7 +5,7 @@ import {PAGE_KEYS} from './pageKeys.constants';
 // modal, since adding is all there is to do there. Memos is the exception: its modal starts with no Spot checked, while
 // the page's own Create New Memo button adds this Spot, so the page opens alone with that button in view.
 export const getModalForOpenedPage = (page, populatedPagesKeys) => (
-  page.modal_component && page.key !== PAGE_KEYS.REPORTS && !populatedPagesKeys.includes(page.key) ? page.key : null
+  page.modal_component && page.key !== PAGE_KEYS.MEMOS && !populatedPagesKeys.includes(page.key) ? page.key : null
 );
 
 // The Spot Overview's sections: the pages shown for this Spot that have something to render there, in the same

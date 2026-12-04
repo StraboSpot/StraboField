@@ -136,8 +136,9 @@ npm run remove:packages    # clean node_modules + iOS Pods
 - **Nesting** — parent/child spot hierarchy via `properties.nesting`.
 - **Feature type** — the category/schema a spot's measurements follow.
 - **Tag** — cross-cutting label linking spots (lives in projects.slice).
-- **Memo** — formerly "report". New code says memo; only the stored data keeps report (`project.reports` and its
-  fields), and older code still says report until it is renamed.
+- **Memo** — formerly "report". Code says memo; only the stored data keeps report: `project.reports` and its fields.
+  The Memos page key was `'reports'` and is now `'memos'`; the notebook slice's persist migration converts a device's
+  saved list of pages turned on.
 
 ## Why It's Built This Way
 
@@ -198,7 +199,7 @@ properties (measurements, images, notes, samples) + modified timestamp, with a p
 `properties.nesting`. Spot CRUD lives in `useSpots.js` (`createSpot`, `editSpot`, `deleteSpot`, `setSelectedSpot`).
 
 **Ids:** `getNewUUID()` for anything the app owns end to end — everything inside `spot.properties` (measurements,
-minerals, rocks, reaction textures, fabrics, 3D structures, other features, sed), plus tags, reports and templates. The
+minerals, rocks, reaction textures, fabrics, 3D structures, other features, sed), plus tags, memos and templates. The
 server treats those as an opaque blob. `getNewId()` (a number) **only** for what the server keys on: Spot, dataset,
 project and image ids, which cannot change without a coordinated backend migration. `getNewId` must never get longer
 either: past `Number.MAX_SAFE_INTEGER` JavaScript drops an integer's low digits and two different ids compare equal.
@@ -214,7 +215,7 @@ the other way.
 
 Records already in the field keep their old numeric ids, so ids are permanently mixed. That needs no coercion by itself
 — an id's type is stable per record — but **never do arithmetic on an id**: sorting tags by `b.id - a.id` silently
-became a no-op (`NaN`) once ids were UUIDs, which is why tags and reports carry `created_timestamp` /
+became a no-op (`NaN`) once ids were UUIDs, which is why tags and memos carry `created_timestamp` /
 `modified_timestamp` instead, and `getTimestampFromId()` recovers a creation time from an old numeric id for records
 that predate those fields. Reach for `isSameId()` only where a type genuinely *changes* in transit — `Object.keys`
 stringifies a numeric key, and the server returns image ids as strings — not as the default way to compare two ids.

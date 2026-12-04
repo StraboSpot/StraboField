@@ -185,11 +185,11 @@ const useImages = () => {
     }
   };
 
-  // Get images from Spots and Reports
+  // Get images from Spots and Memos
   const getAllImages = () => {
     const images = [];
     Object.values(spots).forEach(spot => spot?.properties?.images?.map(image => images.push(image)));
-    if (!isEmpty(project.reports)) project.reports.forEach(report => report.images?.map(image => images.push(image)));
+    if (!isEmpty(project.reports)) project.reports.forEach(memo => memo.images?.map(image => images.push(image)));
     return images;
   };
 

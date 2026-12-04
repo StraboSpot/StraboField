@@ -103,13 +103,13 @@ const useExport = () => {
       dispatch(addedStatusMessage('Looking for Images...'));
 
       // Collect every referenced image id once. The same image can be attached to multiple spots
-      // and/or reports, so de-dupe up front to avoid redundant copies and double counting.
+      // and/or memos, so de-dupe up front to avoid redundant copies and double counting.
       const imageIds = new Set();
       Object.values(data.spotsDb || {}).forEach((spot) => {
         (spot.properties.images || []).forEach(image => imageIds.add(image.id));
       });
-      Object.values(data.projectDb.project?.reports || {}).forEach((report) => {
-        if (!isEmpty(report?.images)) report.images.forEach(image => imageIds.add(image.id));
+      Object.values(data.projectDb.project?.reports || {}).forEach((memo) => {
+        if (!isEmpty(memo?.images)) memo.images.forEach(image => imageIds.add(image.id));
       });
 
       console.groupCollapsed(`Gathering ${imageIds.size} unique image(s)...`);

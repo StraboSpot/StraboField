@@ -3,34 +3,34 @@ import {Text, View} from 'react-native';
 
 import {useDispatch, useSelector} from 'react-redux';
 
-import {getReportsAtSpot} from './reports.helpers';
-import ReportsList from './ReportsList';
+import {getMemosAtSpot} from './memos.helpers';
+import MemosList from './MemosList';
 import commonStyles from '../../shared/common.styles';
 import AddButton from '../../shared/ui/buttons/AddButton';
 import {setActiveModal, setModalValues} from '../home/home.slice';
 import PageHeader from '../page/PageHeader';
 import {MODAL_KEYS} from '../page/pageKeys.constants';
 
-const ReportsPage = ({page}) => {
-  console.log('Rendering ReportsPage...');
+const MemosPage = ({page}) => {
+  console.log('Rendering MemosPage...');
 
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const reports = useSelector(state => state.project.project?.reports) || [];
+  const memos = useSelector(state => state.project.project?.reports) || [];
   const spot = useSelector(state => state.spot.selectedSpot);
 
   /* Derived Variables */
 
-  const reportsUsingThisSpot = getReportsAtSpot(reports, spot.properties.id);
+  const memosUsingThisSpot = getMemosAtSpot(memos, spot.properties.id);
   // This page serves a sample too, so it names whichever is being read
   const spotLabel = spot.properties?.isSample ? 'Sample' : 'Spot';
 
   /* Logic Helpers */
 
-  const addReport = () => {
+  const addMemo = () => {
     dispatch(setModalValues({spots: [spot.properties.id]}));
-    dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.REPORTS}));
+    dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.MEMOS}));
   };
 
   /* View */
@@ -38,13 +38,13 @@ const ReportsPage = ({page}) => {
   return (
     <View style={{flex: 1}}>
       <PageHeader pageTitle={page.label}/>
-      <AddButton onPress={addReport} title={'Create New Memo with this ' + spotLabel}/>
+      <AddButton onPress={addMemo} title={'Create New Memo with this ' + spotLabel}/>
       <Text style={[commonStyles.listItemTitle, commonStyles.textBold, {paddingLeft: 10}]}>
         Memos referencing this {spotLabel}:
       </Text>
-      <ReportsList reportsSubset={reportsUsingThisSpot}/>
+      <MemosList memosSubset={memosUsingThisSpot}/>
     </View>
   );
 };
 
-export default ReportsPage;
+export default MemosPage;

@@ -57,9 +57,9 @@ const useSpots = () => {
   const activeModal = useSelector(state => state.home.activeModal);
   const currentImageBasemap = useSelector(state => state.map.currentImageBasemap);
   const datasets = useSelector(state => state.project.datasets);
+  const memos = useSelector(state => state.project.project?.reports);
   const preferences = useSelector(state => state.project.project?.preferences) || {};
   const recentViews = useSelector(state => state.spot.recentViews);
-  const reports = useSelector(state => state.project.project?.reports);
   const spots = useSelector(state => state.spot.spots);
   const spotsInMapExtentIds = useSelector(state => state.map.spotsInMapExtentIds);
   const stratSection = useSelector(state => state.map.stratSection);
@@ -170,7 +170,7 @@ const useSpots = () => {
   const undoDeleteSpot = (undoSnapshot) => {
     dispatch(restoredSpotReferences({
       datasets: undoSnapshot.datasets,
-      reports: undoSnapshot.reports,
+      memos: undoSnapshot.memos,
       tags: undoSnapshot.tags,
     }));
     dispatch(restoredSpots(undoSnapshot.spots));
@@ -394,7 +394,7 @@ const useSpots = () => {
       const parentSpots = getReferencingParentSpots(deletedSpotIds);
       undoSnapshot = {
         datasets: datasets,
-        reports: reports,
+        memos: memos,
         selectedSpotId: spotId,
         spots: [...parentSpots, ...spotsToDelete].reduce((acc, spot) => ({...acc, [spot.properties.id]: spot}), {}),
         tags: tags,

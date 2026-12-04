@@ -3,7 +3,7 @@ import {FlatList, Platform, ScrollView, TouchableOpacity, View} from 'react-nati
 
 import {useSelector} from 'react-redux';
 
-import {REPORT_ITEM_WIDTH} from './reports.constants';
+import {MEMO_ITEM_WIDTH} from './memos.constants';
 import commonStyles from '../../shared/common.styles';
 import {isEmpty} from '../../shared/helpers';
 import {SMALL_SCREEN} from '../../shared/styles.constants';
@@ -16,7 +16,7 @@ import imageStyles from '../images/image.styles';
 import TagsChecklist from '../tags/TagsChecklist';
 import TagsListItem from '../tags/TagsListItem';
 
-const ReportTags = ({checkedTagsIds, handleTagChecked, handleTagPressed, isReadOnly}) => {
+const MemoTags = ({checkedTagsIds, handleTagChecked, handleTagPressed, isReadOnly}) => {
   /* Data Hooks */
 
   const tags = useSelector(state => state.project.project?.tags) || [];
@@ -64,7 +64,7 @@ const ReportTags = ({checkedTagsIds, handleTagChecked, handleTagPressed, isReadO
           {checkedTags.map(t => (
             <TouchableOpacity
               key={t.id.toString()}
-              style={{borderWidth: 0.75, padding: 2, margin: 2, width: listWidth < 600 ? listWidth : REPORT_ITEM_WIDTH}}
+              style={{borderWidth: 0.75, padding: 2, margin: 2, width: listWidth < 600 ? listWidth : MEMO_ITEM_WIDTH}}
             >
               <TagsListItem isChevronVisible onPress={handleTagPressed} tag={t}/>
             </TouchableOpacity>
@@ -99,4 +99,4 @@ const ReportTags = ({checkedTagsIds, handleTagChecked, handleTagPressed, isReadO
   );
 };
 
-export default ReportTags;
+export default MemoTags;

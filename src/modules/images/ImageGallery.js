@@ -20,9 +20,9 @@ import ListQueryBar from '../../shared/ui/query/ListQueryBar';
 import useListQuery from '../../shared/ui/query/useListQuery';
 import SectionDividerWithRightButton from '../../shared/ui/SectionDividerWithRightButton';
 import {setActiveModal, setLoadingStatus, setModalValues} from '../home/home.slice';
+import {getMemosToList} from '../memos/memos.helpers';
 import {MODAL_KEYS, PAGE_KEYS} from '../page/pageKeys.constants';
 import ActiveDatasetsSummary from '../project/datasets/ActiveDatasetsSummary';
-import {getReportsToList} from '../reports/reports.helpers';
 import {getParentsBySampleId, getSampleTitle} from '../samples/samples.helpers';
 import useSpotsListed from '../spots/query/useSpotsListed';
 import useSpots from '../spots/useSpots';
@@ -51,7 +51,7 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   // The memos this user may see that hold images, most recently edited first as on the Memos page until the page's
   // sort puts them in its own order
   const memosWithImages = useMemo(
-    () => getReportsToList(memos, straboUserId).filter(memo => !isEmpty(memo.images)), [memos, straboUserId]);
+    () => getMemosToList(memos, straboUserId).filter(memo => !isEmpty(memo.images)), [memos, straboUserId]);
   const parentsBySampleId = useMemo(() => getParentsBySampleId(spots), [spots]);
   const memosListed = useMemo(() => getMemosWithImagesMatching(memosWithImages, query), [query, memosWithImages]);
   const spotsListed = useSpotsListed(activeSpots, query, getSpotsWithImagesMatching);
@@ -158,7 +158,7 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
     const memo = memos.find(m => m.id === memoId);
     if (!memo) return; // Deleted or synced away since the list was built
     dispatch(setModalValues(memo));
-    dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.REPORTS}));
+    dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.MEMOS}));
   };
 
   /* Logic Helpers */

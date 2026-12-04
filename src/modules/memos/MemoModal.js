@@ -3,16 +3,16 @@ import {FlatList, Text, View} from 'react-native';
 
 import {useSelector} from 'react-redux';
 
-import ReportForm from './ReportForm';
-import ReportImages from './ReportImages';
-import ReportMetadata from './ReportMetadata';
-import ReportSpots from './ReportSpots';
-import ReportTags from './ReportTags';
-import useReportModal from './useReportModal';
+import MemoForm from './MemoForm';
+import MemoImages from './MemoImages';
+import MemoMetadata from './MemoMetadata';
+import MemoSpots from './MemoSpots';
+import MemoTags from './MemoTags';
+import useMemoModal from './useMemoModal';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import WarningModal from '../../shared/ui/modals/WarningModal';
 
-const ReportModal = ({openSpotInNotebook}) => {
+const MemoModal = ({openSpotInNotebook}) => {
   /* Data Hooks */
 
   const {straboUserId} = useSelector(state => state.user);
@@ -22,7 +22,7 @@ const ReportModal = ({openSpotInNotebook}) => {
     checkedSpotsIds,
     checkedTagsIds,
     confirmCloseModal,
-    deleteReport,
+    deleteMemo,
     formRef,
     handleSampleChecked,
     handleSavePressed,
@@ -35,18 +35,18 @@ const ReportModal = ({openSpotInNotebook}) => {
     setIsFormDirty,
     setUpdatedImages,
     updatedImages,
-  } = useReportModal({openSpotInNotebook: openSpotInNotebook});
+  } = useMemoModal({openSpotInNotebook: openSpotInNotebook});
 
   /* Local State */
 
   const [errorMessage, setErrorMessage] = useState('');
-  const [isDeleteReportModalVisible, setIsDeleteReportModalVisible] = useState(false);
+  const [isDeleteMemoModalVisible, setIsDeleteMemoModalVisible] = useState(false);
   const [isFormInvalid, setIsFormInvalid] = useState(false);
 
   /* Derived Variables */
 
   // A new memo can arrive with values already set (the Spot it was created from), so only a saved memo has an id
-  const isNewReport = !initialValues.id;
+  const isNewMemo = !initialValues.id;
   // Someone else's memo is theirs to edit, so it opens to read. A memo with no author recorded predates the
   // stamping and belongs to nobody in particular, so it stays editable
   const isReadOnly = !!initialValues?.straboUserId && initialValues.straboUserId !== straboUserId;
@@ -55,7 +55,7 @@ const ReportModal = ({openSpotInNotebook}) => {
 
   const handleDeletePressed = () => {
     setErrorMessage(checkIsSafeDelete());
-    setIsDeleteReportModalVisible(true);
+    setIsDeleteMemoModalVisible(true);
   };
 
   /* View */
@@ -63,52 +63,52 @@ const ReportModal = ({openSpotInNotebook}) => {
   return (
     <>
       <ModalWrapper
-        actionTitle={isNewReport ? 'Save' : hasUnsavedChanges ? 'Update' : 'Done'}
+        actionTitle={isNewMemo ? 'Save' : hasUnsavedChanges ? 'Update' : 'Done'}
         closeModal={confirmCloseModal}
         disabled={isFormInvalid}
-        headerTitle={isReadOnly ? 'View Memo' : isNewReport ? 'Create New Memo' : 'Update Memo'}
-        onActionPressed={isNewReport || hasUnsavedChanges ? handleSavePressed : confirmCloseModal}
+        headerTitle={isReadOnly ? 'View Memo' : isNewMemo ? 'Create New Memo' : 'Update Memo'}
+        onActionPressed={isNewMemo || hasUnsavedChanges ? handleSavePressed : confirmCloseModal}
         onDeletePress={handleDeletePressed}
         overlayStyleOverride={{width: '80%'}}
         showActionButton={!isReadOnly}
         showCancelButton={false}
         showCloseButton
-        showDeleteButton={!isNewReport && !isReadOnly}
+        showDeleteButton={!isNewMemo && !isReadOnly}
       >
         <FlatList
           ListHeaderComponent={
-            // Each section is rendered once. A second ReportForm would mount its own Formik and take
+            // Each section is rendered once. A second MemoForm would mount its own Formik and take
             // formRef, so the save would read whichever instance rendered last rather than the one
             // being typed into
             <>
-              <ReportForm
+              <MemoForm
                 initialValues={initialValues}
                 isReadOnly={isReadOnly}
                 onDirtyChange={setIsFormDirty}
                 ref={formRef}
                 setIsFormInvalid={setIsFormInvalid}
               />
-              {!isNewReport && (
-                <ReportMetadata
+              {!isNewMemo && (
+                <MemoMetadata
                   createdBy={initialValues.created_by}
                   createdTimestamp={initialValues.created_timestamp}
                   modifiedTimestamp={initialValues.modified_timestamp}
                 />
               )}
-              <ReportImages
+              <MemoImages
                 isReadOnly={isReadOnly}
                 setUpdatedImages={setUpdatedImages}
                 updatedImages={updatedImages}
               />
               <View style={{paddingTop: 10}}/>
-              <ReportSpots
+              <MemoSpots
                 checkedSpotsIds={checkedSpotsIds}
                 handleChecked={handleSpotChecked}
                 handleSpotPressed={handleSpotPressed}
                 isReadOnly={isReadOnly}
               />
               <View style={{paddingTop: 10}}/>
-              <ReportSpots
+              <MemoSpots
                 checkedSpotsIds={checkedSpotsIds}
                 handleChecked={handleSampleChecked}
                 handleSpotPressed={handleSpotPressed}
@@ -116,7 +116,7 @@ const ReportModal = ({openSpotInNotebook}) => {
                 isSamples
               />
               <View style={{paddingTop: 10}}/>
-              <ReportTags
+              <MemoTags
                 checkedTagsIds={checkedTagsIds}
                 handleTagChecked={handleTagChecked}
                 handleTagPressed={handleTagPressed}
@@ -130,12 +130,12 @@ const ReportModal = ({openSpotInNotebook}) => {
         {/* Modal */}
         <WarningModal
           cancelTitle={errorMessage ? 'Ok' : 'Cancel'}
-          isVisible={isDeleteReportModalVisible}
-          onCancelPress={() => setIsDeleteReportModalVisible(false)}
-          onConfirmPress={deleteReport}
+          isVisible={isDeleteMemoModalVisible}
+          onCancelPress={() => setIsDeleteMemoModalVisible(false)}
+          onConfirmPress={deleteMemo}
           overlayStyleOverride={{height: '30%'}}
           showCancelButton={true}
-          showConfirmButton={isDeleteReportModalVisible && !errorMessage}
+          showConfirmButton={isDeleteMemoModalVisible && !errorMessage}
           title={'Delete Memo?'}
         >
           {errorMessage ? <Text>Unable to delete memo.{'\n'}{errorMessage}</Text>
@@ -147,4 +147,4 @@ const ReportModal = ({openSpotInNotebook}) => {
   );
 };
 
-export default ReportModal;
+export default MemoModal;

@@ -3,7 +3,7 @@ import {FlatList, Platform, ScrollView, TouchableOpacity, View} from 'react-nati
 
 import {useSelector} from 'react-redux';
 
-import {REPORT_ITEM_WIDTH} from './reports.constants';
+import {MEMO_ITEM_WIDTH} from './memos.constants';
 import commonStyles from '../../shared/common.styles';
 import {isEmpty} from '../../shared/helpers';
 import {SMALL_SCREEN} from '../../shared/styles.constants';
@@ -19,13 +19,13 @@ import SpotsListItem from '../spots/SpotsListItem';
 
 // The Spots a memo references, or with isSamples the samples among them. A sample is a Spot carrying isSample, so
 // the memo keeps one list of ids and the two sections divide it, each showing only its own kind.
-const ReportSpots = ({
-                       checkedSpotsIds,
-                       handleChecked,
-                       handleSpotPressed,
-                       isReadOnly,
-                       isSamples,
-                     }) => {
+const MemoSpots = ({
+                     checkedSpotsIds,
+                     handleChecked,
+                     handleSpotPressed,
+                     isReadOnly,
+                     isSamples,
+                   }) => {
   /* Data Hooks */
 
   const spots = useSelector(state => state.spot.spots);
@@ -92,7 +92,7 @@ const ReportSpots = ({
           {checkedSpots.map(d => (
             <TouchableOpacity
               key={d.properties.id.toString()}
-              style={{borderWidth: 0.75, padding: 2, margin: 2, width: listWidth < 600 ? listWidth : REPORT_ITEM_WIDTH}}
+              style={{borderWidth: 0.75, padding: 2, margin: 2, width: listWidth < 600 ? listWidth : MEMO_ITEM_WIDTH}}
             >
               <SpotsListItem isSample={isSamples} onPress={handleSpotPressed} spot={d}/>
             </TouchableOpacity>
@@ -119,4 +119,4 @@ const ReportSpots = ({
   );
 };
 
-export default ReportSpots;
+export default MemoSpots;

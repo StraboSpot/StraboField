@@ -228,7 +228,7 @@ describe('discardSpot', () => {
       project: {
         modified_timestamp: 1,
         preferences: {spot_prefix: 'Spot ', starting_number_for_spot: 9},
-        reports: [{id: 'r1', name: 'Report 1', spots: [spotId]}],
+        reports: [{id: 'r1', name: 'Memo 1', spots: [spotId]}],
         tags: [{id: 't1', name: 'Tag 1', spots: [spotId], type: 'concept'}],
       },
       readOnlyDatasetsIds: [],
@@ -291,7 +291,7 @@ describe('discardSpot', () => {
     expect(state.project.project.tags[0].spots).toBeUndefined();
   });
 
-  it('takes the Spot out of any report', () => {
+  it('takes the Spot out of any memo', () => {
     const state = discard(spot, 8);
     expect(state.project.project.reports[0].spots).toBeUndefined();
   });
@@ -332,7 +332,7 @@ describe('discardSpot', () => {
   });
 
   // Without a target dataset nothing is filed anywhere, so there may be no references to take back
-  it('discards a Spot that is in no dataset, tag or report', () => {
+  it('discards a Spot that is in no dataset, tag or memo', () => {
     const preloadedState = getPreloadedState();
     preloadedState.project.datasets = {};
     preloadedState.project.project.reports = undefined;

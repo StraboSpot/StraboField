@@ -5,7 +5,7 @@ import {DARKGREY, SMALL_TEXT_SIZE} from '../../shared/styles.constants';
 
 const metaStyle = {color: DARKGREY, fontSize: SMALL_TEXT_SIZE};
 
-const ReportMetadata = ({createdBy, createdTimestamp, modifiedTimestamp}) => {
+const MemoMetadata = ({createdBy, createdTimestamp, modifiedTimestamp}) => {
   /* Derived Variables */
 
   // A memo that predates authorship can still be dated from its id, so the author half is left off rather
@@ -16,7 +16,7 @@ const ReportMetadata = ({createdBy, createdTimestamp, modifiedTimestamp}) => {
 
   /* View */
 
-  // A memo never saved since created_timestamp existed has no date to show, and saveReport recovers one
+  // A memo never saved since created_timestamp existed has no date to show, and saveMemo recovers one
   // from its id the next time it is saved
   if (!createdTimestamp) return null;
 
@@ -28,4 +28,4 @@ const ReportMetadata = ({createdBy, createdTimestamp, modifiedTimestamp}) => {
   );
 };
 
-export default ReportMetadata;
+export default MemoMetadata;
