@@ -3,7 +3,7 @@ import {
   canFiltersShowMemoImages,
   canFiltersShowSpotImages,
   getImagesMatching,
-  getReportsWithImagesMatching,
+  getMemosWithImagesMatching,
   getSpotsWithImagesMatching,
 } from './imageQuery.helpers';
 import {SORT_ORDER, SPOT_FILTERS} from '../../spots/query/spotQuery.constants';
@@ -70,32 +70,31 @@ describe('getImagesMatching', () => {
   });
 });
 
-describe('getReportsWithImagesMatching', () => {
+describe('getMemosWithImagesMatching', () => {
   const photo = {id: 1, image_type: 'photo', title: 'Contact'};
   const sketch = {id: 2, image_type: 'sketch', title: 'Fold'};
-  const reports = [
+  const memos = [
     {id: 'a', images: [photo, sketch]},
     {id: 'b', images: [sketch]},
   ];
 
   it('lists every memo with no filter and no search', () => {
-    expect(getReportsWithImagesMatching(reports, {activeFilters: [], search: ''})).toEqual(reports);
+    expect(getMemosWithImagesMatching(memos, {activeFilters: [], search: ''})).toEqual(memos);
   });
 
   it('keeps only the images that pass the filters, dropping memos left with none', () => {
-    expect(getReportsWithImagesMatching(reports, {activeFilters: [IMAGE_FILTERS.PHOTO], search: ''}))
+    expect(getMemosWithImagesMatching(memos, {activeFilters: [IMAGE_FILTERS.PHOTO], search: ''}))
       .toEqual([{id: 'a', images: [photo]}]);
   });
 
   it('keeps only the images whose title holds the search', () => {
-    expect(getReportsWithImagesMatching(reports, {activeFilters: [], search: 'fold'}))
+    expect(getMemosWithImagesMatching(memos, {activeFilters: [], search: 'fold'}))
       .toEqual([{id: 'a', images: [sketch]}, {id: 'b', images: [sketch]}]);
   });
 
   it('lists none under a filter memos cannot pass', () => {
-    expect(getReportsWithImagesMatching(reports, {activeFilters: [IMAGE_FILTERS.IN_SPOTS], search: ''})).toEqual([]);
-    expect(getReportsWithImagesMatching(reports, {activeFilters: [SPOT_FILTERS.MAP_EXTENT], search: ''}))
-      .toEqual([]);
+    expect(getMemosWithImagesMatching(memos, {activeFilters: [IMAGE_FILTERS.IN_SPOTS], search: ''})).toEqual([]);
+    expect(getMemosWithImagesMatching(memos, {activeFilters: [SPOT_FILTERS.MAP_EXTENT], search: ''})).toEqual([]);
   });
 
   describe('in the chosen order', () => {
@@ -105,8 +104,8 @@ describe('getReportsWithImagesMatching', () => {
       {created_timestamp: 300, id: 'c', images: [photo], modified_timestamp: 200, subject: 'Chert'},
       {id: 'uuid-no-time', images: [photo], modified_timestamp: 100, subject: 'Andesite'},
     ];
-    const getIds = (sortOrder, isReverseSort) => getReportsWithImagesMatching(
-      sortable, {activeFilters: [], isReverseSort, search: '', sortOrder}).map(report => report.id);
+    const getIds = (sortOrder, isReverseSort) => getMemosWithImagesMatching(
+      sortable, {activeFilters: [], isReverseSort, search: '', sortOrder}).map(memo => memo.id);
 
     it('sorts by subject, by date created or by date last modified', () => {
       expect(getIds(SORT_ORDER.ALPHABETICAL)).toEqual(['uuid-no-time', 'm', 'c']);

@@ -40,25 +40,25 @@ export const getImagesMatching = (images, activeFilters, search) => {
 };
 
 // A memo predating created_timestamp has its creation time in its old numeric id; a UUID has none, so it sorts oldest
-const getReportCreatedTimestamp = report => report.created_timestamp || getTimestampFromId(report.id) || 0;
+const getMemoCreatedTimestamp = memo => memo.created_timestamp || getTimestampFromId(memo.id) || 0;
 
 // How memos follow the Images page's sort. Their views aren't recorded, so Recently Viewed keeps the order given.
-const REPORT_SORTS = {
+const MEMO_SORTS = {
   [SORT_ORDER.ALPHABETICAL]: (a, b) => (a.subject?.toLowerCase() || '').localeCompare(b.subject?.toLowerCase() || ''),
-  [SORT_ORDER.DATE_CREATED]: (a, b) => getReportCreatedTimestamp(b) - getReportCreatedTimestamp(a),
+  [SORT_ORDER.DATE_CREATED]: (a, b) => getMemoCreatedTimestamp(b) - getMemoCreatedTimestamp(a),
   [SORT_ORDER.DATE_LAST_MODIFIED]: (a, b) => new Date(b.modified_timestamp) - new Date(a.modified_timestamp),
 };
 
 // The memos the Images page lists, each with only its images that pass the filters and the search, in the chosen order
-export const getReportsWithImagesMatching = (reports, {activeFilters, isReverseSort, search, sortOrder}) => {
+export const getMemosWithImagesMatching = (memos, {activeFilters, isReverseSort, search, sortOrder}) => {
   if (!canFiltersShowMemoImages(activeFilters)) return [];
-  const reportsMatching = (reports || []).reduce((acc, report) => {
-    const images = getImagesMatching(report.images, activeFilters, search);
-    if (!isEmpty(images)) acc.push({...report, images});
+  const memosMatching = (memos || []).reduce((acc, memo) => {
+    const images = getImagesMatching(memo.images, activeFilters, search);
+    if (!isEmpty(images)) acc.push({...memo, images});
     return acc;
   }, []);
-  if (REPORT_SORTS[sortOrder]) reportsMatching.sort(REPORT_SORTS[sortOrder]);
-  return isReverseSort ? reportsMatching.reverse() : reportsMatching;
+  if (MEMO_SORTS[sortOrder]) memosMatching.sort(MEMO_SORTS[sortOrder]);
+  return isReverseSort ? memosMatching.reverse() : memosMatching;
 };
 
 // The Spots and Samples the Images page lists, each with only its images that pass the filters and the search. The

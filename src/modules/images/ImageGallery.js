@@ -11,7 +11,7 @@ import {IMAGES_QUERY} from './query/imageQuery.constants';
 import {
   canFiltersShowMemoImages,
   canFiltersShowSpotImages,
-  getReportsWithImagesMatching,
+  getMemosWithImagesMatching,
   getSpotsWithImagesMatching,
 } from './query/imageQuery.helpers';
 import {isEmpty} from '../../shared/helpers';
@@ -36,7 +36,7 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const reports = useSelector(state => state.project.project?.reports);
+  const memos = useSelector(state => state.project.project?.reports);
   const spots = useSelector(state => state.spot.spots);
   const {straboUserId} = useSelector(state => state.user);
 
@@ -50,11 +50,10 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   const activeSpots = Object.values(getActiveSpotsObj());
   // The memos this user may see that hold images, most recently edited first as on the Memos page until the page's
   // sort puts them in its own order
-  const reportsWithImages = useMemo(
-    () => getReportsToList(reports, straboUserId).filter(report => !isEmpty(report.images)), [reports, straboUserId]);
+  const memosWithImages = useMemo(
+    () => getReportsToList(memos, straboUserId).filter(memo => !isEmpty(memo.images)), [memos, straboUserId]);
   const parentsBySampleId = useMemo(() => getParentsBySampleId(spots), [spots]);
-  const reportsListed = useMemo(
-    () => getReportsWithImagesMatching(reportsWithImages, query), [query, reportsWithImages]);
+  const memosListed = useMemo(() => getMemosWithImagesMatching(memosWithImages, query), [query, memosWithImages]);
   const spotsListed = useSpotsListed(activeSpots, query, getSpotsWithImagesMatching);
 
   const [isMemosAtTop, setIsMemosAtTop] = useState(false);
@@ -69,7 +68,7 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   // into a Spots group and a memos group, and an empty section between them holds the memos' line. Its header sticks
   // like the others, so the line pushes the last Spot's header off the top rather than scrolling away under it.
   // Paging through the sections leaves all of it alone.
-  const {isGroupsDivided, sections, sortedReportsWithImages, sortedSpotsWithImages, sourceCounts} = useMemo(() => {
+  const {isGroupsDivided, sections, sortedMemosWithImages, sortedSpotsWithImages, sourceCounts} = useMemo(() => {
     // Each Sample follows its parent Spot, in the parent's order, so its images sit with the Spot it was taken at. A
     // Sample whose parent isn't in the results stays where the sort put it.
     const spotsById = new Map(spotsListed.map(spot => [String(spot.properties.id), spot]));
@@ -84,28 +83,27 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
     });
     const gotSortedSpotsWithImages = spotsInParentOrder.filter(spot => !isEmpty(spot.properties.images))
       .map(spot => ({...spot, properties: {...spot.properties, images: sortImagesByTitle(spot.properties.images)}}));
-    const gotSortedReportsWithImages = reportsListed.map(
-      report => ({...report, images: sortImagesByTitle(report.images)}));
+    const gotSortedMemosWithImages = memosListed.map(memo => ({...memo, images: sortImagesByTitle(memo.images)}));
     const counts = {Spots: 0, Samples: 0, Memos: 0};
     gotSortedSpotsWithImages.forEach((spot) => {
       counts[spot.properties.isSample ? 'Samples' : 'Spots'] += spot.properties.images.length;
     });
-    gotSortedReportsWithImages.forEach((report) => {
-      counts.Memos += report.images.length;
+    gotSortedMemosWithImages.forEach((memo) => {
+      counts.Memos += memo.images.length;
     });
-    const isDivided = !isEmpty(gotSortedSpotsWithImages) && !isEmpty(gotSortedReportsWithImages);
+    const isDivided = !isEmpty(gotSortedSpotsWithImages) && !isEmpty(gotSortedMemosWithImages);
     return {
       isGroupsDivided: isDivided,
       sections: [
         ...gotSortedSpotsWithImages.map(spot => ({spot: spot, data: [spot.properties.images]})),
         ...isDivided ? [{isMemosLine: true, data: []}] : [],
-        ...gotSortedReportsWithImages.map(report => ({report: report, data: [report.images]})),
+        ...gotSortedMemosWithImages.map(memo => ({memo: memo, data: [memo.images]})),
       ],
-      sortedReportsWithImages: gotSortedReportsWithImages,
+      sortedMemosWithImages: gotSortedMemosWithImages,
       sortedSpotsWithImages: gotSortedSpotsWithImages,
       sourceCounts: counts,
     };
-  }, [parentsBySampleId, reportsListed, spotsListed]);
+  }, [memosListed, parentsBySampleId, spotsListed]);
 
   const {activeFilters} = query;
   const visibleSectionCount = paging.query === query ? paging.sectionCount : SECTIONS_PER_PAGE;
@@ -129,7 +127,7 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   }
   // Memos belong to the project rather than a dataset, so the datasets line names them as a source of their own.
   // Each source is named only while the filters can show its images.
-  const isMemosSourceShown = !isEmpty(reportsWithImages) && canFiltersShowMemoImages(activeFilters);
+  const isMemosSourceShown = !isEmpty(memosWithImages) && canFiltersShowMemoImages(activeFilters);
   const extraSourceText = isMemosSourceShown ? MEMOS_SOURCE_TEXT : undefined;
   const isDatasetsHidden = !canFiltersShowSpotImages(activeFilters);
 
@@ -140,7 +138,7 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
     console.log('Opening image', image.id, '...');
     navigate.navigate('ImageSlider', {
       selectedImage: image,
-      sortedReportsWithImages: sortedReportsWithImages,
+      sortedMemosWithImages: sortedMemosWithImages,
       sortedSpotsWithImages: sortedSpotsWithImages,
     });
     dispatch(setLoadingStatus({view: 'home', bool: false}));
@@ -152,14 +150,14 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   const handleViewableItemsChanged = useCallback(({viewableItems}) => {
     if (isEmpty(viewableItems)) return;
     const {section} = viewableItems[0];
-    setIsMemosAtTop(!!section.report || !!section.isMemosLine);
+    setIsMemosAtTop(!!section.memo || !!section.isMemosLine);
   }, []);
 
   // A listed memo may hold only the images that passed the filters, so the memo itself is opened
-  const handleOpenReport = (reportId) => {
-    const report = reports.find(r => r.id === reportId);
-    if (!report) return; // Deleted or synced away since the list was built
-    dispatch(setModalValues(report));
+  const handleOpenMemo = (memoId) => {
+    const memo = memos.find(m => m.id === memoId);
+    if (!memo) return; // Deleted or synced away since the list was built
+    dispatch(setModalValues(memo));
     dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.REPORTS}));
   };
 
@@ -183,7 +181,7 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
 
   // Memo images are read only here - the cards would save a rename or delete to a Spot, so they're edited in the memo
   const renderImagesInSection = (images, section) => {
-    const isReadOnly = section.report ? true : isSpotReadOnly(section.spot);
+    const isReadOnly = section.memo ? true : isSpotReadOnly(section.spot);
     return (
       <ImagesList
         images={images}
@@ -203,14 +201,14 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
     );
   };
 
-  const renderSectionHeader = ({isMemosLine, report, spot}) => {
+  const renderSectionHeader = ({isMemosLine, memo, spot}) => {
     if (isMemosLine) return renderGroupDivider(memosGroupText);
-    if (report) {
+    if (memo) {
       return (
         <SectionDividerWithRightButton
           buttonTitle={'View in Memo'}
-          dividerText={report.subject || 'No Subject'}
-          onPress={() => handleOpenReport(report.id)}
+          dividerText={memo.subject || 'No Subject'}
+          onPress={() => handleOpenMemo(memo.id)}
         />
       );
     }
@@ -262,7 +260,7 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
 
   /* View */
 
-  const hasImages = activeSpots.some(spot => !isEmpty(spot.properties.images)) || !isEmpty(reportsWithImages);
+  const hasImages = activeSpots.some(spot => !isEmpty(spot.properties.images)) || !isEmpty(memosWithImages);
   return hasImages ? renderSpotsWithImages() : renderNoImagesText();
 };
 

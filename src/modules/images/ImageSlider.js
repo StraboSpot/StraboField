@@ -24,7 +24,7 @@ const ImageSlider = ({route, navigation}) => {
 
   /* Data Hooks */
   const dispatch = useDispatch();
-  const reports = useSelector(state => state.project.project?.reports);
+  const memos = useSelector(state => state.project.project?.reports);
   const spots = useSelector(state => state.spot.spots);
 
   const {doesImageExistOnDevice} = useImages();
@@ -41,10 +41,10 @@ const ImageSlider = ({route, navigation}) => {
   const imagesObj = useMemo(() => {
     const spotImages = route.params.sortedSpotsWithImages.flatMap(
       spot => (spot.properties.images || []).map(image => ({image: image, spotId: spot.properties.id})));
-    const reportImages = (route.params.sortedReportsWithImages || []).flatMap(
-      report => report.images.map(image => ({image: image, reportId: report.id})));
-    return [...spotImages, ...reportImages];
-  }, [route.params.sortedReportsWithImages, route.params.sortedSpotsWithImages]);
+    const memoImages = (route.params.sortedMemosWithImages || []).flatMap(
+      memo => memo.images.map(image => ({image: image, memoId: memo.id})));
+    return [...spotImages, ...memoImages];
+  }, [route.params.sortedMemosWithImages, route.params.sortedSpotsWithImages]);
 
   /* Event Handlers */
 
@@ -57,13 +57,13 @@ const ImageSlider = ({route, navigation}) => {
   // Opens the Spot holding the image, or the memo
   const openImageOwner = () => {
     console.log('openImageOwner getCurrentIndex', imageIndex);
-    const {reportId, spotId} = imagesObj[imageIndex];
+    const {memoId, spotId} = imagesObj[imageIndex];
     // navigate would push a second Home (and map) here instead of returning to the existing one so use popTo.
-    if (reportId) {
-      const report = reports.find(r => r.id === reportId);
-      if (!report) return; // Deleted or synced away since the slider opened
+    if (memoId) {
+      const memo = memos.find(m => m.id === memoId);
+      if (!memo) return; // Deleted or synced away since the slider opened
       navigation.popTo('HomeScreen');
-      dispatch(setModalValues(report));
+      dispatch(setModalValues(memo));
       dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.REPORTS}));
     }
     else {
