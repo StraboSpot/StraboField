@@ -47,7 +47,7 @@ import {
   updatedProjectPreference,
 } from '../project/projects.slice';
 import useProject from '../project/useProject';
-import {getRichSamples, getSampleParent, getSamplesWithout} from '../samples/samples.helpers';
+import {getParentsBySampleId, getRichSamples, getSampleParent, getSamplesWithout} from '../samples/samples.helpers';
 import useTags from '../tags/useTags';
 
 const useSpots = () => {
@@ -580,9 +580,19 @@ const useSpots = () => {
 
   const getRecentSpots = () => {
     const activeSpotIds = Object.keys(getActiveSpotsObj());
-    return recentViews.reduce((acc, spotId) => {
+    return getRecentViewIds().reduce((acc, spotId) => {
       return activeSpotIds.includes(spotId.toString()) ? [...acc, spots[spotId.toString()]] : acc;
     }, []);
+  };
+
+  // The ids of the Spots viewed, most recent first. Users see a sample as part of its parent Spot, so opening a Sample
+  // Spot counts as viewing its parent too, placed right after it unless the parent itself was viewed more recently.
+  const getRecentViewIds = () => {
+    const parentsBySampleId = getParentsBySampleId(spots);
+    return [...new Set(recentViews.flatMap((spotId) => {
+      const parent = spots[spotId]?.properties.isSample && parentsBySampleId[spotId];
+      return parent ? [spotId, parent.properties.id] : [spotId];
+    }))];
   };
 
   // Find the rootSpot for a given image id.
@@ -737,7 +747,7 @@ const useSpots = () => {
   // in slice requires entire spots object to update in redux which breaks editing a feature on the map.
   const sortSpotsByRecentlyViewed = (spotsToSort) => {
     const spotsById = new Map(spotsToSort.map(spot => [spot.properties.id, spot]));
-    const recentIds = new Set(recentViews.filter(id => spotsById.has(id)));
+    const recentIds = new Set(getRecentViewIds().filter(id => spotsById.has(id)));
     return [...recentIds].map(id => spotsById.get(id)).concat(spotsToSort.filter(s => !recentIds.has(s.properties.id)));
   };
 
