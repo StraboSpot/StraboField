@@ -6,7 +6,7 @@ import {
   getReportsWithImagesMatching,
   getSpotsWithImagesMatching,
 } from './imageQuery.helpers';
-import {SPOT_FILTERS} from '../../spots/query/spotQuery.constants';
+import {SORT_ORDER, SPOT_FILTERS} from '../../spots/query/spotQuery.constants';
 
 describe('canFiltersShowMemoImages', () => {
   it('shows memo images with no filter, an Image Data filter or In Memos', () => {
@@ -96,6 +96,32 @@ describe('getReportsWithImagesMatching', () => {
     expect(getReportsWithImagesMatching(reports, {activeFilters: [IMAGE_FILTERS.IN_SPOTS], search: ''})).toEqual([]);
     expect(getReportsWithImagesMatching(reports, {activeFilters: [SPOT_FILTERS.MAP_EXTENT], search: ''}))
       .toEqual([]);
+  });
+
+  describe('in the chosen order', () => {
+    // Given most recently edited first, as the Images page passes them
+    const sortable = [
+      {created_timestamp: 100, id: 'm', images: [photo], modified_timestamp: 300, subject: 'basalt'},
+      {created_timestamp: 300, id: 'c', images: [photo], modified_timestamp: 200, subject: 'Chert'},
+      {id: 'uuid-no-time', images: [photo], modified_timestamp: 100, subject: 'Andesite'},
+    ];
+    const getIds = (sortOrder, isReverseSort) => getReportsWithImagesMatching(
+      sortable, {activeFilters: [], isReverseSort, search: '', sortOrder}).map(report => report.id);
+
+    it('sorts by subject, by date created or by date last modified', () => {
+      expect(getIds(SORT_ORDER.ALPHABETICAL)).toEqual(['uuid-no-time', 'm', 'c']);
+      expect(getIds(SORT_ORDER.DATE_CREATED)).toEqual(['c', 'm', 'uuid-no-time']);
+      expect(getIds(SORT_ORDER.DATE_LAST_MODIFIED)).toEqual(['m', 'c', 'uuid-no-time']);
+    });
+
+    it('keeps the order given under Recently Viewed, as memo views are not recorded', () => {
+      expect(getIds(SORT_ORDER.RECENTLY_VIEWED)).toEqual(['m', 'c', 'uuid-no-time']);
+    });
+
+    it('reverses the order when asked', () => {
+      expect(getIds(SORT_ORDER.ALPHABETICAL, true)).toEqual(['c', 'm', 'uuid-no-time']);
+      expect(getIds(SORT_ORDER.RECENTLY_VIEWED, true)).toEqual(['uuid-no-time', 'c', 'm']);
+    });
   });
 });
 

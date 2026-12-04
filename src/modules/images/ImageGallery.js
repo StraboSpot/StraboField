@@ -48,7 +48,8 @@ const ImageGallery = ({openDatasetsPage, openSpotInNotebook}) => {
   /* Local State */
 
   const activeSpots = Object.values(getActiveSpotsObj());
-  // The memos this user may see that hold images, most recently edited first as on the Memos page
+  // The memos this user may see that hold images, most recently edited first as on the Memos page until the page's
+  // sort puts them in its own order
   const reportsWithImages = useMemo(
     () => getReportsToList(reports, straboUserId).filter(report => !isEmpty(report.images)), [reports, straboUserId]);
   const parentsBySampleId = useMemo(() => getParentsBySampleId(spots), [spots]);
