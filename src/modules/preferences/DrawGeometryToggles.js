@@ -1,5 +1,5 @@
 import React from 'react';
-import {FlatList, View} from 'react-native';
+import {FlatList, Platform, View} from 'react-native';
 
 import {ButtonGroup, ListItem} from '@rn-vui/base';
 import {useSelector} from 'react-redux';
@@ -67,7 +67,10 @@ const DrawGeometryToggles = () => {
 
   return (
     <>
-      <SectionDivider dividerText={'Feature Geometry'} subtitle={'Toggle here or long press icons on map'}/>
+      <SectionDivider
+        dividerText={'Feature Geometry'}
+        subtitle={`Toggle here or ${Platform.OS === 'web' ? 'click and hold' : 'long press'} icons on map`}
+      />
       <FlatList
         ItemSeparatorComponent={FlatListItemSeparator}
         data={DEFAULT_GEOMETRIES}

@@ -15,7 +15,6 @@ import {
   isSampleStub,
 } from './samples.helpers';
 import {SAMPLES_PATHS} from '../../services/network/urls.constants';
-import useServerRequests from '../../services/network/useServerRequests';
 import {isEmpty} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {hasValidCoords} from '../maps/maps.helpers';
@@ -33,7 +32,7 @@ import {
 } from '../spots/spots.slice';
 import useSpots from '../spots/useSpots';
 import useTags from '../tags/useTags';
-import {setUserData} from '../user/userProfile.slice';
+import useUserProfile from '../user/useUserProfile';
 
 const useSamples = () => {
   /* Data Hooks */
@@ -46,9 +45,9 @@ const useSamples = () => {
   const spots = useSelector(state => state.spot.spots);
   const straboUserId = useSelector(state => state.user?.straboUserId);
   const {getDatasetIdFromSpotId, getTargetDatasetFromId} = useProject();
-  const {getProfile} = useServerRequests();
   const {deleteSpot, getRootSpotGeoCoords, isSpotReadOnly} = useSpots();
   const {deleteFeatureTags} = useTags();
+  const {getStraboUserId} = useUserProfile();
   const toast = useToast();
 
   /* Internal Functions */
@@ -67,20 +66,6 @@ const useSamples = () => {
     if (!hasValidCoords(parentSpot)) return undefined;
     return parentSpot.geometry.type === 'Point' || parentSpot.geometry.type === 'LineString' ? parentSpot.geometry
       : turf.centroid(parentSpot).geometry;
-  };
-
-  // The user id arrives with the profile, which is only downloaded at sign-in, so a sign-in from before the server
-  // sent it has none. Fetch it rather than make them sign in again.
-  const getStraboUserId = async () => {
-    if (straboUserId) return straboUserId;
-    try {
-      const {straboUserId: fetchedId} = await getProfile(encodedLogin) ?? {};
-      if (fetchedId) dispatch(setUserData({straboUserId: fetchedId}));
-      return fetchedId;
-    }
-    catch (err) {
-      console.error('Error getting the StraboSpot user id', err);
-    }
   };
 
   // Replace the selected sample's record: the one a rich sample holds, or the one open on its parent Spot

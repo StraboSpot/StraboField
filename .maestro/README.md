@@ -30,6 +30,7 @@ After a restore no target dataset is selected, so the map's draw buttons stay hi
 |---|---|
 | `server/01` | Upload a project, replace the local copy with an empty one, download it: the Spot and its note come back |
 | `server/02` | After new local work that wasn't uploaded, downloading the server copy shows the "NOT NEWER than the current project" warning, and "Go to Backup Page" keeps the local Spots |
+| `server/03` | Issue #1040: Get IGSN on a never-uploaded sample asks for an upload; after upload and a fresh download it doesn't, from the Samples list badge, the Sample Overview, after opening and cancelling Details, and after a restart |
 
 These talk to the **live StraboSpot server** with whatever account is signed in on the simulator:
 
@@ -37,7 +38,7 @@ These talk to the **live StraboSpot server** with whatever account is signed in 
   carries over; the password is never stored in the repo or typed by a flow.
 - **Run them on their own**: `maestro --device "<UDID>" test .maestro/server/`. The offline flows clear app
   state, which signs the simulator out, so run those on a different simulator.
-- **Each run leaves projects on the server**, named `E2E-<MMDDhhmm>-rt` / `E2E-<MMDDhhmm>-gd` (UTC). Delete
+- **Each run leaves projects on the server**, named `E2E-<MMDDhhmm>-rt` / `-gd` / `-ig` (UTC). Delete
   them from the account now and then. Locally they also replace the open project on that simulator.
 
 Shared steps live in `subflows/`: starting a guest or signed-in project, adding a point Spot or note,
@@ -95,6 +96,10 @@ Merging this branch into `rc-2.33.x` conflicts in `MainMenuButton.js` (moved fro
 2.33): keep RC's `../../assets/...` image paths and add `testID={'main-menu-button'}`.
 
 ## Caveats
+
+- **Maestro hangs before picking a device if anything else listens on a port in 5555–5585.** It probes those ports
+  for Android emulators even with `--platform ios`, and a server that accepts the connection but never answers
+  (DDPM uses 5566) stalls it forever with no output. Quit that app while running the flows.
 
 - **Release builds upload to Sentry.** The Xcode bundle phase hardcodes `export SENTRY_DISABLE_AUTO_UPLOAD=false`
   and the debug-symbols phase uploads on every Release build, so a local Release simulator build sends

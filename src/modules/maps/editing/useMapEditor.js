@@ -1,5 +1,4 @@
 import {useEffect} from 'react';
-import {PixelRatio, Platform} from 'react-native';
 
 import * as turf from '@turf/turf';
 import {useDispatch, useSelector} from 'react-redux';
@@ -14,6 +13,7 @@ import useProject from '../../project/useProject';
 import {clearedSelectedSpots, editedOrCreatedSpots, setSelectedSpot} from '../../spots/spots.slice';
 import useMapFeaturesCalculated from '../features/useMapFeaturesCalculated';
 import {MAP_MODES} from '../maps.constants';
+import {getPressScreenPoint} from '../view/view.helpers';
 
 // Orchestrates map editing: routes a raw map press/long-press (plus the current mapMode) to the right action
 // and owns the edit lifecycle (enter/save/cancel) and displayed-Spot sync. Composes the geometry workers -
@@ -40,9 +40,6 @@ const useMapEditor = ({
   const stratSection = useSelector(state => state.map.stratSection);
 
   const {setDisplayedSpots, setDisplayedSpotsWhileEditing, spotsNotSelected, spotsSelected} = useMapDisplayedSpots();
-  const {
-    getDrawFeatureAtPress, getSpotAtPress, getSpotsAtPress, identifyClosestVertexOnSpotPress,
-  } = useMapFeaturesCalculated(mapRef);
   const {applySelectingMode} = useMapSelectionModes({mapRef, spotsNotSelected});
   const {cancelDraw, drawFeatures, endDraw, setDrawFeatures, setDrawFeaturesNew} = useMapDraw({
     applySelectingMode,
@@ -81,6 +78,9 @@ const useMapEditor = ({
     setDrawFeatures,
     spotsSelected,
   });
+  const {
+    getDrawFeatureAtPress, getSpotAtPress, getSpotsAtPress, identifyClosestVertexOnSpotPress,
+  } = useMapFeaturesCalculated(mapRef);
   const {getDatasetIdFromSpotId, getTargetDatasetFromId} = useProject();
 
   /* Side Effects */
@@ -97,7 +97,7 @@ const useMapEditor = ({
     if (mapMode !== MAP_MODES.EDIT) setDisplayedSpots((isEmpty(selectedSpot) ? [] : [{...selectedSpot}]));
   }, [selectedSpot, activeDatasetsIds]);
 
-  /* Event Handlers */
+  /* Exported Functions */
 
   const cancelEdits = async () => {
     console.log('Canceling editing...');
@@ -132,9 +132,7 @@ const useMapEditor = ({
   // dropped. The caller reads it, not this function, because the caller runs map queries of its own first and
   // a Save during those has to count too.
   const editSpot = async (e, editSession) => {
-    const [screenPointX, screenPointY] = Platform.OS === 'web' ? [e.point.x, e.point.y]
-      : Platform.OS === 'android' ? [e.properties.screenPointX / PixelRatio.get(), e.properties.screenPointY / PixelRatio.get()]
-        : [e.properties.screenPointX, e.properties.screenPointY];
+    const [screenPointX, screenPointY] = getPressScreenPoint(e);
     console.log('Select/Unselect vertex (and thus feature with the vertex) to edit');
     console.log('Selecting feature to edit...');
     if (isEmpty(spotEditing)) {
@@ -146,7 +144,8 @@ const useMapEditor = ({
     const isEditingSpotAtPress = spotsAtPress.some(spot => spot.properties.id === spotEditing.properties.id);
     const spotAtPress = isEditingSpotAtPress ? spotEditing : await getSpotAtPress(screenPointX, screenPointY);
     if (editSession !== getEditSession()) return;
-    const spotFound = !isEmpty(spotAtPress) && spotAtPress?.geometry ? turf.cleanCoords(spotAtPress) : undefined;
+    // Used exactly as stored: whatever is selected here can be saved later, so pressing a Spot must not change it
+    const spotFound = !isEmpty(spotAtPress) && spotAtPress?.geometry ? spotAtPress : undefined;
     if (isEmpty(spotFound)) {
       clearSelectedFeatureToEdit();
       return;
@@ -298,7 +297,7 @@ const useMapEditor = ({
     clearEditing();
   };
 
-  // Edit the Spot picked from the overlapping-Spots picker; reuses its in-progress edited copy so a switch
+  // Edit the Spot picked from the stacked-Spots picker; reuses its in-progress edited copy so a switch
   // doesn't discard edits.
   const setSpotToEditFromPicker = (spot) => {
     const editedSpot = spotsEdited.find(s => s.properties.id === spot.properties.id);

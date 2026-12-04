@@ -24,4 +24,9 @@ describe('getTitle', () => {
   it('says so when either is missing', () => {
     expect(getTitle({})).toBe('Unnamed Feature - UNKNOWN');
   });
+
+  it('names a type that is not text instead of failing on it', () => {
+    expect(getTitle({name: 'Creek fault', type: 3})).toBe('Creek fault - 3');
+    expect(getTitle({name: 'Creek fault', type: ['fault']})).toBe('Creek fault - FAULT');
+  });
 });

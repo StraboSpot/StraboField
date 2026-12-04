@@ -7,7 +7,7 @@ const TIMESTAMP_FORMAT = 'YYYY-MM-DDTHH-mm-ss';
 
 const getProjectPart = fileName => fileName.slice(TIMESTAMP_FORMAT.length, -'.json'.length);
 
-const isAutoSave = fileName => /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}/.test(fileName) && fileName.endsWith('.json');
+export const isAutoSave = fileName => /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}/.test(fileName) && fileName.endsWith('.json');
 
 export const getAutoSaveFileName = (projectName = '') => {
   const sanitizedName = projectName.replace(/[^a-zA-Z0-9]/g, '_').replace(/_+/g, '_').replace(/^_|_$/, '');

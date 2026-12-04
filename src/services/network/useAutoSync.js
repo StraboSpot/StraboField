@@ -62,7 +62,7 @@ const useAutoSync = () => {
       dispatch(setAutoSyncing(true));
       // Classify datasets before pushing so we never clobber something changed on both sides: dataset
       // conflicts wait for the user, the rest pull safely. The project needs no such check - the server
-      // merges project-level data (tags, reports, templates) and returns the merged copy, so a project
+      // merges project-level data (tags, memos, templates) and returns the merged copy, so a project
       // push never conflicts.
       const {conflictIds, toPull} = await classifyServerDatasets();
       // A project opened, imported or deleted meanwhile ends the cycle, since what was checked belongs to the old one

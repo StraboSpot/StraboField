@@ -18,8 +18,8 @@ const listenerMiddleware = createListenerMiddleware();
 // Loads include a project or dataset applied from the server, which is already in sync, so it isn't queued either.
 const isLoad = action => action.type === REHYDRATE || isProjectLoad(action);
 
-// Collect every image id across all of a project's reports (memo images).
-const getReportImageIds = reports => new Set((reports || []).flatMap(report => (report.images || []).map(i => i.id)));
+// Collect every image id across all of a project's memos.
+const getMemoImageIds = memos => new Set((memos || []).flatMap(memo => (memo.images || []).map(i => i.id)));
 
 // Listener 1 — project timestamp changed → flag project sync needed + local save needed
 listenerMiddleware.startListening({
@@ -60,14 +60,14 @@ listenerMiddleware.startListening({
   },
 });
 
-// Listener 4 — image added to a memo/report → flag images as pending upload to the server.
-// updatedProject also fires for non-image report edits (text, tags), so only flag when a new image id appears.
+// Listener 4 — image added to a memo → flag images as pending upload to the server.
+// updatedProject also fires for non-image memo edits (text, tags), so only flag when a new image id appears.
 listenerMiddleware.startListening({
   actionCreator: updatedProject,
   effect: (action, {dispatch, getState, getOriginalState}) => {
     if (action.payload?.field !== 'reports') return;
-    const prevIds = getReportImageIds(getOriginalState().project.project?.reports);
-    const currIds = getReportImageIds(getState().project.project?.reports);
+    const prevIds = getMemoImageIds(getOriginalState().project.project?.reports);
+    const currIds = getMemoImageIds(getState().project.project?.reports);
     const hasNewImage = [...currIds].some(id => !prevIds.has(id));
     if (hasNewImage) dispatch(setPendingImagesChanges(true));
   },

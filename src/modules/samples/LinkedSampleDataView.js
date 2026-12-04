@@ -6,14 +6,31 @@ import {isEmpty, toTitleCase} from '../../shared/helpers';
 import ListEmptyText from '../../shared/ui/ListEmptyText';
 import SectionDivider from '../../shared/ui/SectionDivider';
 
+// Run-together words in StraboMicro's keys, and its misspelling of sample, as they should read
+const KNOWN_WORDS = {
+  mainsamplingpurpose: 'main sampling purpose',
+  materialtype: 'material type',
+  sampledescription: 'sample description',
+  samplenotes: 'sample notes',
+  smple: 'sample',
+};
+
 // What StraboMicro or StraboExperimental holds for a linked sample, shown read only. It is that app's own payload,
 // with no form to lay it out, so it is shown as it comes: each value under its key, and anything nested under a
 // heading of its own.
 const LinkedSampleDataView = ({data}) => {
   /* Logic Helpers */
 
-  // A key ending in id is split before it, so sampleid reads as Sample Id
-  const getKeyLabel = key => toTitleCase(String(key).replace(/_/g, ' ').replace(/(\w)id$/i, '$1 id'));
+  // A key ending in id is split before it, and id reads as ID, so sampleid reads as Sample ID. The other app's keys
+  // run words together with no break to split them at, so the ones it is known to send are spelled out here.
+  const getKeyLabel = key => toTitleCase(String(key)
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/_/g, ' ')
+    .replace(/(\w)id$/i, '$1 id')
+    .split(' ')
+    .map(word => KNOWN_WORDS[word.toLowerCase()] || word)
+    .join(' '))
+    .replace(/\bId\b/g, 'ID');
 
   /* Render Functions */
 

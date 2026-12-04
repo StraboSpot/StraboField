@@ -15,6 +15,10 @@ import AddIntervalModal from '../maps/strat-section/AddIntervalModal';
 import AddMeasurementModal from '../measurements/AddMeasurementModal';
 import MeasurementsOverview from '../measurements/MeasurementsOverview';
 import MeasurementsPage from '../measurements/MeasurementsPage';
+import MemoModal from '../memos/MemoModal';
+import MemosListModal from '../memos/MemosListModal';
+import MemosOverview from '../memos/MemosOverview';
+import MemosPage from '../memos/MemosPage';
 import MetadataPage from '../metadata/MetadataPage';
 import NestingPage from '../nesting/NestingPage';
 import NotesOverview from '../notes/NotesOverview';
@@ -32,10 +36,6 @@ import AddRockModal from '../petrology/rocks/AddRockModal';
 import RocksPage from '../petrology/rocks/RocksPage';
 import QAQCOverview from '../qaqc/QAQCOverview';
 import QAQCPage from '../qaqc/QAQCPage';
-import ReportModal from '../reports/ReportModal';
-import ReportsListModal from '../reports/ReportsListModal';
-import ReportsOverview from '../reports/ReportsOverview';
-import ReportsPage from '../reports/ReportsPage';
 import SampleModal from '../samples/SampleModal';
 import SamplesOverview from '../samples/SamplesOverview';
 import SamplesPage from '../samples/SamplesPage';
@@ -186,13 +186,13 @@ export const SUPPLEMENTAL_PAGES = [
     page_component: () => ExternalDataPage,
     overview_component: () => ExternalDataOverview,
   }, {
-    key: PAGE_KEYS.REPORTS,
+    key: PAGE_KEYS.MEMOS,
     label: 'Memos',
-    icon_src: require('../../assets/icons/Reports.png'),
-    icon_pressed_src: require('../../assets/icons/Reports_pressed.png'),
-    overview_component: () => ReportsOverview,
-    page_component: () => ReportsPage,
-    modal_component: () => ReportModal,
+    icon_src: require('../../assets/icons/Memos.png'),
+    icon_pressed_src: require('../../assets/icons/Memos_pressed.png'),
+    overview_component: () => MemosOverview,
+    page_component: () => MemosPage,
+    modal_component: () => MemoModal,
   }, {
     key: PAGE_KEYS.QAQC,
     label: 'QAQC',
@@ -411,7 +411,7 @@ export const SHORTCUT_MODALS = [
   {
     key: MODAL_KEYS.SHORTCUTS.GEOLOGIC_UNITS,
     label: 'Geologic Units',
-    action_label: 'Shortcut Mode: \nAdd Geologic Unit',
+    action_label: 'Add a Geologic Unit to a New Spot\nat Your Current Location',
     icon_src: require('../../assets/icons/GeologicUnitButtonShortcut.png'),
     icon_pressed_src: require('../../assets/icons/GeologicUnitButtonShortcut_pressed.png'),
     modal_component: () => TagsShortcutModal,
@@ -419,7 +419,7 @@ export const SHORTCUT_MODALS = [
   }, {
     key: MODAL_KEYS.SHORTCUTS.TAG,
     label: 'Tag',
-    action_label: 'Shortcut Mode: \nAdd Tags',
+    action_label: 'Add Tags to a New Spot\nat Your Current Location',
     icon_src: require('../../assets/icons/TagButtonShortcut.png'),
     icon_pressed_src: require('../../assets/icons/TagButtonShortcut_pressed.png'),
     modal_component: () => TagsShortcutModal,
@@ -427,7 +427,7 @@ export const SHORTCUT_MODALS = [
   }, {
     key: MODAL_KEYS.SHORTCUTS.MEASUREMENT,
     label: 'Measurement',
-    action_label: 'Shortcut Mode: \nTake a Measurement',
+    action_label: 'Add a Measurement to a New Spot\nat Your Current Location',
     icon_src: require('../../assets/icons/MeasurementButtonShortcut.png'),
     icon_pressed_src: require('../../assets/icons/MeasurementButtonShortcut_pressed.png'),
     modal_component: () => AddMeasurementModal,
@@ -435,7 +435,7 @@ export const SHORTCUT_MODALS = [
   }, {
     key: MODAL_KEYS.SHORTCUTS.SAMPLE,
     label: 'Sample',
-    action_label: 'Shortcut Mode: \nAdd a Sample',
+    action_label: 'Add a Sample to a New Spot\nat Your Current Location',
     icon_src: require('../../assets/icons/SampleButtonShortcut.png'),
     icon_pressed_src: require('../../assets/icons/SampleButtonShortcut_pressed.png'),
     modal_component: () => SampleModal,
@@ -443,7 +443,7 @@ export const SHORTCUT_MODALS = [
   }, {
     key: MODAL_KEYS.SHORTCUTS.NOTE,
     label: 'Note',
-    action_label: 'Shortcut Mode: \nAdd a Note',
+    action_label: 'Add a Note to a New Spot\nat Your Current Location',
     icon_src: require('../../assets/icons/NotesButtonShortcut.png'),
     icon_pressed_src: require('../../assets/icons/NotesButtonShortcut_pressed.png'),
     modal_component: () => NotesShortcutModal,
@@ -469,9 +469,9 @@ const OTHER_MODALS = [
     label: 'Add Interval',
     modal_component: () => AddIntervalModal,
   }, {
-    key: MODAL_KEYS.OTHER.ADD_SPOTS_TO_REPORTS,
+    key: MODAL_KEYS.OTHER.ADD_SPOTS_TO_MEMOS,
     label: 'Add Spots To Memos',
-    modal_component: () => ReportsListModal,
+    modal_component: () => MemosListModal,
   }, {
     key: MODAL_KEYS.OTHER.INSPECT_SPOTS_RAW_DATA,
     label: 'Inspect Spots Raw Data',

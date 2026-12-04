@@ -11,15 +11,21 @@ import {isEmpty} from '../../shared/helpers';
 import {store} from '../../store/ConfigureStore';
 import useDevice from '../device/useDevice';
 
-// Saves the open project to the device if it has changed since the last save. Upload and download run it first,
-// whatever the auto-save frequency, so a download never replaces changes that exist nowhere else.
+export const isAutoSaveNeeded = () => {
+  const {connections, project: projectDb} = store.getState();
+  return connections.isLocalSaveNeeded && !isEmpty(projectDb.project);
+};
+
+// Saves the open project to the device if it has changed since the last save. Upload, download, opening a project
+// and starting a new one run it first, whatever the auto-save frequency, so nothing replaces changes that exist
+// nowhere else. keepFileName is a save about to be opened, so making this one never prunes it.
 export const useAutoSaveNow = () => {
   const dispatch = useDispatch();
   const {pruneOldProjectSaves, saveProjectToDevice} = useDevice();
 
-  const autoSaveNow = async () => {
-    const {connections, map, project: projectDb, spot} = store.getState();
-    if (!connections.isLocalSaveNeeded || isEmpty(projectDb.project)) return {hasFailed: false, hasSaved: false};
+  const autoSaveNow = async ({keepFileName} = {}) => {
+    if (!isAutoSaveNeeded()) return {hasFailed: false, hasSaved: false};
+    const {map, project: projectDb, spot} = store.getState();
     try {
       dispatch(setAutoSaving(true));
       const snapshot = {
@@ -30,7 +36,7 @@ export const useAutoSaveNow = () => {
         spotsDb: spot.spots,
       };
       const savedFileName = await saveProjectToDevice(snapshot);
-      await pruneOldProjectSaves(savedFileName);
+      await pruneOldProjectSaves(savedFileName, keepFileName);
       dispatch(clearLocalSaveNeeded());
       console.log('Auto save complete. Spots:', Object.keys(spot.spots).length,
         'Custom maps:', Object.keys(map.customMaps).length);

@@ -51,7 +51,7 @@ const SpotDataModelModal = ({close}) => {
         const formsObj = Object.entries(formsInCategory).reduce((acc1, [formKey, formValue], j) => {
 
           if (formKey !== 'add_interval' && formKey !== 'lithology' && formKey !== 'project_description'
-            && formKey !== 'reports' && formKey !== 'user_conventions' && formKey !== 'user_profile') {
+            && formKey !== 'memos' && formKey !== 'user_conventions' && formKey !== 'user_profile') {
 
             // Get survey fields
             const survey = formValue.survey.reduce((acc2, field) => {

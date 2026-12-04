@@ -6,15 +6,17 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import ConfirmOverwriteModal from './ConfirmOverwriteModal';
 import {MAX_SAVES_PER_PROJECT} from '../../../services/files/autoSave.helpers';
+import {useAutoSaveNow} from '../../../services/files/useAutoSave';
 import useImport from '../../../services/files/useImport';
 import commonStyles from '../../../shared/common.styles';
 import * as themes from '../../../shared/styles.constants';
+import alert from '../../../shared/ui/alert';
 import {MODAL_TRANSITION_DELAY} from '../../../shared/ui/modals/modal.constants';
 import {
   addedStatusMessage,
   clearedStatusMessages,
+  openedProjectLoadStatusModal,
   setIsProjectLoadSelectionModalVisible,
-  setIsStatusMessagesModalVisible,
   setLoadingStatus,
   setStatusMessageModalTitle,
 } from '../../home/home.slice';
@@ -33,6 +35,7 @@ const OpenProject = ({closeMainMenuPanel, closeNotebookPanel}) => {
   const isProjectLoadSelectionModalVisible = useSelector(state => state.home.isProjectLoadSelectionModalVisible);
 
   const {loadProjectFromDevice} = useImport();
+  const {autoSaveNow} = useAutoSaveNow();
 
   /* Local State */
 
@@ -43,6 +46,16 @@ const OpenProject = ({closeMainMenuPanel, closeNotebookPanel}) => {
   /* Logic Helpers */
 
   const closeConfirmOverwriteModal = () => setIsConfirmOverwriteModalVisible(false);
+
+  const confirmOpenWithoutBackup = () => new Promise((resolve) => {
+    alert('Backup Failed',
+      'The current project could not be saved to the device. Opening another will replace it, and any changes not'
+      + ' yet uploaded will be lost.',
+      [
+        {onPress: () => resolve(false), style: 'cancel', text: 'Cancel'},
+        {onPress: () => resolve(true), style: 'destructive', text: 'Open Anyway'},
+      ]);
+  });
 
   const confirmOpenProject = async (project) => {
     setProjectToOpen(project);
@@ -59,8 +72,10 @@ const OpenProject = ({closeMainMenuPanel, closeNotebookPanel}) => {
     // beat runs a native present and dismiss at once and trips UIViewControllerHierarchyInconsistency (Sentry
     // STRABOSPOT-2-6JN). Let it finish dismissing first.
     if (Platform.OS === 'ios') await new Promise(resolve => setTimeout(resolve, MODAL_TRANSITION_DELAY));
-    dispatch(setLoadingStatus({view: 'modal', bool: true}));
-    dispatch(setIsStatusMessagesModalVisible(true));
+    // Saved before the status modal opens, so a failure's question never shows over it
+    const {hasFailed} = await autoSaveNow({keepFileName: project.fileName.split('/').pop()});
+    if (hasFailed && !await confirmOpenWithoutBackup()) return;
+    dispatch(openedProjectLoadStatusModal());
     try {
       console.log('Selected Project:', project);
       const res = await loadProjectFromDevice(project.fileName);

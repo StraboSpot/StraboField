@@ -11,6 +11,7 @@ const OutlineButton = ({
                          disabled,
                          icon,
                          iconContainerStyle,
+                         iconPosition,
                          loading,
                          onPress,
                          title,
@@ -26,6 +27,7 @@ const OutlineButton = ({
       // The button grays its title when disabled but leaves an icon its own color
       icon={icon && disabled ? {...icon, color: MEDIUMGREY} : icon}
       iconContainerStyle={[{paddingRight: 5}, iconContainerStyle]}
+      iconPosition={iconPosition}
       loading={loading}
       onPress={onPress}
       title={title}

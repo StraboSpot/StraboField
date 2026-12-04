@@ -1,4 +1,4 @@
-import React, {useEffect} from 'react';
+import React, {useEffect, useMemo} from 'react';
 
 import MapboxGL from '@rnmapbox/maps';
 import {useSelector} from 'react-redux';
@@ -7,7 +7,8 @@ import MapControlsContainer from './controls/MapControlsContainer';
 import VertexDrag from './editing/VertexDrag';
 import useMapMoveEvents from './interactions/useMapMoveEvents';
 import MapLayers from './layers/MapLayers';
-import {BACKGROUND, MAP_MODES, MAPBOX_TOKEN} from './maps.constants';
+import {MAP_MODES, MAPBOX_TOKEN} from './maps.constants';
+import {getMapStyle} from './maps.helpers';
 import mapStyles from './maps.styles';
 import SnapLineLayer from './strat-section/SnapLineLayer';
 import {SMALL_SCREEN} from '../../shared/styles.constants';
@@ -55,6 +56,12 @@ const Map = ({
   // Track map ID changes to force re-render and prevent layer conflicts
   const currentMapId = currentImageBasemap?.id || stratSection?.strat_section_id || basemap.id;
 
+  const isMapMovable = allowMapViewMove && !isDragIntervalMode;
+  // On iOS, zoomEnabled={false} turns off pinch, double-tap and quick zoom but not the two-finger tap that zooms
+  // out, so with pinch off every two-finger touch (a pinch attempt while editing a Spot) steps the map out (#1059).
+  // Android's zoomEnabled already covers it.
+  const gestureSettings = useMemo(() => ({doubleTouchToZoomOutEnabled: isMapMovable}), [isMapMovable]);
+
   /* Side Effects */
 
   useEffect(() => {
@@ -85,6 +92,7 @@ const Map = ({
         animated={true}
         attributionEnabled={true}
         attributionPosition={homeStyles.mapboxAttributionPosition}
+        gestureSettings={gestureSettings}
         id={currentMapId}
         localizeLabels={true}
         logoEnabled={true}
@@ -96,10 +104,10 @@ const Map = ({
         ref={mapRef}
         rotateEnabled={false}
         scaleBarEnabled={false}
-        scrollEnabled={allowMapViewMove && !isDragIntervalMode}
+        scrollEnabled={isMapMovable}
         style={mapStyles.map}
-        styleURL={currentImageBasemap || stratSection ? JSON.stringify(BACKGROUND) : JSON.stringify(basemap)}
-        zoomEnabled={allowMapViewMove && !isDragIntervalMode}
+        styleURL={JSON.stringify(getMapStyle(basemap, currentImageBasemap, stratSection))}
+        zoomEnabled={isMapMovable}
       >
         <MapLayers
           basemap={basemap}

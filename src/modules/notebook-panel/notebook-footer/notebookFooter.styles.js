@@ -61,9 +61,15 @@ const notebookFooterStyles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingVertical: 0,
   },
+  sampleButtonIcon: {
+    paddingRight: 0,
+  },
+  sampleButtonTitle: {
+    fontSize: themes.SMALL_TEXT_SIZE,
+  },
   sampleButtonsContainer: {
-    gap: 10,
-    padding: 10,
+    gap: 6,
+    padding: 6,
   },
 });
 

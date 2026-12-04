@@ -12,8 +12,8 @@ import homeSlice from '../modules/home/home.slice';
 import mainMenuSlice from '../modules/main-menu-panel/mainMenuPanel.slice';
 import mapsSlice from '../modules/maps/maps.slice';
 import offlineMapsSlice from '../modules/maps/offline-maps/offlineMaps.slice';
-import notebookSlice from '../modules/notebook-panel/notebook.slice';
-import projectSlice, {migrateReportTimestamps} from '../modules/project/projects.slice';
+import notebookSlice, {migrateMemosPageKey} from '../modules/notebook-panel/notebook.slice';
+import projectSlice, {migrateMemoTimestamps} from '../modules/project/projects.slice';
 import spotsSlice from '../modules/spots/spots.slice';
 import userSlice from '../modules/user/userProfile.slice';
 
@@ -82,6 +82,7 @@ const homeConfig = {
     'isOfflineMapModalVisible',
     'isProgressModalVisible',
     'isProjectLoadSelectionModalVisible',
+    'isProjectLoadStatus',
     'isSessionExpiredModalVisible',
     'isStatusMessagesModalVisible',
     'isUploadModalVisible',
@@ -90,6 +91,7 @@ const homeConfig = {
     'messageModal',
     'modalValues',
     'activeModal',
+    'pendingModal',
     'offlineMapToSaveId',
     'statusMessageModalTitle',
     'statusMessages',
@@ -97,14 +99,31 @@ const homeConfig = {
   timeout: null,
 };
 
+// The Memos page's key changed from 'reports' to 'memos', so a device with the page turned on keeps it on. Like the
+// project migration below, this must not throw, or redux-persist rehydrates the slice as undefined.
+const notebookMigrations = {
+  1: (state) => {
+    try {
+      if (!Array.isArray(state?.notebookPagesOn)) return state;
+      return {...state, notebookPagesOn: migrateMemosPageKey(state.notebookPagesOn)};
+    }
+    catch (err) {
+      console.error('Could not rename the Memos page key on the stored notebook pages.', err);
+      return state;
+    }
+  },
+};
+
 const notebookConfig = {
   key: 'notebook',
+  version: 1,
   storage: AsyncStorage,
   blacklist: [
     'isNotebookPanelVisible',
     'requestedSampleDetailTab',
     'visibleNotebookPagesStack',
   ],
+  migrate: createMigrate(notebookMigrations, {debug: false}),
   timeout: null,
 };
 
@@ -125,6 +144,7 @@ const mapConfig = {
   timeout: null,
   blacklist: [
     'freehandFeatureCoords',
+    'isMapEditing',
     'isMapExtentFilterActive',
     'selectedCustomMapToEdit',
     'vertexEndCoords',
@@ -140,9 +160,9 @@ const mapConfig = {
 const projectMigrations = {
   1: (state) => {
     try {
-      const reports = state?.project?.reports;
-      if (!Array.isArray(reports)) return state;
-      return {...state, project: {...state.project, reports: migrateReportTimestamps(reports)}};
+      const memos = state?.project?.reports;
+      if (!Array.isArray(memos)) return state;
+      return {...state, project: {...state.project, reports: migrateMemoTimestamps(memos)}};
     }
     catch (err) {
       console.error('Could not rename memo timestamps on the stored project.', err);

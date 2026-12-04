@@ -27,6 +27,8 @@ const initialHomeState = {
   hiddenWarnings: {},
   isBackupModalVisible: false,
   isStatusMessagesModalVisible: false,
+  // Whether the status modal was opened for a project load, which also offers that project's dataset preferences
+  isProjectLoadStatus: false,
   isProgressModalVisible: false,
   isProjectLoadSelectionModalVisible: false,
   isSyncConflictModalVisible: false,
@@ -76,6 +78,12 @@ const homeSlice = createSlice({
       state.isOfflineMapModalVisible = true;
       state.offlineMapToSaveId = action.payload;
     },
+    // A project load is under way from the moment its status modal opens
+    openedProjectLoadStatusModal(state) {
+      state.isStatusMessagesModalVisible = true;
+      state.isProjectLoadStatus = true;
+      state.loading.modal = true;
+    },
     removedLastStatusMessage(state) {
       state.statusMessages = state.statusMessages.slice(0, -1);
     },
@@ -115,7 +123,9 @@ const homeSlice = createSlice({
     setIsSessionExpiredModalVisible(state, action) {
       state.isSessionExpiredModalVisible = action.payload;
     },
+    // Any other opening is not a project load. Closing leaves it, so the modal doesn't change as it fades out.
     setIsStatusMessagesModalVisible(state, action) {
+      if (action.payload) state.isProjectLoadStatus = false;
       state.isStatusMessagesModalVisible = action.payload;
     },
     setIsSyncConflictModalVisible(state, action) {
@@ -183,6 +193,7 @@ export const {
   closedMessageModal,
   openedMessageModal,
   openedOfflineMapsModalForMap,
+  openedProjectLoadStatusModal,
   removedLastStatusMessage,
   resetHiddenWarnings,
   resetHomeState,

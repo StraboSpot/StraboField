@@ -310,7 +310,7 @@ const useUpload = () => {
     const uploadProjectResponse = await updateProject(liveProject);
     console.log('Response Project JSON', JSON.stringify(uploadProjectResponse));
 
-    // The server merges project-level data (tags, reports, templates) with its own copy and returns the
+    // The server merges project-level data (tags, memos, templates) with its own copy and returns the
     // merged, authoritative project - so a project push never conflicts. Apply the merged response back as
     // the new base, unless a newer local edit landed mid-flight (already flagged for sync, retries next
     // cycle), or a different project was opened, in which case don't clobber it.

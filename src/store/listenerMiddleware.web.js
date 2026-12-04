@@ -8,7 +8,7 @@ import {canceledIntervalDrag, savedIntervalDragReordering} from '../modules/maps
 import {
   addedCustomFeatureTypes,
   addedDataset,
-  addedRemovedTagIdOnReport,
+  addedRemovedTagIdOnMemo,
   addedTemplates,
   deletedDataset,
   movedSpotIdBetweenDatasets,
@@ -423,7 +423,7 @@ listenerMiddleware.startListening({actionCreator: movedSpotIdBetweenDatasets, ef
 
 // Project Only Updates to Send to Server
 listenerMiddleware.startListening({
-  matcher: isAnyOf(addedCustomFeatureTypes, addedRemovedTagIdOnReport, addedTemplates, setActiveTemplates,
+  matcher: isAnyOf(addedCustomFeatureTypes, addedRemovedTagIdOnMemo, addedTemplates, setActiveTemplates,
     setUseContinuousTagging, setUseTemplate, updatedProject),
   effect: updateProjectListener,
 });

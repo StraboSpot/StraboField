@@ -18,6 +18,7 @@ import {
 import {
   addedStatusMessage,
   clearedStatusMessages,
+  openedProjectLoadStatusModal,
   removedLastStatusMessage,
   setIsProjectLoadSelectionModalVisible,
   setIsStatusMessagesModalVisible,
@@ -34,6 +35,7 @@ import {
   addedDatasetFromServer,
   addedDatasets,
   addedProjectFromServer,
+  removedSampleSpotIdsToUpload,
   setActiveDatasetsMultiple,
   setTargetDataset,
 } from '../../modules/project/projects.slice';
@@ -42,6 +44,7 @@ import {MISSING_STRABO_USER_ID_MESSAGE, STRABOSAMPLES_LINKED_DATA_KEYS} from '..
 import {getSampleMetadata, getStraboSampleFromResponse} from '../../modules/samples/samples.helpers';
 import {addedSpotsFromServer} from '../../modules/spots/spots.slice';
 import {setUserData} from '../../modules/user/userProfile.slice';
+import useUserProfile from '../../modules/user/useUserProfile';
 import {isEmpty, isEqual, toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {MODAL_TRANSITION_DELAY} from '../../shared/ui/modals/modal.constants';
@@ -70,6 +73,7 @@ const useDownload = () => {
   const {activeDatasetsIds, project, targetDatasetId} = useSelector(state => state.project);
   const spots = useSelector(state => state.spot.spots);
   const encodedLogin = useSelector(state => state.user.encoded_login);
+  const isStatusMessagesModalVisible = useSelector(state => state.home.isStatusMessagesModalVisible);
   const {endpoint, isSelected} = useSelector(state => state.connections.databaseEndpoint);
   const connectionType = useSelector(state => state.connections.isOnline?.type);
   const isPendingImagesChanges = useSelector(state => state.connections.isPendingImagesChanges);
@@ -89,6 +93,7 @@ const useDownload = () => {
     getStraboSample,
     testCustomMapUrl,
   } = useServerRequests();
+  const {getStraboUserId} = useUserProfile();
 
   const resetDownloadState = () => {
     customMapsToSave = {};
@@ -179,17 +184,19 @@ const useDownload = () => {
     const linkedSpots = spotsToSave.filter(
       spot => spot.properties?.isSample && !isEmpty(getSampleMetadata(spot).strabosamples_id));
     if (isEmpty(linkedSpots)) return;
-    if (isEmpty(store.getState().user.straboUserId)) {
+    dispatch(addedStatusMessage('Downloading Linked Sample Data...'));  // Before the user id, which may be fetched
+    const straboUserId = await getStraboUserId();
+    if (isEmpty(straboUserId)) {
+      dispatch(removedLastStatusMessage());
       dispatch(addedStatusMessage(`Linked Sample Data Not Downloaded\n${MISSING_STRABO_USER_ID_MESSAGE}`));
       return;
     }
     let fetchedCount = 0;
-    dispatch(addedStatusMessage('Downloading Linked Sample Data...'));
     for (const spot of linkedSpots) {
       const strabosamplesId = getSampleMetadata(spot).strabosamples_id;
       try {
         const strabosample = getStraboSampleFromResponse(
-          await getStraboSample(strabosamplesId, undefined, encodedLoginScoped));
+          await getStraboSample(strabosamplesId, straboUserId, encodedLoginScoped));
         if (isEmpty(strabosample?.id)) throw Error('No sample returned');
         STRABOSAMPLES_LINKED_DATA_KEYS.forEach((key) => {
           if (isEmpty(strabosample[key])) delete spot.properties[key];
@@ -223,7 +230,7 @@ const useDownload = () => {
       if (!isEmpty(projectResponse.other_maps)) await loadCustomMaps(projectResponse.other_maps);
       // Web shows memo images from the server and has no device storage to save them to
       if (Platform.OS !== 'web' && !isEmpty(projectResponse.reports)) {
-        await downloadReportImages(projectResponse.reports);
+        await downloadMemoImages(projectResponse.reports);
       }
       return projectResponse;
     }
@@ -235,15 +242,15 @@ const useDownload = () => {
     }
   };
 
-  const downloadReportImages = async (reports) => {
+  const downloadMemoImages = async (memos) => {
     try {
       let neededImagesIds = [];
-      await Promise.all(reports.map(async (report) => {
+      await Promise.all(memos.map(async (memo) => {
         // Deleting a memo's last image removes its images key rather than leaving an empty list
-        await Promise.all((report.images ?? []).map(async (image) => {
+        await Promise.all((memo.images ?? []).map(async (image) => {
           const doesExist = await doesImageExistOnDevice(image.id);
           if (!doesExist) {
-            console.log(image.id + ': Need to download report image.');
+            console.log(image.id + ': Need to download memo image.');
             neededImagesIds.push(image.id);
           }
           else console.log(image.id + ': Already exists on device. Not downloading.');
@@ -251,7 +258,7 @@ const useDownload = () => {
       }));
 
       if (!isEmpty(neededImagesIds)) {
-        console.log('Downloading Needed Report Images...');
+        console.log('Downloading Needed Memo Images...');
         dispatch(addedStatusMessage('Downloading ' + neededImagesIds.length + ' Needed Memo Images...'));
         // Check path first and if it doesn't exist, then create
         await doesDeviceDirectoryExist(APP_DIRECTORIES.IMAGES);
@@ -270,7 +277,7 @@ const useDownload = () => {
     }
     catch (err) {
       dispatch(addedStatusMessage('Error Downloading Memo Images!'));
-      console.warn('Error Downloading Report Images: ' + err);
+      console.warn('Error Downloading Memo Images: ' + err);
     }
   };
 
@@ -492,8 +499,7 @@ const useDownload = () => {
       // Saved before the status modal opens, so a failure's question never shows over it
       const {hasFailed, hasSaved} = await autoSaveNow();
       if (hasFailed && !await confirmDownloadWithoutBackup()) return false;
-      dispatch(setIsStatusMessagesModalVisible(true));
-      dispatch(setLoadingStatus({view: 'modal', bool: true}));
+      dispatch(openedProjectLoadStatusModal());
       if (hasSaved) dispatch(addedStatusMessage('Saved a backup of the current project to the device.'));
       if (hasFailed) dispatch(addedStatusMessage('Could not save a backup of the current project to the device.'));
       dispatch(addedStatusMessage(`Downloading Project: ${projectName}`));
@@ -513,6 +519,9 @@ const useDownload = () => {
         Object.fromEntries(Object.values(datasetsObjToSave).map(d => [d.id, d.modified_timestamp])),
       ));
       dispatch(addedSpotsFromServer(spotsToSave));
+      // What just came from the server is on it, so none of it waits to be uploaded - even when no project was open
+      // for clearProject to clear the list with
+      dispatch(removedSampleSpotIdsToUpload(spotsToSave.map(spot => spot.properties.id)));
       dispatch(addedDatasets(datasetsObjToSave));
       // Made here for a project with none, so dispatched as a change to save rather than loaded
       if (datasetSelection.newDataset) dispatch(addedDataset(datasetSelection.newDataset));
@@ -540,7 +549,8 @@ const useDownload = () => {
       imagesFailedCount = 0;
       dispatch(setLoadingStatus({view: 'modal', bool: true}));
       dispatch(clearedStatusMessages());
-      dispatch(setIsStatusMessagesModalVisible(true));
+      // Already open when started from a project load's dataset preferences, which reopening would replace
+      if (!isStatusMessagesModalVisible) dispatch(setIsStatusMessagesModalVisible(true));
       dispatch(addedStatusMessage('Checking for needed images...'));
       const datasetSpots = (dataset.spotIds || []).map(id => spots[id]).filter(Boolean);
       const spotImages = await gatherNeededImages(datasetSpots, dataset);

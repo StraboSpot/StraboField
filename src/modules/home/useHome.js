@@ -224,10 +224,10 @@ const useHome = ({
         setSelectingMode('tag');
         setDraw(MAP_MODES.DRAW.FREEHANDPOLYGON).catch(console.error);
         break;
-      case HOME_ACTIONS.ADD_TO_REPORT:
+      case HOME_ACTIONS.ADD_TO_MEMO:
         dispatch(setIntersectedSpotsForTagging([]));
         mapComponentRef.current?.clearSelectedSpots();
-        setSelectingMode('report');
+        setSelectingMode('memo');
         setDraw(MAP_MODES.DRAW.FREEHANDPOLYGON).catch(console.error);
         break;
       case HOME_ACTIONS.STEREONET:

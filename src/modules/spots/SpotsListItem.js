@@ -10,17 +10,21 @@ import {isEmpty} from '../../shared/helpers';
 import {SAMPLES_COLOR} from '../../shared/styles.constants';
 import SpotGeometryAvatar from '../../shared/ui/avatars/SpotGeometryAvatar';
 import CheckboxList from '../../shared/ui/CheckboxList';
+import SpotThumbnail from '../maps/stacked-spots/SpotThumbnail';
 import useTags from '../tags/useTags';
 
 const SpotsListItem = ({
                          canPickReadOnly,
+                         doShowMapThumbnail,
                          doShowSamples,
                          doShowTags,
                          isCheckedList,
                          isItemChecked,
                          isSample,
+                         mapBackgroundUri,
                          onChecked,
                          onPress,
+                         pointsView,
                          spot,
                        }) => {
   // console.log('Rendering SpotsListItem', spot.properties?.name, spot.properties?.id?.toString(), '...');
@@ -66,6 +70,7 @@ const SpotsListItem = ({
       keyExtractor={(item, index) => item?.properties?.id?.toString() || index.toString()}
       onPress={() => onPress && ((isCheckedList && !isReadOnly) || !isCheckedList) && onPress(spot)}
     >
+      {doShowMapThumbnail && <SpotThumbnail mapBackgroundUri={mapBackgroundUri} pointsView={pointsView} spot={spot}/>}
       <SpotGeometryAvatar spot={spot}/>
       <ListItem.Content>
         <ListItem.Title style={commonStyles.listItemTitle}>{spot?.properties?.name}</ListItem.Title>
