@@ -3,6 +3,8 @@ import {createSlice, current, original} from '@reduxjs/toolkit';
 import {getUniqueTitle, isEmpty, isSameId} from '../../shared/helpers';
 import {setNotebookPageVisible} from '../notebook-panel/notebook.slice';
 
+const MAX_RECENT_VIEWS = 20;
+
 // The placeholder editedSpotImages gives an image that arrives with no title of its own
 const UNTITLED_TITLE = /^Untitled \d+$/;
 
@@ -203,15 +205,12 @@ const spotSlice = createSlice({
     setSelectedAttributes(state, action) {
       state.selectedAttributes = action.payload;
     },
+    // Recent views are most recent first, so the Spot moves to the front and the oldest drops off past the limit
     setSelectedSpot(state, action) {
-      let spotToSelect = action.payload;
-      let recentViewsArr = Object.assign([], state.recentViews);
-      const index = recentViewsArr.indexOf(spotToSelect.properties.id);
-      if (index !== -1) recentViewsArr.splice(index, 1);
-      recentViewsArr.unshift(spotToSelect.properties.id);
-      if (state.recentViews.length > 20) recentViewsArr.shift();
+      const spotToSelect = action.payload;
+      const spotId = spotToSelect.properties.id;
       state.selectedSpot = spotToSelect;
-      state.recentViews = recentViewsArr;
+      state.recentViews = [spotId, ...state.recentViews.filter(id => id !== spotId)].slice(0, MAX_RECENT_VIEWS);
       state.selectedAttributes = [];
     },
   },
