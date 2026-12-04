@@ -200,7 +200,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
             <ListItem.Title
               ellipsizeMode={'tail'}
               numberOfLines={2}
-              style={titleStyle}
+              style={[titleStyle, isShown && mapLayersMenuStyles.titleOn]}
             >
               {customMap.title || customMap.name || customMap?.id}
             </ListItem.Title>
@@ -294,7 +294,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
           <ListItem.Title
             ellipsizeMode={'tail'}
             numberOfLines={1}
-            style={titleStyle}
+            style={[titleStyle, isCurrentBasemap(map) && mapLayersMenuStyles.titleOn]}
           >
             {map.title || map.name}
           </ListItem.Title>

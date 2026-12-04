@@ -1,5 +1,5 @@
 import {useContext, useState} from 'react';
-import {PixelRatio, Platform} from 'react-native';
+import {Platform} from 'react-native';
 
 import * as turf from '@turf/turf';
 import {useDispatch, useSelector, useStore} from 'react-redux';
@@ -19,6 +19,7 @@ import {convertImagePixelsToLatLong, getSpotMeantAtPress} from '../maps.helpers'
 import {setIntervalDragState} from '../maps.slice';
 import useMap from '../useMap';
 import useMapMeasure from '../useMapMeasure';
+import {getPressScreenPoint} from '../view/view.helpers';
 
 const useMapPressEvents = ({
                              clearSelectedSpots,
@@ -70,16 +71,6 @@ const useMapPressEvents = ({
   const isSingleActiveReadOnlyDataset = activeDatasetsIds.length === 1 && isReadOnlyDataset(activeDatasetsIds[0]);
   const isEditToolsDisabled = isReadOnlyProject || isSingleActiveReadOnlyDataset;
 
-  /* Internal Functions */
-
-  const getScreenPoint = (e) => {
-    if (Platform.OS === 'web') return [e.point.x, e.point.y];
-    if (Platform.OS === 'android') {
-      return [e.properties.screenPointX / PixelRatio.get(), e.properties.screenPointY / PixelRatio.get()];
-    }
-    return [e.properties.screenPointX, e.properties.screenPointY];
-  };
-
   /* Exported Functions */
 
   // A long press acts on the Spot(s) under the press:
@@ -91,7 +82,7 @@ const useMapPressEvents = ({
   //     (add/delete a polygon vertex, or open the add/delete/split actions for a line).
   const handleMapLongPress = async (e) => {
     console.log('Map long press detected:', e);
-    const [screenPointX, screenPointY] = getScreenPoint(e);
+    const [screenPointX, screenPointY] = getPressScreenPoint(e);
 
     if (mapMode === MAP_MODES.VIEW && !isEditToolsDisabled && !isEmpty(getAllMappedSpots())) {
       const spotsToEdit = await getSpotsAtPress(screenPointX, screenPointY);
@@ -123,7 +114,7 @@ const useMapPressEvents = ({
   //   VIEW -> select/deselect the Spot under the press:
   //     - Macrostrat basemap -> show the geologic unit info and select a Spot (random when several overlap).
   //     - One plainly meant (the only one, or getSpotMeantAtPress's pick of several) -> select it.
-  //     - Several tie -> show the picker so the user chooses which to select.
+  //     - Several tie -> clear the selection and show the picker so the user chooses which to select.
   //     - None -> select the strat section's own Spot if in one, otherwise deselect.
   //   EDIT -> a vertex under the press is a vertex gesture (editSpot); otherwise switch to another Spot
   //     under the press (picker if several), deselect on empty space, or do nothing if only the edited
@@ -131,7 +122,7 @@ const useMapPressEvents = ({
   //     none stored, and a press off it cancels the edit, as Cancel does.
   const handleMapPress = async (e) => {
     if (isDragIntervalMode && stratSection && mapMode === MAP_MODES.INTERVAL_DRAG) {
-      const [x, y] = getScreenPoint(e);
+      const [x, y] = getPressScreenPoint(e);
       const clientY = Platform.OS === 'web' ? (e.originalEvent?.clientY ?? y) : y;
       const spotAtPress = await getSpotAtPress(x, y);
       // Fall back to the previously selected interval (e.g. click fired after snap-line drag
@@ -159,7 +150,7 @@ const useMapPressEvents = ({
         // Every press here selects or clears a Spot, which leaves the notebook page on screen
         if (hasUnsavedPageChanges() && !await confirmLeavePage()) return;
         console.log('Selecting or unselect a feature ...');
-        const [screenPointX, screenPointY] = getScreenPoint(e);
+        const [screenPointX, screenPointY] = getPressScreenPoint(e);
         const isMacrostratBasemap = currentBasemap?.source === 'macrostrat' && !stratSection && !currentImageBasemap;
         // A Macrostrat press is really querying the geology at that point, so use a precise hit (only a
         // Spot directly under the press selects, not a nearby one).
@@ -177,7 +168,9 @@ const useMapPressEvents = ({
         }
         // Select the Spot the press plainly means, and let the user pick only when several tie.
         else if (spotMeant) dispatch(setSelectedSpot(spotMeant));
+        // The press is for another Spot, so the one selected goes; closing the picker without a pick leaves none
         else if (spotsFound.length > 1) {
+          clearSelectedSpots();
           setSpotsAtPress(spotsFound);
           setSpotsAtPressAction({type: 'select'});
           setIsShowSpotsAtPressModal(true);
@@ -189,10 +182,10 @@ const useMapPressEvents = ({
         else clearSelectedSpots();
       }
       // Draw a feature
-      else if (isDrawMode(mapMode)) await setDrawFeaturesNew(e, getScreenPoint(e));
+      else if (isDrawMode(mapMode)) await setDrawFeaturesNew(e, getPressScreenPoint(e));
       // Edit a Spot
       else if (mapMode === MAP_MODES.EDIT) {
-        const [screenPointX, screenPointY] = getScreenPoint(e);
+        const [screenPointX, screenPointY] = getPressScreenPoint(e);
         // Checked again after the map queries below; if Save or Cancel changed it meanwhile, drop the press
         const editSession = getEditSession();
         // A vertex in the press box is a vertex gesture - let editSpot handle it.

@@ -22,13 +22,14 @@ const LinkedSampleCard = ({spot}) => {
 
   const dispatch = useDispatch();
   const spotsUploadedTimestamp = useSelector(state => state.connections.spotsUploadedTimestamp);
-  const {getIsLinkUploaded, getStraboSampleUrl, openStraboSampleWebPage} = useStraboSampleWebPage();
+  const {getHasChangesToUpload, getIsLinkUploaded, getStraboSampleUrl, openStraboSampleWebPage} = useStraboSampleWebPage();
 
   /* Derived Variables */
 
   const sample = getSampleMetadata(spot);
   const strabosamplesId = sample.strabosamples_id;
   const sampleUrl = getStraboSampleUrl(strabosamplesId, spot.properties.id);
+  const hasChangesToUpload = getHasChangesToUpload(spot.properties.id);
   const linkedTabs = SAMPLE_DETAIL_TABS.filter(tab => tab.dataKey && !isEmpty(spot.properties[tab.dataKey]));
 
   /* Local State */
@@ -62,11 +63,13 @@ const LinkedSampleCard = ({spot}) => {
   /* Render Functions */
 
   const renderStatus = () => {
-    if (isLinkUploaded === false) {
+    if (isLinkUploaded === false || (isLinkUploaded && hasChangesToUpload)) {
       return (
         <View style={sampleStyles.linkedCardStatusContainer}>
           <Icon color={DARKGREY} name={'cloud-upload-outline'} size={18} type={'ionicon'}/>
-          <Text style={sampleStyles.linkedCardStatus}>Not uploaded yet</Text>
+          <Text style={sampleStyles.linkedCardStatus}>
+            {isLinkUploaded === false ? 'Not uploaded yet' : 'Changes not uploaded'}
+          </Text>
         </View>
       );
     }

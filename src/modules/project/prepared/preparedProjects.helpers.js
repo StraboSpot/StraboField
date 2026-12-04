@@ -31,7 +31,8 @@ export const getPackageFolderName = (preparedProject, version = preparedProject.
 // so it says nothing about whether the project is on this one. That is read from the device instead.
 export const getPreparedProjectStatus = (preparedProject, {isOpen, isSaved}) => {
   const newerNote = hasNewerPackage(preparedProject)
-    ? '\nA newer version of this package is available. Downloading it saves it beside the one installed.' : '';
+    ? '\nA newer version of this package is available. Downloading it adds its new tags and maps to your project,'
+    + ' keeping all of your Spots and other data.' : '';
   if (isOpen) return 'Open now' + newerNote;
   if (!isPreparedProjectInstalled(preparedProject)) return 'Not installed yet';
   if (isSaved) return 'Installed and saved under Projects on Device' + newerNote;

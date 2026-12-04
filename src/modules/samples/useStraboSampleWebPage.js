@@ -18,6 +18,7 @@ const useStraboSampleWebPage = () => {
   const datasets = useSelector(state => state.project.datasets) || {};
   const isInternetReachable = useSelector(state => state.connections.isOnline.isInternetReachable);
   const projectOwnerId = useSelector(state => state.project.project?.owner_straboUserId);
+  const sampleSpotIdsToUpload = useSelector(state => state.project.sampleSpotIdsToUpload) || [];
   const straboUserId = useSelector(state => state.user.straboUserId);
 
   const {getDatasetIdFromSpotId} = useProject();
@@ -62,11 +63,19 @@ const useStraboSampleWebPage = () => {
     return isLinkedToFieldSpot(strabosample, spotId);
   };
 
+  // Whether the Spot holding the sample has been edited since it was last uploaded, so the page would show it as it was
+  const getHasChangesToUpload = spotId => sampleSpotIdsToUpload.includes(spotId);
+
   // Open the page, after asking the server whether it knows the link yet rather than land on a page that doesn't
   // show it
   const openStraboSampleWebPage = async (strabosamplesId, spotId) => {
     const sampleUrl = getStraboSampleUrl(strabosamplesId, spotId);
     if (!sampleUrl) return;
+    if (getHasChangesToUpload(spotId)) {
+      alert('Changes Not Uploaded', 'This sample has changes that haven\'t been uploaded yet, so the web page won\'t'
+        + ' show them. Upload the project, then try again.');
+      return;
+    }
     try {
       if (!await getIsLinkUploaded(strabosamplesId, spotId)) {
         alert('Link Not Uploaded', 'This sample\'s link to StraboSamples hasn\'t been uploaded yet. Upload the'
@@ -89,6 +98,7 @@ const useStraboSampleWebPage = () => {
   };
 
   return {
+    getHasChangesToUpload: getHasChangesToUpload,
     getIsLinkUploaded: getIsLinkUploaded,
     getStraboSampleUrl: getStraboSampleUrl,
     openStraboSampleWebPage: openStraboSampleWebPage,

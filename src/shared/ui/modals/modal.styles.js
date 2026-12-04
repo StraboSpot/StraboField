@@ -20,6 +20,11 @@ const modalStyles = StyleSheet.create({
     height: 60,
     width: 60,
   },
+  modalSubtitle: {
+    color: themes.PRIMARY_TEXT_COLOR,
+    paddingTop: 5,
+    textAlign: 'center',
+  },
   modalTitle: {
     color: themes.PRIMARY_TEXT_COLOR,
     fontSize: 18,

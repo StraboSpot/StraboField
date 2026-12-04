@@ -411,7 +411,7 @@ export const SHORTCUT_MODALS = [
   {
     key: MODAL_KEYS.SHORTCUTS.GEOLOGIC_UNITS,
     label: 'Geologic Units',
-    action_label: 'Shortcut Mode: \nAdd Geologic Unit',
+    action_label: 'Add a Geologic Unit to a New Spot\nat Your Current Location',
     icon_src: require('../../assets/icons/GeologicUnitButtonShortcut.png'),
     icon_pressed_src: require('../../assets/icons/GeologicUnitButtonShortcut_pressed.png'),
     modal_component: () => TagsShortcutModal,
@@ -419,7 +419,7 @@ export const SHORTCUT_MODALS = [
   }, {
     key: MODAL_KEYS.SHORTCUTS.TAG,
     label: 'Tag',
-    action_label: 'Shortcut Mode: \nAdd Tags',
+    action_label: 'Add Tags to a New Spot\nat Your Current Location',
     icon_src: require('../../assets/icons/TagButtonShortcut.png'),
     icon_pressed_src: require('../../assets/icons/TagButtonShortcut_pressed.png'),
     modal_component: () => TagsShortcutModal,
@@ -427,7 +427,7 @@ export const SHORTCUT_MODALS = [
   }, {
     key: MODAL_KEYS.SHORTCUTS.MEASUREMENT,
     label: 'Measurement',
-    action_label: 'Shortcut Mode: \nTake a Measurement',
+    action_label: 'Add a Measurement to a New Spot\nat Your Current Location',
     icon_src: require('../../assets/icons/MeasurementButtonShortcut.png'),
     icon_pressed_src: require('../../assets/icons/MeasurementButtonShortcut_pressed.png'),
     modal_component: () => AddMeasurementModal,
@@ -435,7 +435,7 @@ export const SHORTCUT_MODALS = [
   }, {
     key: MODAL_KEYS.SHORTCUTS.SAMPLE,
     label: 'Sample',
-    action_label: 'Shortcut Mode: \nAdd a Sample',
+    action_label: 'Add a Sample to a New Spot\nat Your Current Location',
     icon_src: require('../../assets/icons/SampleButtonShortcut.png'),
     icon_pressed_src: require('../../assets/icons/SampleButtonShortcut_pressed.png'),
     modal_component: () => SampleModal,
@@ -443,7 +443,7 @@ export const SHORTCUT_MODALS = [
   }, {
     key: MODAL_KEYS.SHORTCUTS.NOTE,
     label: 'Note',
-    action_label: 'Shortcut Mode: \nAdd a Note',
+    action_label: 'Add a Note to a New Spot\nat Your Current Location',
     icon_src: require('../../assets/icons/NotesButtonShortcut.png'),
     icon_pressed_src: require('../../assets/icons/NotesButtonShortcut_pressed.png'),
     modal_component: () => NotesShortcutModal,

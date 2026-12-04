@@ -1,7 +1,7 @@
 import * as turf from '@turf/turf';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {getBBoxPaddedInPixels, getBoundsPadded, getCoordQuad} from './view.helpers';
+import {getBoundsPadded, getCoordQuad, getPressBBox} from './view.helpers';
 import {STRABO_APIS} from '../../../services/network/urls.constants';
 import useServerRequests from '../../../services/network/useServerRequests';
 import {isEmpty} from '../../../shared/helpers';
@@ -54,11 +54,11 @@ const useMapCoords = () => {
   return {
     convertFeatureGeometryToImagePixels,
     convertImagePixelsToLatLong,
-    getBBoxPaddedInPixels,
     getBoundsPadded,
     getCentroidOfSelectedSpot,
     getCoordQuad,
     getMyMapsBboxCoords,
+    getPressBBox,
   };
 };
 
