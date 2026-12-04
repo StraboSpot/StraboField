@@ -198,7 +198,7 @@ Hooks keep components presentational and logic reusable.
   - Directory structure managed by `src/services/files/directories.constants.js`
 
 **Data Model:**
-- **Projects** contain datasets, templates, tags, reports
+- **Projects** contain datasets, templates, tags, memos (stored as `project.reports`)
 - **Datasets** are collections of spots with feature types
 - **Spots** are observations with:
   - Geometry (Point, LineString, Polygon, GeometryCollection)

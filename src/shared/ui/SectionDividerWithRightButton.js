@@ -8,13 +8,14 @@ import SectionDivider from './SectionDivider';
 import styles from './ui.styles';
 import {PRIMARY_ACCENT_COLOR} from '../styles.constants';
 
-const SectionDividerWithRightButton = ({buttonTitle, disabled, dividerText, iconName, leftIcon, onPress}) => {
+const SectionDividerWithRightButton = ({buttonTitle, disabled, dividerText, iconName, leftIcon, onPress, subtitle}) => {
 
   const {isReadOnly: isReadOnlyProject} = useSelector(state => state.project.project);
 
   return (
     <View style={styles.sectionDividerWithButtonContainer}>
-      <SectionDivider dividerText={dividerText} leftIcon={leftIcon}/>
+      {/* Shrinks so a long title wraps rather than running under the button */}
+      <SectionDivider dividerText={dividerText} leftIcon={leftIcon} style={{flexShrink: 1}} subtitle={subtitle}/>
       {buttonTitle ? (
         <ClearButton
           disabled={disabled}

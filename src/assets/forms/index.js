@@ -8,6 +8,7 @@ import imageProperties from './image-properties.json';
 import linearOrientation from './measurement/linear-orientation.json';
 import planarOrientation from './measurement/planar-orientation.json';
 import tabularZoneOrientation from './measurement/tabular-zone-orientation.json';
+import memo from './memo.json';
 import namingConventions from './naming-conventions.json';
 import outcropSummary from './outcrop-summary.json';
 import rockTypeAlterationOreDeprecated from './pet/deprecated/rock-type-alteration-ore.json';
@@ -22,7 +23,6 @@ import rockTypeVolcanic from './pet/rock-type-igneous-volcanic.json';
 import rockTypeMetamorphic from './pet/rock-type-metamorphic.json';
 import projectDescription from './project-description.json';
 import projectSettings from './project-settings.json';
-import report from './report.json';
 import sample from './sample.json';
 import addInterval from './sed/add-interval.json';
 import sedBeddingSharedInterbedded from './sed/bedding-shared-interbedded.json';
@@ -90,9 +90,9 @@ const forms = {
     earthquakes: earthquake,
     geography: geography,
     images: imageProperties,
+    memos: memo,
     outcrop_summaries: outcropSummary,
     project_description: projectDescription,
-    reports: report,
     samples: sample,
     site_safety: siteSafety,
     surface_feature: surfaceFeature,

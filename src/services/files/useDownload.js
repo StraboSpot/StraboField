@@ -229,7 +229,7 @@ const useDownload = () => {
       if (!isEmpty(projectResponse.other_maps)) await loadCustomMaps(projectResponse.other_maps);
       // Web shows memo images from the server and has no device storage to save them to
       if (Platform.OS !== 'web' && !isEmpty(projectResponse.reports)) {
-        await downloadReportImages(projectResponse.reports);
+        await downloadMemoImages(projectResponse.reports);
       }
       return projectResponse;
     }
@@ -241,15 +241,15 @@ const useDownload = () => {
     }
   };
 
-  const downloadReportImages = async (reports) => {
+  const downloadMemoImages = async (memos) => {
     try {
       let neededImagesIds = [];
-      await Promise.all(reports.map(async (report) => {
+      await Promise.all(memos.map(async (memo) => {
         // Deleting a memo's last image removes its images key rather than leaving an empty list
-        await Promise.all((report.images ?? []).map(async (image) => {
+        await Promise.all((memo.images ?? []).map(async (image) => {
           const doesExist = await doesImageExistOnDevice(image.id);
           if (!doesExist) {
-            console.log(image.id + ': Need to download report image.');
+            console.log(image.id + ': Need to download memo image.');
             neededImagesIds.push(image.id);
           }
           else console.log(image.id + ': Already exists on device. Not downloading.');
@@ -257,7 +257,7 @@ const useDownload = () => {
       }));
 
       if (!isEmpty(neededImagesIds)) {
-        console.log('Downloading Needed Report Images...');
+        console.log('Downloading Needed Memo Images...');
         dispatch(addedStatusMessage('Downloading ' + neededImagesIds.length + ' Needed Memo Images...'));
         // Check path first and if it doesn't exist, then create
         await doesDeviceDirectoryExist(APP_DIRECTORIES.IMAGES);
@@ -276,7 +276,7 @@ const useDownload = () => {
     }
     catch (err) {
       dispatch(addedStatusMessage('Error Downloading Memo Images!'));
-      console.warn('Error Downloading Report Images: ' + err);
+      console.warn('Error Downloading Memo Images: ' + err);
     }
   };
 

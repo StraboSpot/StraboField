@@ -1,5 +1,5 @@
 import {SAMPLE_LOCATION_KEY, SAMPLE_LOCATION_MAX_DECIMALS, STRABOSAMPLES_FIELD_MAP} from './samples.constants';
-import {isEmpty, isEqual, isSameId} from '../../shared/helpers';
+import {isEmpty, isEqual, isSameId, joinNamesWithMore} from '../../shared/helpers';
 import {getDatasetWithSpotId, isSpotIdInDataset} from '../spots/spots.helpers';
 
 // A Sample Spot moves only with its parent, or the two would be split across datasets. One already split off can
@@ -39,6 +39,16 @@ const getLocationDifference = (geometry, strabosample) => {
 
 // The id of the StraboMicro project a linked sample's Micro data comes from, if it has any
 export const getMicroProjectId = microData => microData?.project_strabo_id;
+
+// Each sample's parent, keyed by the sample's id: the Spot whose samples list it, leaving out a Sample Spot's stub for
+// itself. Built once for looking up many, where getSampleParent would scan every Spot for each.
+export const getParentsBySampleId = (spots) => {
+  const parentsBySampleId = {};
+  Object.values(spots).forEach(spot => spot.properties?.samples?.forEach((sample) => {
+    if (!isSameId(sample.id, spot.properties.id)) parentsBySampleId[sample.id] = spot;
+  }));
+  return parentsBySampleId;
+};
 
 // Every rich sample nested under a Spot, at any depth, so a delete and its undo, or a move to another dataset, cover
 // them all. A rich sample lists itself among its own samples, so the Spot started from is left out.
@@ -85,9 +95,7 @@ export const getSampleParent = (sampleSpot, spots) => Object.values(spots).find(
 export const getSamplesDeletedWithSpotMessage = (samples, maxNamed = 3) => {
   if (isEmpty(samples)) return null;
   if (samples.length === 1) return `Its Sample ${getSampleTitle(samples[0])} will be deleted with it.`;
-  const names = samples.slice(0, maxNamed).map(getSampleTitle).join(', ');
-  const moreCount = samples.length - maxNamed;
-  const namesText = moreCount > 0 ? `${names} and ${moreCount} more` : names;
+  const namesText = joinNamesWithMore(samples.map(getSampleTitle), maxNamed);
   return `Its ${samples.length} Samples (${namesText}) will be deleted with it.`;
 };
 
@@ -117,11 +125,7 @@ export const getSamplesSplitByDataset = (dataset, spots, datasets) => {
   const datasetSpotIds = new Set((dataset.spotIds || []).map(String));
   const isInDataset = spot => datasetSpotIds.has(String(spot.properties.id));
   const datasetSpots = [...datasetSpotIds].map(spotId => spots[spotId]).filter(Boolean);
-  // Each sample's parent: the Spot whose samples list it, leaving out the Sample Spot's stub for itself
-  const parentsBySampleId = {};
-  Object.values(spots).forEach(spot => spot.properties.samples?.forEach((sample) => {
-    if (!isSameId(sample.id, spot.properties.id)) parentsBySampleId[sample.id] = spot;
-  }));
+  const parentsBySampleId = getParentsBySampleId(spots);
   const splitSamples = datasetSpots.filter(spot => spot.properties.isSample)
     .map(sampleSpot => ({parentSpot: parentsBySampleId[sampleSpot.properties.id], sampleSpot: sampleSpot}))
     .filter(({parentSpot}) => parentSpot && !isInDataset(parentSpot))

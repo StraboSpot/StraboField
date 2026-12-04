@@ -11,7 +11,7 @@ import NotebookPageAvatar from '../../../shared/ui/avatars/NotebookPageAvatar';
 import FlatListItemSeparator from '../../../shared/ui/FlatListItemSeparator';
 import ListEmptyText from '../../../shared/ui/ListEmptyText';
 import SectionDividerWithRightButton from '../../../shared/ui/SectionDividerWithRightButton';
-import ReportsListItem from '../../reports/ReportsListItem';
+import MemosListItem from '../../memos/MemosListItem';
 import {getSampleParent} from '../../samples/samples.helpers';
 import SamplesSectionList from '../../samples/SamplesSectionList';
 import SpotsListItem from '../../spots/SpotsListItem';
@@ -21,12 +21,12 @@ import useTags from '../useTags';
 
 const TagDetail = ({
                      addRemoveFeatures,
-                     addRemoveReports,
+                     addRemoveMemos,
                      addRemoveSampleSpots,
                      addRemoveSpots,
                      openDetailModal,
                      openFeatureDetail,
-                     openReport,
+                     openMemo,
                      openSpot,
                      openSpotInNotebook,
                    }) => {
@@ -37,7 +37,7 @@ const TagDetail = ({
   const spots = useSelector(state => state.spot.spots);
 
   const {getSpotById, isSpotReadOnly} = useSpots();
-  const {getAllTaggedFeatures, getFeatureDisplayComponent, getReportsWithThisTag} = useTags();
+  const {getAllTaggedFeatures, getFeatureDisplayComponent, getMemosWithThisTag} = useTags();
 
   /* Derived Variables */
 
@@ -64,7 +64,7 @@ const TagDetail = ({
   const samplesLabel = isGeologicUnit ? 'Samples W/Geologic Unit' : 'Tagged Samples';
   const spotsLabel = isGeologicUnit ? 'Spots With\nGeologic Unit' : 'Tagged Spots';
   const taggedFeatures = getAllTaggedFeatures(selectedTag);
-  const taggedReports = getReportsWithThisTag(selectedTag);
+  const taggedMemos = getMemosWithThisTag(selectedTag);
   const taggedSamplesCount = sampleSections.reduce((acc, section) => acc + section.data.length, 0);
   // Gathered here rather than inside the lists, so each heading can count exactly what its section goes on to show
   const taggedSpotsIds = selectedTag.spots?.filter(
@@ -133,11 +133,11 @@ const TagDetail = ({
       <FlatList
         ItemSeparatorComponent={FlatListItemSeparator}
         ListEmptyComponent={<ListEmptyText text={'No Memos'}/>}
-        data={taggedReports}
+        data={taggedMemos}
         extraData={selectedTag}
-        keyExtractor={report => 'Memo' + report.id}
+        keyExtractor={memo => 'Memo' + memo.id}
         listKey={'memos'}
-        renderItem={({item}) => <ReportsListItem onPress={() => openReport(item)} report={item}/>}
+        renderItem={({item}) => <MemosListItem memo={item} onPress={() => openMemo(item)}/>}
       />
     );
   };
@@ -195,8 +195,8 @@ const TagDetail = ({
 
               <SectionDividerWithRightButton
                 buttonTitle={'Add/Remove'}
-                dividerText={getDividerText('Tagged Memos', taggedReports.length)}
-                onPress={addRemoveReports}
+                dividerText={getDividerText('Tagged Memos', taggedMemos.length)}
+                onPress={addRemoveMemos}
               />
               {renderTaggedMemosList()}
             </>

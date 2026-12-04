@@ -239,7 +239,7 @@ const useUpload = () => {
     const noNewerLocalEdit = store.getState().project.project.modified_timestamp === uploadedTimestamp;
 
     if (isAccepted && noNewerLocalEdit) {
-      // Apply server-merged data (tags, reports, templates) back.
+      // Apply server-merged data (tags, memos, templates) back.
       dispatch(addedProjectFromServer(uploadProjectResponse));
     }
     setUploadStatusMessage(`Finished uploading ${liveProject.description.project_name} Properties.`);

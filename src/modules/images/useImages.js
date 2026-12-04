@@ -189,7 +189,7 @@ const useImages = () => {
   const getAllImages = (spotsToSearch = Object.values(spots)) => {
     const images = [];
     spotsToSearch.forEach(spot => spot?.properties?.images?.map(image => images.push(image)));
-    if (!isEmpty(project.reports)) project.reports.forEach(report => report.images?.map(image => images.push(image)));
+    if (!isEmpty(project.reports)) project.reports.forEach(memo => memo.images?.map(image => images.push(image)));
     return images;
   };
 

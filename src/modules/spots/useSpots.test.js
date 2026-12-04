@@ -152,6 +152,69 @@ describe('deleting with read only datasets', () => {
   });
 });
 
+// Users see a sample as part of its parent Spot, so the Samples page, which lists parents, finds a sample opened on
+// its own under Recent Views
+describe('recent views of a sample', () => {
+  const parentId = 1756000000031;
+  const sampleId = 1756000000032;
+  const otherId = 1756000000033;
+  const parent = {properties: {id: parentId, name: 'Spot 10', samples: [{id: sampleId}]}, type: 'Feature'};
+  const sample = {properties: {id: sampleId, isSample: true, name: 'Sample 1', samples: [{id: sampleId}]}};
+  const other = {properties: {id: otherId, name: 'Spot 11'}, type: 'Feature'};
+
+  // recentViews holds the most recent first
+  const renderSpotsApi = (recentViews) => {
+    const store = configureStore({
+      preloadedState: {
+        home: {activeModal: null, hiddenWarnings: {}, loading: {home: false}},
+        map: {spotsInMapExtentIds: []},
+        project: {
+          activeDatasetsIds: [12],
+          datasets: {12: {id: 12, spotIds: [parentId, sampleId, otherId]}},
+          project: {reports: [], tags: []},
+          readOnlyDatasetsIds: [],
+          selectedTag: {},
+        },
+        spot: {
+          recentViews: recentViews,
+          selectedAttributes: [],
+          selectedSpot: {},
+          spots: {[parentId]: parent, [sampleId]: sample, [otherId]: other},
+        },
+      },
+      reducer: {
+        connections: connectionsReducer,
+        home: homeReducer,
+        map: mapReducer,
+        project: projectReducer,
+        spot: spotReducer,
+        user: userReducer,
+      },
+    });
+    let spotsApi;
+    const Probe = () => {
+      spotsApi = useSpots();
+      return null;
+    };
+    ReactTestRenderer.act(() => {
+      ReactTestRenderer.create(<Provider store={store}><Probe/></Provider>);
+    });
+    return spotsApi;
+  };
+  const getIds = spotsToList => spotsToList.map(spot => spot.properties.id);
+
+  it('counts opening a sample as viewing its parent, right after the sample', () => {
+    const spotsApi = renderSpotsApi([sampleId, otherId]);
+    expect(getIds(spotsApi.getRecentSpots())).toEqual([sampleId, parentId, otherId]);
+    expect(getIds(spotsApi.sortSpotsByRecentlyViewed([other, parent]))).toEqual([parentId, otherId]);
+  });
+
+  it('keeps a parent viewed more recently than its sample in its own place', () => {
+    const spotsApi = renderSpotsApi([parentId, otherId, sampleId]);
+    expect(getIds(spotsApi.getRecentSpots())).toEqual([parentId, otherId, sampleId]);
+  });
+});
+
 // discardSpot is a hook function rather than a reducer, so it is exercised through a probe component holding a
 // real store - what matters is the state it leaves behind, not which actions it dispatched to get there.
 describe('discardSpot', () => {
@@ -168,7 +231,7 @@ describe('discardSpot', () => {
       project: {
         modified_timestamp: 1,
         preferences: {spot_prefix: 'Spot ', starting_number_for_spot: 9},
-        reports: [{id: 'r1', name: 'Report 1', spots: [spotId]}],
+        reports: [{id: 'r1', name: 'Memo 1', spots: [spotId]}],
         tags: [{id: 't1', name: 'Tag 1', spots: [spotId], type: 'concept'}],
       },
       selectedTag: {},
@@ -230,7 +293,7 @@ describe('discardSpot', () => {
     expect(state.project.project.tags[0].spots).toBeUndefined();
   });
 
-  it('takes the Spot out of any report', () => {
+  it('takes the Spot out of any memo', () => {
     const state = discard(spot, 8);
     expect(state.project.project.reports[0].spots).toBeUndefined();
   });
@@ -271,7 +334,7 @@ describe('discardSpot', () => {
   });
 
   // Without a target dataset nothing is filed anywhere, so there may be no references to take back
-  it('discards a Spot that is in no dataset, tag or report', () => {
+  it('discards a Spot that is in no dataset, tag or memo', () => {
     const preloadedState = getPreloadedState();
     preloadedState.project.datasets = {};
     preloadedState.project.project.reports = undefined;

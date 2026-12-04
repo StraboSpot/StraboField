@@ -20,7 +20,7 @@ export const MAIN_MENU_ITEMS = {
     TAGS: 'Tags',
     GEOLOGIC_UNITS: 'Geologic Units',
     STRAT_SECTIONS: 'Stratigraphic Sections',
-    REPORTS: 'Memos',
+    MEMOS: 'Memos',
     DAILY_NOTES: 'Daily Notes',
   },
   MAPS: {
@@ -91,7 +91,7 @@ export const SIDE_PANEL_VIEWS = {
   OFFLINE_MAP_DETAILS: 'offlineMapDetails',
   OPEN_PROJECT: 'Open Project',
   TAG_ADD_REMOVE_FEATURES: 'add remove tag features',
-  TAG_ADD_REMOVE_REPORTS: 'add remove tag reports',
+  TAG_ADD_REMOVE_MEMOS: 'add remove tag memos',
   TAG_ADD_REMOVE_SAMPLE_SPOTS: 'add remove tag sample spots',
   TAG_ADD_REMOVE_SPOTS: 'add remove tag spots',
   TAG_DETAIL: 'tag detail',

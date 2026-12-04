@@ -49,9 +49,9 @@ const TagDetailSidePanel = ({openNotebookPanel, openSpotInNotebook}) => {
 
   // The memo modal is rendered at the app level off activeModal, so it opens over the panel as it does from the
   // Memos list
-  const openReport = (report) => {
-    dispatch(setModalValues(report));
-    dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.REPORTS}));
+  const openMemo = (memo) => {
+    dispatch(setModalValues(memo));
+    dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.MEMOS}));
   };
 
   /* View */
@@ -69,8 +69,8 @@ const TagDetailSidePanel = ({openNotebookPanel, openSpotInNotebook}) => {
           addRemoveFeatures={() => {
             dispatch(setSidePanelVisible({bool: true, view: SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_FEATURES}));
           }}
-          addRemoveReports={() => {
-            dispatch(setSidePanelVisible({bool: true, view: SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_REPORTS}));
+          addRemoveMemos={() => {
+            dispatch(setSidePanelVisible({bool: true, view: SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_MEMOS}));
           }}
           addRemoveSampleSpots={() => {
             dispatch(setSidePanelVisible({bool: true, view: SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_SAMPLE_SPOTS}));
@@ -80,7 +80,7 @@ const TagDetailSidePanel = ({openNotebookPanel, openSpotInNotebook}) => {
           }}
           openDetailModal={openDetailModal}
           openFeatureDetail={openFeatureDetail}
-          openReport={openReport}
+          openMemo={openMemo}
           openSpot={async (spot) => {
             if (hasUnsavedPageChanges() && !await confirmLeavePage()) return;
             dispatch(setSelectedSpot(spot));
