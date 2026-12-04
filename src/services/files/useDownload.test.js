@@ -10,7 +10,7 @@ import homeReducer from '../../modules/home/home.slice';
 import {CUSTOM_MAP_SOURCES} from '../../modules/maps/custom-maps/customMaps.constants';
 import mapReducer from '../../modules/maps/maps.slice';
 import projectReducer, {addedProjectFromServer} from '../../modules/project/projects.slice';
-import spotReducer from '../../modules/spots/spots.slice';
+import spotReducer, {editedSpotProperties} from '../../modules/spots/spots.slice';
 import listenerMiddleware from '../../store/listenerMiddleware';
 import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps';
 
@@ -253,6 +253,22 @@ describe('an auto sync pull alongside a download', () => {
     const {project, spot} = store.getState();
     expect(Object.keys(project.datasets)).toEqual(['22']);
     expect(Object.keys(spot.spots)).toEqual(['2']);
+  });
+
+  // The edit queues the dataset for upload, so the pull must leave its Spots as well as its properties alone
+  it('keeps a Spot edited here while the pull was fetching', async () => {
+    const pullSpots = deferred();
+    mockServer.getDatasetSpots.mockImplementation(() => pullSpots.promise);
+    const {getHook, store} = renderHook();
+    await ReactTestRenderer.act(async () => {
+      const pulling = getHook().applyServerDownloads([pulledDataset]);
+      store.dispatch(editedSpotProperties({field: 'name', spotId: 1, value: 'Edited here'}));
+      pullSpots.resolve({features: [makeSpot(1, 'From server')]});
+      await pulling;
+    });
+    const {connections, spot} = store.getState();
+    expect(spot.spots[1].properties.name).toBe('Edited here');
+    expect(connections.pendingUploadDatasetIds.map(String)).toEqual(['12']);
   });
 });
 

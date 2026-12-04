@@ -366,23 +366,23 @@ const useDownload = () => {
       const buffer = {datasets: {}, spots: []};
       await doGetDatasetSpots(staleDatasets, encodedLogin, buffer);
       if (!isSameProjectOpen()) return;
-      dispatch(addedSpotsFromServer(buffer.spots));
-      // Re-read live pending ids: a local edit may have queued one of these while downloading.
+      // Re-read live pending ids: a local edit may have queued one of these while downloading, and its Spots stay too
       const livePendingIds = store.getState().connections.pendingUploadDatasetIds.map(String);
+      const datasetsToApply = staleDatasets.filter(serverDataset => !livePendingIds.includes(String(serverDataset.id)));
+      const spotIdsToApply = datasetsToApply.flatMap(serverDataset => buffer.datasets[serverDataset.id]?.spotIds ?? []);
+      dispatch(addedSpotsFromServer(buffer.spots.filter(spot => spotIdsToApply.includes(spot.properties.id))));
       const appliedBaseTimestamps = {};
-      staleDatasets
-        .filter(serverDataset => !livePendingIds.includes(String(serverDataset.id)))
-        .forEach((serverDataset) => {
-          const timestamp = serverDataset.modified_timestamp || Date.now();
-          // FromServer variant so the merge doesn't re-flag the dataset for sync.
-          dispatch(addedDatasetFromServer({
-            ...serverDataset,
-            modified_timestamp: timestamp,
-            ...(buffer.datasets[serverDataset.id] || {}),
-          }));
-          // Local now matches the server for this dataset - record it as the new base.
-          appliedBaseTimestamps[serverDataset.id] = timestamp;
-        });
+      datasetsToApply.forEach((serverDataset) => {
+        const timestamp = serverDataset.modified_timestamp || Date.now();
+        // FromServer variant so the merge doesn't re-flag the dataset for sync.
+        dispatch(addedDatasetFromServer({
+          ...serverDataset,
+          modified_timestamp: timestamp,
+          ...(buffer.datasets[serverDataset.id] || {}),
+        }));
+        // Local now matches the server for this dataset - record it as the new base.
+        appliedBaseTimestamps[serverDataset.id] = timestamp;
+      });
       if (!isEmpty(appliedBaseTimestamps)) dispatch(setLastSyncedDatasetTimestamps(appliedBaseTimestamps));
       // Loads don't flag a device save (listenerMiddleware), but a pull lands in the open project, so save it too
       dispatch(setLocalSaveNeeded());
