@@ -12,12 +12,12 @@ import {PAGE_KEYS} from '../page/pageKeys.constants';
 import {setSelectedTag, updatedProject} from '../project/projects.slice';
 import {TAG_TYPES} from '../tags/tags.constants';
 
-const useReportModal = ({openSpotInNotebook}) => {
+const useMemoModal = ({openSpotInNotebook}) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const report = useSelector(state => state.home.modalValues);
-  const reports = useSelector(state => state.project.project?.reports) || [];
+  const memo = useSelector(state => state.home.modalValues);
+  const memos = useSelector(state => state.project.project?.reports) || [];
   const {name: userName, straboUserId} = useSelector(state => state.user);
 
   const {submitAndShowErrors} = useForm();
@@ -26,14 +26,14 @@ const useReportModal = ({openSpotInNotebook}) => {
 
   const formRef = useRef(null);
 
-  const reportSpots = report?.spots ? JSON.parse(JSON.stringify(report?.spots)) : [];
-  const [checkedSpotsIds, setCheckedSpotsIds] = useState(reportSpots);
+  const memoSpots = memo?.spots ? JSON.parse(JSON.stringify(memo?.spots)) : [];
+  const [checkedSpotsIds, setCheckedSpotsIds] = useState(memoSpots);
 
-  const reportTags = report?.tags ? JSON.parse(JSON.stringify(report?.tags)) : [];
-  const [checkedTagsIds, setCheckedTagsIds] = useState(reportTags);
+  const memoTags = memo?.tags ? JSON.parse(JSON.stringify(memo?.tags)) : [];
+  const [checkedTagsIds, setCheckedTagsIds] = useState(memoTags);
 
-  const reportImages = report?.images ? JSON.parse(JSON.stringify(report?.images)) : [];
-  const [updatedImages, setUpdatedImages] = useState(reportImages);
+  const memoImages = memo?.images ? JSON.parse(JSON.stringify(memo?.images)) : [];
+  const [updatedImages, setUpdatedImages] = useState(memoImages);
 
   const [isFormDirty, setIsFormDirty] = useState(false);
 
@@ -41,19 +41,19 @@ const useReportModal = ({openSpotInNotebook}) => {
 
   // Whether there is anything to save, so a memo only opened to read offers Done rather than Update
   const hasUnsavedChanges = isFormDirty
-    || !isEqual(reportImages, updatedImages)
-    || !isEqual(reportSpots, checkedSpotsIds)
-    || !isEqual(reportTags, checkedTagsIds);
+    || !isEqual(memoImages, updatedImages)
+    || !isEqual(memoSpots, checkedSpotsIds)
+    || !isEqual(memoTags, checkedTagsIds);
 
-  const initialValues = isEmpty(report) ? {} : report;
+  const initialValues = isEmpty(memo) ? {} : memo;
 
   /* Side Effects */
 
   // Clear the values on the way out so the next memo doesn't open on top of this one's. The Memos page and this modal
-  // share the 'reports' key, so leftover values would otherwise show a saved memo's title, buttons and checked Spots
+  // share the 'memos' key, so leftover values would otherwise show a saved memo's title, buttons and checked Spots
   // when the modal reopens to create a new one.
   useEffect(() => {
-    console.log('UE useReportModal []');
+    console.log('UE useMemoModal []');
     return () => dispatch(setModalValues({}));
   }, []);
 
@@ -68,13 +68,13 @@ const useReportModal = ({openSpotInNotebook}) => {
       + 'Continue to the sample, press Add Data to Sample at the bottom of the notebook, then add it here.',
       [
         {text: 'Cancel', style: 'cancel'},
-        {text: 'Open Sample', onPress: () => checkReportChanged('Sample', () => goToSample(sample, parentSpot))},
+        {text: 'Open Sample', onPress: () => checkMemoChanged('Sample', () => goToSample(sample, parentSpot))},
       ],
       {cancelable: false},
     );
   };
 
-  const alertLeaveReport = (itemText, cont) => {
+  const alertLeaveMemo = (itemText, cont) => {
     alert(
       'Leave Memo',
       'Are you sure you want to close this memo and open the selected ' + itemText + '?',
@@ -83,10 +83,10 @@ const useReportModal = ({openSpotInNotebook}) => {
     );
   };
 
-  const checkReportChanged = (itemText, go) => {
-    const isImageObjChanged = !isEqual(reportImages, updatedImages);
-    const isSpotsObjChanged = !isEqual(reportSpots, checkedSpotsIds);
-    const isTagsObjChanged = !isEqual(reportTags, checkedTagsIds);
+  const checkMemoChanged = (itemText, go) => {
+    const isImageObjChanged = !isEqual(memoImages, updatedImages);
+    const isSpotsObjChanged = !isEqual(memoSpots, checkedSpotsIds);
+    const isTagsObjChanged = !isEqual(memoTags, checkedTagsIds);
     if (isFormDirty || isImageObjChanged || isSpotsObjChanged || isTagsObjChanged) {
       alert(
         'Unsaved Changes',
@@ -99,7 +99,7 @@ const useReportModal = ({openSpotInNotebook}) => {
           {
             text: 'Yes',
             onPress: async () => {
-              if (await saveReport()) go();
+              if (await saveMemo()) go();
             },
           },
         ],
@@ -136,40 +136,40 @@ const useReportModal = ({openSpotInNotebook}) => {
     else dispatch(setMenuSelectionPage({name: MAIN_MENU_ITEMS.PROJECT_DATA.TAGS}));
   };
 
-  const handleSpotPressedCont = spot => checkReportChanged(getSpotLabel(spot), () => goToSpot(spot));
+  const handleSpotPressedCont = spot => checkMemoChanged(getSpotLabel(spot), () => goToSpot(spot));
 
-  const handleTagPressedCont = tag => checkReportChanged('Tag', () => goToTag(tag));
+  const handleTagPressedCont = tag => checkMemoChanged('Tag', () => goToTag(tag));
 
   // Reports whether the memo was saved. A save refused for a field in error has already alerted about it, so the
   // caller stays where it is for that field to be fixed rather than carrying on and losing the edit.
-  const saveReport = async () => {
+  const saveMemo = async () => {
     try {
-      console.log('Saving report ...');
-      let {values: editedReport} = await submitAndShowErrors(formRef.current);
-      if (!editedReport.id) editedReport.id = getNewUUID();
+      console.log('Saving memo ...');
+      let {values: editedMemo} = await submitAndShowErrors(formRef.current);
+      if (!editedMemo.id) editedMemo.id = getNewUUID();
       // Stamped once, on the first save - an edit by anyone else leaves the original author in place
-      if (!editedReport.straboUserId || !editedReport.created_by) {
-        editedReport.straboUserId = straboUserId;
-        editedReport.created_by = userName;
+      if (!editedMemo.straboUserId || !editedMemo.created_by) {
+        editedMemo.straboUserId = straboUserId;
+        editedMemo.created_by = userName;
       }
       // A memo made before created_timestamp existed has its creation time in its old numeric id
-      if (!editedReport.created_timestamp) {
-        editedReport.created_timestamp = getTimestampFromId(editedReport.id) || Date.now();
+      if (!editedMemo.created_timestamp) {
+        editedMemo.created_timestamp = getTimestampFromId(editedMemo.id) || Date.now();
       }
-      editedReport.modified_timestamp = Date.now();
-      editedReport.images = updatedImages;
-      editedReport.spots = checkedSpotsIds;
-      editedReport.tags = checkedTagsIds;
-      const updatedReports = [...reports];
+      editedMemo.modified_timestamp = Date.now();
+      editedMemo.images = updatedImages;
+      editedMemo.spots = checkedSpotsIds;
+      editedMemo.tags = checkedTagsIds;
+      const updatedMemos = [...memos];
       // Saving an edit must leave the memo where it is, so write it back into its own place in the list
-      const i = updatedReports.findIndex(r => r.id === editedReport.id);
-      if (i === -1) updatedReports.push({...editedReport});
-      else updatedReports.splice(i, 1, {...editedReport});
-      dispatch(updatedProject({field: 'reports', value: updatedReports}));
+      const i = updatedMemos.findIndex(m => m.id === editedMemo.id);
+      if (i === -1) updatedMemos.push({...editedMemo});
+      else updatedMemos.splice(i, 1, {...editedMemo});
+      dispatch(updatedProject({field: 'reports', value: updatedMemos}));
       return true;
     }
     catch (err) {
-      console.error('Error saving report data', err);
+      console.error('Error saving memo data', err);
       return false;
     }
   };
@@ -180,12 +180,12 @@ const useReportModal = ({openSpotInNotebook}) => {
     if (!isEmpty(updatedImages)) return 'Remove all images from this memo before deleting.';
   };
 
-  const confirmCloseModal = () => checkReportChanged(null, closeModal);
+  const confirmCloseModal = () => checkMemoChanged(null, closeModal);
 
-  const deleteReport = () => {
+  const deleteMemo = () => {
     closeModal();
-    const updatedReports = reports.filter(r => r.id !== report.id);
-    dispatch(updatedProject({field: 'reports', value: updatedReports}));
+    const updatedMemos = memos.filter(m => m.id !== memo.id);
+    dispatch(updatedProject({field: 'reports', value: updatedMemos}));
   };
 
   // The picker lists every sample, so the ones a memo cannot hold yet are visible rather than quietly missing
@@ -195,7 +195,7 @@ const useReportModal = ({openSpotInNotebook}) => {
   };
 
   const handleSavePressed = async () => {
-    if (await saveReport()) closeModal();
+    if (await saveMemo()) closeModal();
   };
 
   const handleSpotChecked = (spotId) => {
@@ -204,7 +204,7 @@ const useReportModal = ({openSpotInNotebook}) => {
     else setCheckedSpotsIds([...checkedSpotsIds, spotId]);
   };
 
-  const handleSpotPressed = spot => alertLeaveReport(getSpotLabel(spot), () => handleSpotPressedCont(spot));
+  const handleSpotPressed = spot => alertLeaveMemo(getSpotLabel(spot), () => handleSpotPressedCont(spot));
 
   const handleTagChecked = (tagId) => {
     console.log('Tag', tagId, checkedTagsIds);
@@ -212,14 +212,14 @@ const useReportModal = ({openSpotInNotebook}) => {
     else setCheckedTagsIds([...checkedTagsIds, tagId]);
   };
 
-  const handleTagPressed = tag => alertLeaveReport('Tag', () => handleTagPressedCont(tag));
+  const handleTagPressed = tag => alertLeaveMemo('Tag', () => handleTagPressedCont(tag));
 
   return {
     checkedSpotsIds,
     checkedTagsIds,
     checkIsSafeDelete,
     confirmCloseModal,
-    deleteReport,
+    deleteMemo,
     formRef,
     handleSampleChecked,
     handleSavePressed,
@@ -235,4 +235,4 @@ const useReportModal = ({openSpotInNotebook}) => {
   };
 };
 
-export default useReportModal;
+export default useMemoModal;

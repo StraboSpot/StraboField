@@ -1,7 +1,7 @@
 import React, {forwardRef, useEffect, useState} from 'react';
 import {Text, View} from 'react-native';
 
-import {REPORT_FORM_NAME, REPORT_MAIN_FORM_KEYS} from './reports.constants';
+import {MEMO_FORM_NAME, MEMO_MAIN_FORM_KEYS} from './memos.constants';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import Form from '../form/Form';
 import FormikWrapper from '../form/FormikWrapper';
@@ -16,7 +16,7 @@ const DirtyReporter = ({isDirty, onDirtyChange}) => {
   return null;
 };
 
-const ReportForm = forwardRef(({initialValues, isReadOnly, onDirtyChange, setIsFormInvalid}, formRef) => {
+const MemoForm = forwardRef(({initialValues, isReadOnly, onDirtyChange, setIsFormInvalid}, formRef) => {
   /* Data Hooks */
   const {getRelevantFields, getSurvey} = useForm();
 
@@ -26,9 +26,9 @@ const ReportForm = forwardRef(({initialValues, isReadOnly, onDirtyChange, setIsF
 
   /* Derived Variables */
 
-  const survey = getSurvey(REPORT_FORM_NAME);
+  const survey = getSurvey(MEMO_FORM_NAME);
 
-  const mainFormKeysFields = REPORT_MAIN_FORM_KEYS.map(k => survey.find(f => f.name === k));
+  const mainFormKeysFields = MEMO_MAIN_FORM_KEYS.map(k => survey.find(f => f.name === k));
 
   /* Event Handlers */
 
@@ -51,7 +51,7 @@ const ReportForm = forwardRef(({initialValues, isReadOnly, onDirtyChange, setIsF
         <Text style={{textAlign: 'center'}}>This is a placeholder for the subform</Text>
         <Form
           {...formProps}
-          formName={REPORT_FORM_NAME}
+          formName={MEMO_FORM_NAME}
           setFieldValueOverride={setFieldValueAndCloseChoices}
           surveyFragment={relevantFields}
         />
@@ -63,7 +63,7 @@ const ReportForm = forwardRef(({initialValues, isReadOnly, onDirtyChange, setIsF
 
   return (
     <FormikWrapper
-      formName={REPORT_FORM_NAME}
+      formName={MEMO_FORM_NAME}
       initialValues={initialValues}
       innerRef={formRef}
       setIsFormInvalid={setIsFormInvalid}
@@ -73,7 +73,7 @@ const ReportForm = forwardRef(({initialValues, isReadOnly, onDirtyChange, setIsF
           <DirtyReporter isDirty={formProps.dirty} onDirtyChange={onDirtyChange}/>
           <Form
             {...formProps}
-            formName={REPORT_FORM_NAME}
+            formName={MEMO_FORM_NAME}
             isReadOnly={isReadOnly}
             surveyFragment={mainFormKeysFields}
           />
@@ -84,4 +84,4 @@ const ReportForm = forwardRef(({initialValues, isReadOnly, onDirtyChange, setIsF
   );
 });
 
-export default ReportForm;
+export default MemoForm;

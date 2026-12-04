@@ -3,31 +3,31 @@ import {FlatList} from 'react-native';
 
 import {useDispatch, useSelector} from 'react-redux';
 
-import {getReportsAtSpot, getReportsToList} from './reports.helpers';
-import ReportsListItem from './ReportsListItem';
+import {getMemosAtSpot, getMemosToList} from './memos.helpers';
+import MemosListItem from './MemosListItem';
 import FlatListItemSeparator from '../../shared/ui/FlatListItemSeparator';
 import ListEmptyText from '../../shared/ui/ListEmptyText';
 import {setActiveModal, setModalValues} from '../home/home.slice';
 import {setNotebookPageVisible} from '../notebook-panel/notebook.slice';
 import {MODAL_KEYS} from '../page/pageKeys.constants';
 
-const ReportsOverview = ({page}) => {
+const MemosOverview = ({page}) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const reports = useSelector(state => state.project.project?.reports) || [];
+  const memos = useSelector(state => state.project.project?.reports) || [];
   const spot = useSelector(state => state.spot.selectedSpot);
   const {straboUserId} = useSelector(state => state.user);
 
   /* Derived Variables */
 
-  const reportsToList = getReportsToList(getReportsAtSpot(reports, spot.properties.id), straboUserId);
+  const memosToList = getMemosToList(getMemosAtSpot(memos, spot.properties.id), straboUserId);
 
   /* Event Handlers */
 
-  const onReportPressed = (report) => {
-    dispatch(setModalValues(report));
-    dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.REPORTS}));
+  const onMemoPressed = (memo) => {
+    dispatch(setModalValues(memo));
+    dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.MEMOS}));
   };
 
   /* View */
@@ -38,17 +38,17 @@ const ReportsOverview = ({page}) => {
       ListEmptyComponent={
         <ListEmptyText onPress={() => dispatch(setNotebookPageVisible(page.key))} text={'No Memos'}/>
       }
-      data={reportsToList}
-      keyExtractor={report => report.id}
+      data={memosToList}
+      keyExtractor={memo => memo.id}
       renderItem={({item}) => (
-        <ReportsListItem
+        <MemosListItem
           doShowTags={true}
-          onPress={() => onReportPressed(item)}
-          report={item}
+          memo={item}
+          onPress={() => onMemoPressed(item)}
         />
       )}
     />
   );
 };
 
-export default ReportsOverview;
+export default MemosOverview;

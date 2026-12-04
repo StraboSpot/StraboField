@@ -2,13 +2,13 @@ import React from 'react';
 
 import {useDispatch, useSelector} from 'react-redux';
 
-import ReportsList from './ReportsList';
+import MemosList from './MemosList';
 import AddButton from '../../shared/ui/buttons/AddButton';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import {setActiveModal, setModalValues} from '../home/home.slice';
 import {MODAL_KEYS} from '../page/pageKeys.constants';
 
-const ReportsListModal = () => {
+const MemosListModal = () => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
@@ -16,9 +16,9 @@ const ReportsListModal = () => {
 
   /* Logic Helpers */
 
-  const addReport = () => {
+  const addMemo = () => {
     dispatch(setModalValues({spots: selectedSpots.map(s => s.properties.id)}));
-    dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.REPORTS}));
+    dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.MEMOS}));
   };
 
   /* View */
@@ -29,10 +29,10 @@ const ReportsListModal = () => {
       showCancelButton={false}
       showCloseButton={true}
     >
-      <AddButton onPress={addReport} title={'Create New Memo'}/>
-      <ReportsList isCheckedList/>
+      <AddButton onPress={addMemo} title={'Create New Memo'}/>
+      <MemosList isCheckedList/>
     </ModalWrapper>
   );
 };
 
-export default ReportsListModal;
+export default MemosListModal;

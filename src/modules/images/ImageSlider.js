@@ -64,7 +64,7 @@ const ImageSlider = ({route, navigation}) => {
       if (!memo) return; // Deleted or synced away since the slider opened
       navigation.popTo('HomeScreen');
       dispatch(setModalValues(memo));
-      dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.REPORTS}));
+      dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.MEMOS}));
     }
     else {
       navigation.popTo('HomeScreen', {pageKey: PAGE_KEYS.OVERVIEW});

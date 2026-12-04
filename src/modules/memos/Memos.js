@@ -3,13 +3,13 @@ import {View} from 'react-native';
 
 import {useDispatch} from 'react-redux';
 
-import ReportsList from './ReportsList';
+import MemosList from './MemosList';
 import AddButton from '../../shared/ui/buttons/AddButton';
 import {setActiveModal, setModalValues} from '../home/home.slice';
 import {MODAL_KEYS} from '../page/pageKeys.constants';
 
-const Reports = () => {
-  console.log('Rendering Reports...');
+const Memos = () => {
+  console.log('Rendering Memos...');
 
   /* Data Hooks */
 
@@ -17,19 +17,19 @@ const Reports = () => {
 
   /* Logic Helpers */
 
-  const addReport = () => {
+  const addMemo = () => {
     dispatch(setModalValues({}));
-    dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.REPORTS}));
+    dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.MEMOS}));
   };
 
   /* View */
 
   return (
     <View style={{flex: 1}}>
-      <AddButton onPress={addReport} title={'Create New Memo'}/>
-      <ReportsList/>
+      <AddButton onPress={addMemo} title={'Create New Memo'}/>
+      <MemosList/>
     </View>
   );
 };
 
-export default Reports;
+export default Memos;

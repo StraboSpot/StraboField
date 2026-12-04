@@ -1,8 +1,8 @@
-export const PICKER_KEYS = {SPOTS: 'spots', IMAGES: 'images', SAMPLES: 'samples', REPORTS: 'reports'};
+export const PICKER_KEYS = {SPOTS: 'spots', IMAGES: 'images', SAMPLES: 'samples', MEMOS: 'memos'};
 
 export const PICKER_LABELS = {
   [PICKER_KEYS.SPOTS]: 'SPOTS LISTS',
   [PICKER_KEYS.SAMPLES]: 'SAMPLES',
   [PICKER_KEYS.IMAGES]: 'IMAGE GALLERY',
-  [PICKER_KEYS.REPORTS]: 'MEMOS',
+  [PICKER_KEYS.MEMOS]: 'MEMOS',
 };
