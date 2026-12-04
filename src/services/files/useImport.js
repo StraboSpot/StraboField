@@ -2,7 +2,12 @@ import {subscribe, unzip} from 'react-native-zip-archive';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {APP_DIRECTORIES} from './directories.constants';
-import {resetSyncState, setLocalSaveNeeded} from '../../modules/connections/connections.slice';
+import {
+  addPendingDatasetId,
+  resetSyncState,
+  setLocalSaveNeeded,
+  setProjectSyncNeeded,
+} from '../../modules/connections/connections.slice';
 import {
   addedStatusMessage,
   clearedStatusMessages,
@@ -298,7 +303,12 @@ const useImport = () => {
     dispatch(addedDatasets(merged.datasets));
     dispatch(addedProject(merged.project));
     dispatch(addedCustomMapsFromBackup(merged.customMaps));
-    // A load is not a local edit, but this is one the student has to save and upload
+    // Dispatched as loads, so nothing above was queued for sync, but this is a change the student has to save and
+    // upload: flag the project and every dataset the merge added or changed, as an edit would
+    Object.keys(merged.datasets).forEach((id) => {
+      if (merged.datasets[id] !== projectState.datasets[id]) dispatch(addPendingDatasetId(id));
+    });
+    dispatch(setProjectSyncNeeded());
     dispatch(setLocalSaveNeeded());
     dispatch(removedLastStatusMessage());
     dispatch(addedStatusMessage('Project data merged.'));
