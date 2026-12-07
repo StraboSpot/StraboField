@@ -1,4 +1,4 @@
-import {useCallback, useContext, useEffect, useRef} from 'react';
+import {useContext, useEffect, useRef} from 'react';
 import {AppState, Platform} from 'react-native';
 
 import {useDispatch, useSelector} from 'react-redux';
@@ -39,12 +39,15 @@ const useAutoSync = () => {
 
   const isSyncingRef = useRef(false);
   const prevOnlineRef = useRef(false);
+  // The functions trySync calls carry the login they were made with, which signing in again changes on its own, so
+  // the listener and the timer call the latest trySync rather than the one they started with
+  const trySyncRef = useRef(null);
 
   /* Internal Functions */
 
   const SYNC_INTERVAL_MS = syncFrequency * 60 * 1000;
 
-  const trySync = useCallback(async () => {
+  const trySync = async () => {
     // Capture live: this cycle may have been triggered by the user pressing "Sync Now", which works with auto sync off
     const isManualSync = store.getState().connections.isManualSyncRequested;
     // Waits out a map edit or interval drag. A map edit saves whole copies of its Spots taken when it began, so a Spot
@@ -118,16 +121,8 @@ const useAutoSync = () => {
       dispatch(setAutoSyncing(false));
       isSyncingRef.current = false;
     }
-  }, [
-    connectionType,
-    isOnline,
-    isPendingImagesChanges,
-    isProjectSyncNeeded,
-    isWifiOnlyForImages,
-    pendingIds,
-    projectId,
-    syncFrequency,
-  ]);
+  };
+  trySyncRef.current = trySync;
 
   /* Side Effects */
 
@@ -140,18 +135,15 @@ const useAutoSync = () => {
   // Sync when app comes to foreground
   useEffect(() => {
     const sub = AppState.addEventListener('change', (appState) => {
-      if (appState === 'active') trySync();
+      if (appState === 'active') trySyncRef.current();
     });
     return () => sub.remove();
-  }, [trySync]);
+  }, []);
 
   // Initialize or clear schedule when frequency or online status changes
   useEffect(() => {
     dispatch(setNextAutoSyncTime(isOnline && SYNC_INTERVAL_MS ? Date.now() + SYNC_INTERVAL_MS : null));
   }, [isOnline, syncFrequency]);
-
-  const trySyncRef = useRef(trySync);
-  trySyncRef.current = trySync;
 
   // Fire sync when scheduled time arrives, then reschedule
   useEffect(() => {

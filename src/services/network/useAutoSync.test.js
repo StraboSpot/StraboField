@@ -1,4 +1,5 @@
 import React from 'react';
+import {AppState} from 'react-native';
 
 import {combineReducers, configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
@@ -10,6 +11,7 @@ import homeReducer from '../../modules/home/home.slice';
 import {MapEditContext} from '../../modules/maps/MapEditContext';
 import mapReducer from '../../modules/maps/maps.slice';
 import projectReducer, {addedProjectFromServer} from '../../modules/project/projects.slice';
+import userReducer, {setUserData} from '../../modules/user/userProfile.slice';
 
 const mockDownload = {applyServerDownloads: jest.fn(), classifyServerDatasets: jest.fn()};
 const mockUpload = {uploadDatasetsByIds: jest.fn(), uploadProject: jest.fn()};
@@ -17,9 +19,13 @@ let mockIsManualUploadRunning;
 let mockStore;
 let renderer;
 
+// Each render's functions carry the login of that render, as the real ones do
 jest.mock('../files/useDownload', () => ({
   __esModule: true,
-  default: () => mockDownload,
+  default: () => {
+    const encodedLogin = require('react-redux').useSelector(state => state.user.encoded_login);
+    return {...mockDownload, classifyServerDatasets: () => mockDownload.classifyServerDatasets(encodedLogin)};
+  },
   isDownloadRunning: () => false,
 }));
 jest.mock('../files/useUpload', () => ({
@@ -43,12 +49,14 @@ const renderHook = ({isMapEditing = false, isProjectSyncNeeded = false} = {}) =>
       },
       map: mapReducer(undefined, {type: 'init'}),
       project: {...projectReducer(undefined, {type: 'init'}), project: {id: 1, modified_timestamp: 1}},
+      user: {...userReducer(undefined, {type: 'init'}), encoded_login: 'old login'},
     },
     reducer: combineReducers({
       connections: connectionsReducer,
       home: homeReducer,
       map: mapReducer,
       project: projectReducer,
+      user: userReducer,
     }),
   });
   mockStore = store;
@@ -93,6 +101,20 @@ it('waits while a manual upload runs', async () => {
   mockIsManualUploadRunning = true;
   await renderHook();
   expect(mockDownload.classifyServerDatasets).not.toHaveBeenCalled();
+});
+
+// Signing in again after a 401 changes only the login, none of what else the sync reads
+it('syncs with the login from signing in again', async () => {
+  await renderHook();
+  await ReactTestRenderer.act(async () => {
+    mockStore.dispatch(setUserData({encoded_login: 'new login'}));
+  });
+  // The listener in place now, as the app coming to the foreground would call it
+  const onAppStateChange = AppState.addEventListener.mock.calls.filter(([type]) => type === 'change').at(-1)[1];
+  await ReactTestRenderer.act(async () => {
+    await onAppStateChange('active');
+  });
+  expect(mockDownload.classifyServerDatasets.mock.calls.map(([login]) => login)).toEqual(['old login', 'new login']);
 });
 
 // What the server was checked against belongs to the project that was open, so none of it may land on the new one
