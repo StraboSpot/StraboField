@@ -14,6 +14,7 @@ import OrientationDirector
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
 
         SentryCorruptReportGuard.install()
+        startSentry()
 
         let delegate = ReactNativeDelegate()
         let factory = ExpoReactNativeFactory(delegate: delegate)
@@ -30,6 +31,24 @@ import OrientationDirector
 
     override func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         return SharedOrientationDirectorImpl.shared.supportedInterfaceOrientations
+    }
+
+    // Starts Sentry before React Native, from sentry.options.json, so a crash while the app launches is reported.
+    // Release and dist match what App.js reports (RELEASE_NAME and the build number), so these events land in the
+    // same release as JS errors. Without the options file there's no DSN, and Sentry skips this and starts from JS.
+    private func startSentry() {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? ""
+        let build = info?["CFBundleVersion"] as? String ?? ""
+        RNSentrySDK.start { options in
+            options.releaseName = "org.strabospot2-\(version)"
+            options.dist = build
+            #if DEBUG
+            options.environment = "development"
+            #else
+            options.environment = "production"
+            #endif
+        }
     }
 }
 

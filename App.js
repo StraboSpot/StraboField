@@ -38,6 +38,8 @@ const sentryOptions = {
 
 if (Platform.OS === 'web') Sentry.init(sentryOptions);
 else {
+  // The native SDK starts before this, from sentry.options.json (scripts/write-sentry-options.js), and in a release
+  // build this call no longer restarts it. Change a native option here and there too.
   Sentry.init({
     ...sentryOptions,
     enableNative: true,

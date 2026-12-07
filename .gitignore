@@ -72,6 +72,8 @@ yarn-error.log
 
 # Sentry configuration file
 sentry.properties
+# Holds the DSN from env.json; written by scripts/write-sentry-options.js
+sentry.options.json
 
 # Yarn
 .yarn/*
