@@ -5,7 +5,7 @@ import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
 import useDownload, {isDownloadRunning} from './useDownload';
-import connectionsReducer from '../../modules/connections/connections.slice';
+import connectionsReducer, {setAutoSyncing} from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import {CUSTOM_MAP_SOURCES} from '../../modules/maps/custom-maps/customMaps.constants';
 import mapReducer from '../../modules/maps/maps.slice';
@@ -34,7 +34,9 @@ jest.mock('../device/useDevice', () => () => mockDevice);
 jest.mock('../../shared/ui/alert', () => (...args) => mockAlert(...args));
 jest.mock('../../modules/images/useImages', () => () => ({gatherNeededImages: async () => undefined}));
 jest.mock('../../modules/project/useProject', () => () => ({createDataset: () => mockNewDataset}));
-jest.mock('../../store/ConfigureStore', () => ({store: {getState: () => mockStore.getState()}}));
+jest.mock('../../store/ConfigureStore', () => ({
+  store: {getState: () => mockStore.getState(), subscribe: listener => mockStore.subscribe(listener)},
+}));
 jest.mock('../../shared/ui/modals/modal.constants', () => ({
   ...jest.requireActual('../../shared/ui/modals/modal.constants'),
   MODAL_TRANSITION_DELAY: 0,
@@ -202,6 +204,24 @@ it('keeps the dataset made for a project with none', async () => {
   expect(project.activeDatasetsIds).toEqual([99]);
   expect(project.targetDatasetId).toBe(99);
   expect(store.getState().connections.isLocalSaveNeeded).toBe(true);
+});
+
+// What a running sync fetched belongs to the project before the download, and a download of the same project would
+// pass its check that the project is still open
+it('waits for a running auto sync to finish before downloading', async () => {
+  const preloadedState = getPreloadedState();
+  preloadedState.connections.isAutoSyncing = true;
+  const {getHook, store} = renderHook(preloadedState);
+  await ReactTestRenderer.act(async () => {
+    const downloading = getHook().initializeDownload({id: 2, name: 'From server'});
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(mockServer.getProject).not.toHaveBeenCalled();
+    expect(isDownloadRunning()).toBe(true);
+    store.dispatch(setAutoSyncing(false));
+    await downloading;
+  });
+  expect(mockServer.getProject).toHaveBeenCalledTimes(1);
+  expect(store.getState().project.project.id).toBe(2);
 });
 
 // Auto sync pulls with the same Spot fetching a download uses, while a download can be under way

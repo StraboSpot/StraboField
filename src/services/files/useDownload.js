@@ -115,6 +115,16 @@ const useDownload = () => {
       ]);
   });
 
+  // A sync's results are checked only against the open project's id, which a download of the same project keeps
+  const waitForAutoSyncToFinish = () => new Promise((resolve) => {
+    if (!store.getState().connections.isAutoSyncing) return resolve();
+    const unsubscribe = store.subscribe(() => {
+      if (store.getState().connections.isAutoSyncing) return;
+      unsubscribe();
+      resolve();
+    });
+  });
+
   // Collects into the download's own buffer unless given another, so an auto sync pull can't mix into a download
   const doGetDatasetSpots = async (datasets, encodedLoginScoped, buffer) => {
     if (datasets.length >= 1) {
@@ -502,6 +512,12 @@ const useDownload = () => {
       dispatch(openedProjectLoadStatusModal());
       if (hasSaved) dispatch(addedStatusMessage('Saved a backup of the current project to the device.'));
       if (hasFailed) dispatch(addedStatusMessage('Could not save a backup of the current project to the device.'));
+      // isDownloadInFlight already keeps a new sync from starting, so only one already running is waited out. The
+      // message stays: the sync can add its own meanwhile, so the last one is not necessarily this one.
+      if (store.getState().connections.isAutoSyncing) {
+        dispatch(addedStatusMessage('Waiting for the sync with the server to finish...'));
+        await waitForAutoSyncToFinish();
+      }
       dispatch(addedStatusMessage(`Downloading Project: ${projectName}`));
       const projectResponse = await downloadProject(selectedProject, encodedLoginScoped);
       const datasetSelection = await downloadDatasets(selectedProject, encodedLoginScoped);
