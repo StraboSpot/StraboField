@@ -29,7 +29,7 @@ const useServerRequests = () => {
   /* Derived Variables */
 
   // URL Helpers
-  const {SPOT_CHECKIN, SPOT_CONVERSION, LOGIN, PHOTOS, REDIRECT_URI} = MACROSTRAT_PATHS;
+  const {CHECKINS, SPOT_CHECKIN, SPOT_CONVERSION, LOGIN, PHOTOS, REDIRECT_URI} = MACROSTRAT_PATHS;
   const baseUrl = endpoint && isSelected ? endpoint : STRABO_APIS.DB;
   const domain = endpoint && isSelected ? endpoint : STRABO_APIS.STRABO;
   const tilehost = STRABO_APIS.TILE_HOST;
@@ -78,6 +78,11 @@ const useServerRequests = () => {
     return postRequest(SPOT_CONVERSION, spot, null, {});
   };
 
+  // Rockd takes the token as a query parameter here
+  const getCheckinFromRockd = (checkinId, token) => (
+    getRequest(`${CHECKINS}?${new URLSearchParams({checkin_id: checkinId, token}).toString()}`)
+  );
+
   const getMacrostratData = (location) => {
     const params = {lng: location.coords[0].toFixed(4), lat: location.coords[1].toFixed(4)};
     return getRequest(`https://macrostrat.org/api/v2/mobile/point?${new URLSearchParams(params).toString()}`, null);
@@ -96,6 +101,9 @@ const useServerRequests = () => {
   const postCheckinToRockd = (spotCheckIn) => {
     return postRequest(SPOT_CHECKIN, spotCheckIn, null, {});
   };
+
+  // Posting a check-in with its checkin_id replaces that check-in, so this takes the whole check-in
+  const updateCheckinInRockd = checkin => postRequest(SPOT_CHECKIN, checkin, null, {});
 
   // type and id come from the check-in response's photos: 'checkin' for the cover, 'obs' for each observation
   const postCheckinImageToRockd = (type, id, imageBase64, token) => {
@@ -242,6 +250,7 @@ const useServerRequests = () => {
     getDatasets,
     getDatasetSpots,
     getImage,
+    getCheckinFromRockd,
     getMacrostratData,
     openMacrostratLogin,
     getMyMapsBbox,
@@ -261,6 +270,7 @@ const useServerRequests = () => {
     postPreparedProjectInstalled,
     registerUser,
     testCustomMapUrl,
+    updateCheckinInRockd,
     updateDataset,
     updateDatasetSpots,
     updateProfile,
