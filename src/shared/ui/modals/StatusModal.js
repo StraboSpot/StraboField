@@ -40,6 +40,9 @@ const StatusModal = () => {
   const isWebProjectLoad = Platform.OS === 'web' && isProjectLoad;
   const isShowingDatasetPreferences = isDatasetPreferencesSelected || (isWebProjectLoad && !isModalLoading && !isError);
   const isShowingStatusMessages = !isWebProjectLoad || isError;
+  // A web project load has nothing to show until it ends: its first one runs behind the loading splash screen, and only
+  // one with the app already on screen, such as after a hot reload, would show the spinner
+  const isWaitingForWebProjectLoad = isWebProjectLoad && isModalLoading;
   // A non-empty label means an offline-map import phase (unzipping or moving tiles) is running, so show the bar.
   const isImportingMaps = isModalLoading && !isEmpty(mapImportProgress?.label);
 
@@ -89,7 +92,7 @@ const StatusModal = () => {
       closeModal={closeModal}
       headerTitle={isShowingDatasetPreferences ? 'Dataset Preferences' : 'Status'}
       isLoading={isModalLoading && !isShowingDatasetPreferences}
-      isVisible={isStatusMessagesModalVisible}
+      isVisible={isStatusMessagesModalVisible && !isWaitingForWebProjectLoad}
       onActionPressed={closeModal}
       onCancelPress={closeModal}
       overlayStyleOverride={getOverlayStyle()}
