@@ -420,16 +420,18 @@ const useDownload = () => {
     }
   };
 
-  // Resolve a conflict by keeping the server's copy: pull that dataset and discard the local pending edit.
+  // Resolve a conflict by keeping the server's copy: pull that dataset and discard the local pending edit. Returns false
+  // when the server no longer has it, so there is no copy there to keep, for the caller to ask what to do instead.
   const keepServerConflict = async (datasetId) => {
-    if (!encodedLogin || isEmpty(project)) return;
+    if (!encodedLogin || isEmpty(project)) throw Error('Sign in to keep the server\'s copy.');
     const res = await getDatasets(project.id, encodedLogin);
     const serverDataset = (res?.datasets || []).find(dataset => String(dataset.id) === String(datasetId));
-    if (!serverDataset) return;
+    if (!serverDataset) return false;
     // Drop the pending flag first so applyServerDownloads will overwrite the dataset's properties.
     dispatch(removePendingDatasetId(datasetId));
     await applyServerDownloads([serverDataset]);
     dispatch(clearConflictedDatasetId(datasetId));
+    return true;
   };
 
   const downloadUserProfile = async (encodedLoginScoped = encodedLogin) => {

@@ -2,7 +2,7 @@ import React, {useState} from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 
 import {Button, Icon} from '@rn-vui/base';
-import {useSelector} from 'react-redux';
+import {useDispatch, useSelector} from 'react-redux';
 
 import {BACKUP_ICON_NAMES, ICON_TYPE} from './backup.constants';
 import useDownload from '../../../services/files/useDownload';
@@ -11,16 +11,22 @@ import commonStyles from '../../../shared/common.styles';
 import {PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE, WARNING_COLOR} from '../../../shared/styles.constants';
 import alert from '../../../shared/ui/alert';
 import SectionDivider from '../../../shared/ui/SectionDivider';
+import {clearConflictedDatasetId, removePendingDatasetId} from '../../connections/connections.slice';
+import useDeleteDataset from '../datasets/useDeleteDataset';
+import useProject from '../useProject';
 
 // Each dataset in conflict with Keep Device and Keep Server, shown by Resolve Conflicts and by an upload that found
 // conflicts before sending anything. onLastResolved runs once there are none left.
 const SyncConflictChoices = ({onLastResolved}) => {
   /* Data Hooks */
 
+  const dispatch = useDispatch();
   const conflictedDatasetIds = useSelector(state => state.connections.conflictedDatasetIds);
   const datasets = useSelector(state => state.project.datasets);
 
+  const {deleteDataset, getDatasetDeleteCheck} = useDeleteDataset();
   const {keepServerConflict} = useDownload();
+  const {isReadOnlyDataset} = useProject();
   const {keepDeviceConflict} = useUpload();
 
   /* Derived Variables */
@@ -40,7 +46,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
     setResolvingId(datasetId);
     try {
       if (keep === 'device') await keepDeviceConflict(datasetId);
-      else await keepServerConflict(datasetId);
+      else if (!await keepServerConflict(datasetId) && !await resolveDeletedOnServer(datasetId)) return;
       if (conflictCount <= 1) onLastResolved();
     }
     catch (err) {
@@ -50,6 +56,40 @@ const SyncConflictChoices = ({onLastResolved}) => {
     finally {
       setResolvingId(null);
     }
+  };
+
+  /* Logic Helpers */
+
+  // The server's copy the user chose to keep has since been deleted there, so they choose again: delete the dataset
+  // here too, or upload this copy to put it back. Returns whether the conflict was resolved.
+  const resolveDeletedOnServer = async (datasetId) => {
+    const dataset = datasets[datasetId];
+    if (!dataset) return clearDeletedDataset(datasetId);  // Deleted here too, so nothing is left to choose between
+    // A dataset that can't be deleted says why in a toast, which a modal would hide, so it is said here instead
+    const {readOnlyMessage} = getDatasetDeleteCheck(dataset);
+    const cantDeleteReason = isReadOnlyDataset(datasetId) ? `${dataset.name} is read only.` : readOnlyMessage;
+    const choice = await new Promise((resolve) => {
+      alert('Deleted on the Server',
+        `${dataset.name} has been deleted on the server, so there is no server copy to keep.`
+        + (cantDeleteReason ? ` It can't be deleted on this device: ${cantDeleteReason} Upload this device's copy to`
+            + ' put it back on the server?'
+          : ' Delete it on this device too, or upload this device\'s copy to put it back on the server?'),
+        [
+          {onPress: () => resolve('cancel'), style: 'cancel', text: 'Cancel'},
+          {onPress: () => resolve('upload'), text: 'Upload This Copy'},
+          ...(cantDeleteReason ? [] : [{onPress: () => resolve('delete'), style: 'destructive', text: 'Delete Here'}]),
+        ]);
+    });
+    if (choice === 'upload') await keepDeviceConflict(datasetId);
+    else if (choice === 'delete') return await deleteDataset(dataset) && clearDeletedDataset(datasetId);
+    return choice !== 'cancel';
+  };
+
+  // Only an edit queues a dataset, so a deleted one's own entries stay until taken off here
+  const clearDeletedDataset = (datasetId) => {
+    dispatch(removePendingDatasetId(datasetId));
+    dispatch(clearConflictedDatasetId(datasetId));
+    return true;
   };
 
   /* View */

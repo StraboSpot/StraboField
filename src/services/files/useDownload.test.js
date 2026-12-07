@@ -324,6 +324,36 @@ describe('an auto sync pull', () => {
   });
 });
 
+// With no server copy to keep, doing nothing would look like the conflict was resolved
+describe('keeping the server\'s copy over a conflict', () => {
+  const keepServer = async (getHook) => {
+    let isKept;
+    await ReactTestRenderer.act(async () => {
+      isKept = await getHook().keepServerConflict(12);
+    });
+    return isKept;
+  };
+
+  it('says so when the server no longer has the dataset, leaving the conflict', async () => {
+    const preloadedState = getPreloadedState();
+    preloadedState.connections.conflictedDatasetIds = ['12'];
+    preloadedState.connections.pendingUploadDatasetIds = ['12'];
+    const {getHook, store} = renderHook(preloadedState);
+    expect(await keepServer(getHook)).toBe(false);
+    expect(store.getState().connections.conflictedDatasetIds).toEqual(['12']);
+    expect(store.getState().connections.pendingUploadDatasetIds).toEqual(['12']);
+  });
+
+  it('takes the server\'s copy when it has one', async () => {
+    mockServer.getDatasets.mockResolvedValue({datasets: [{id: 12, modified_timestamp: 9, name: 'Open'}]});
+    const preloadedState = getPreloadedState();
+    preloadedState.connections.conflictedDatasetIds = ['12'];
+    const {getHook, store} = renderHook(preloadedState);
+    expect(await keepServer(getHook)).toBe(true);
+    expect(store.getState().connections.conflictedDatasetIds).toEqual([]);
+  });
+});
+
 // A My Maps entry is kept only once its tiles are found on the custom endpoint, which can take longer than the rest
 // of the download. Resolving the check on a later tick stands in for a slow server.
 describe('custom maps', () => {
