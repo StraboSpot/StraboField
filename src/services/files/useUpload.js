@@ -187,6 +187,7 @@ const useUpload = () => {
   // Resolve a conflict by keeping the device's copy. Re-adding the dataset as a new object counts as a change, so
   // propagateModifiedTimestamps stamps it with the current time and the server takes it over its newer copy. The
   // project is stamped and flagged for sync too, so push it as well, or that flag lingers as a phantom "pending sync".
+  // The server can still turn the copy down, when its own carries a later time, and then the conflict stays.
   const keepDeviceConflict = async (datasetId) => {
     const dataset = store.getState().project.datasets[datasetId];
     if (!dataset) return;
@@ -194,7 +195,13 @@ const useUpload = () => {
     if (busyMessage) throw Error(busyMessage);
     try {
       dispatch(addedDataset({...dataset}));
+      const stampedTimestamp = store.getState().project.datasets[datasetId].modified_timestamp;
       await uploadDatasetsByIds([datasetId]);
+      // Recorded as the base only when the server took this copy
+      if (store.getState().connections.lastSyncedDatasetTimestamps[datasetId] !== stampedTimestamp) {
+        throw Error(`The server still has a newer copy of ${dataset.name}, so this device's copy was not uploaded.`
+          + ' Check that this device\'s date and time are right, then try again.');
+      }
       dispatch(clearConflictedDatasetId(datasetId));
       await uploadProject();
     }

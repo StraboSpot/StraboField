@@ -164,6 +164,18 @@ it('sends the device copy with a newer timestamp when keeping it over a conflict
   expect(store.getState().connections.pendingUploadDatasetIds).toEqual([]);
 });
 
+// The server can still hold the newer copy, e.g. when this device's clock is behind, and then nothing was resolved
+it('leaves the conflict when the server turns down the device copy kept over it', async () => {
+  mockServer.updateDataset.mockResolvedValue({modified_on_server: false});
+  const {getHook, store} = renderHook();
+  store.dispatch(setConflictedDatasetIds(['12']));
+  await ReactTestRenderer.act(async () => {
+    await expect(getHook().keepDeviceConflict(12)).rejects.toThrow('The server still has a newer copy of Dataset');
+  });
+  expect(store.getState().connections.conflictedDatasetIds.map(String)).toEqual(['12']);
+  expect(isManualUploadRunning()).toBe(false);
+});
+
 it('takes an uploaded dataset off the sync queue', async () => {
   const {getHook, store} = renderHook();
   await uploadDataset12(getHook);
