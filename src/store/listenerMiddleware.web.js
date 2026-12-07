@@ -219,11 +219,10 @@ const queueServerSend = (send) => {
 // used to do the same, throwing away both the real cause and whatever they were in the middle of.
 const reportSaveError = (err, toastId, heading = 'Changes NOT saved.') => {
   console.error('Error saving to the server', err);
+  // The refused request has already signed out to the screen that links back to strabospot.org. The toast stays over
+  // it, so it says what that screen can't: this change was lost.
   if (isAuthenticationError(err)) {
-    Toast.hideAll();
-    window.alert(
-      'Authentication Error! Changes NOT saved. Your connection has timed out. Please log in to StraboSpot again.');
-    window.location.href = 'https://strabospot.org/';
+    Toast.update(toastId, `${heading} Your login has expired.`, {type: 'danger', duration: 10000});
     return;
   }
   Toast.update(toastId, `${heading} ${toError(err).message}`, {type: 'danger', duration: 6000});

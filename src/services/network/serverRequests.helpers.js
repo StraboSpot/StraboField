@@ -5,6 +5,7 @@ import * as Sentry from '@sentry/react-native';
 import {STRABO_APIS} from './urls.constants';
 import {userAgent} from './userAgent.constants';
 import {setIsSessionExpiredModalVisible} from '../../modules/home/home.slice';
+import {logout} from '../../modules/user/userProfile.slice';
 import {isEmpty} from '../../shared/helpers';
 import {store} from '../../store/ConfigureStore';
 
@@ -68,10 +69,13 @@ const handleError = async (response, auth) => {
     // itself (a bad-password 401), and — crucially — stragglers left in flight with an old token when the
     // user has already re-authenticated (their token no longer matches the freshly-stored one), so
     // re-authenticating stays final and the modal does not pop back up.
+    // Web has no password to ask for: its login comes from opening the app from strabospot.org, so it signs out to
+    // the screen that sends the user back there.
     const {encoded_login: currentLogin, isAuthenticated} = store.getState().user;
     const usedCurrentCreds = !isEmpty(currentLogin) && auth?.token === currentLogin;
     if (isAuthenticated && usedCurrentCreds && !response.url?.includes('userAuthenticate')) {
-      store.dispatch(setIsSessionExpiredModalVisible(true));
+      if (Platform.OS === 'web') store.dispatch(logout());
+      else store.dispatch(setIsSessionExpiredModalVisible(true));
     }
     return Promise.reject(AUTHENTICATION_ERROR_MESSAGE);
   }
