@@ -5,6 +5,7 @@ import {activateKeepAwake, deactivateKeepAwake} from '@sayem314/react-native-kee
 import ProgressBar from 'react-native-progress/Bar';
 import {useDispatch, useSelector} from 'react-redux';
 
+import SyncConflictChoices from './SyncConflictChoices';
 import uploadModalStyles from './uploadModal.styles';
 import useUpload from '../../../services/files/useUpload';
 import useUploadImages from '../../../services/files/useUploadImages';
@@ -24,6 +25,7 @@ const UploadModal = ({afterUploadActionTitle, autoStart, closeModal, isVisible, 
   /* Data Hooks */
 
   const dispatch = useDispatch();
+  const conflictCount = useSelector(state => state.connections.conflictedDatasetIds.length);
   const endpoint = useSelector(state => state.connections.databaseEndpoint);
   const isImageTransferring = useSelector(state => state.project.isImageTransferring);
   const projectName = useSelector(state => state.project.project?.description?.project_name);
@@ -31,6 +33,7 @@ const UploadModal = ({afterUploadActionTitle, autoStart, closeModal, isVisible, 
 
   const {
     backupStatusMessage,
+    checkServerDatasets,
     endManualUpload,
     startManualUpload,
     uploadDatasets,
@@ -64,6 +67,10 @@ const UploadModal = ({afterUploadActionTitle, autoStart, closeModal, isVisible, 
   // A caller can offer a next step once everything is up, e.g. going on to the uploaded sample on strabospot.org
   const isAfterUploadActionShown = uploadState === 'complete' && !!onAfterUploadActionPressed;
 
+  // The upload starts again by itself once the last conflict is decided, but can find a sync running and not start.
+  // Upload is offered then, and only then: with conflicts left it would just show them again.
+  const isUploadResumable = uploadState === 'conflicts' && conflictCount === 0;
+
   /* Side Effects */
 
   useEffect(() => {
@@ -85,7 +92,7 @@ const UploadModal = ({afterUploadActionTitle, autoStart, closeModal, isVisible, 
       handleClosePress();
       onAfterUploadActionPressed();
     }
-    else if (uploadState === 'not started') await initiateUpload();
+    else if (uploadState === 'not started' || uploadState === 'conflicts') await initiateUpload();
     else if (uploadState === 'complete' || uploadState === 'error') handleClosePress();
   };
 
@@ -112,8 +119,16 @@ const UploadModal = ({afterUploadActionTitle, autoStart, closeModal, isVisible, 
       activateKeepAwake();
       setModalTitle('Uploading');
       setUploadState('uploading');
+      // Nothing goes up while a dataset is in conflict. The user chooses which copy to keep for each here, and the
+      // upload starts over once the last is decided, ending this one first so that Keep Device can upload.
+      const {conflictIds, pullIds} = await checkServerDatasets();
+      if (conflictIds.length) {
+        setModalTitle('Resolve Sync Conflicts');
+        setUploadState('conflicts');
+        return;
+      }
       setProjectUploadStatus(await uploadProject());
-      setDatasetUploadStatus(await uploadDatasets());
+      setDatasetUploadStatus(await uploadDatasets(pullIds));
       const imageStatus = await initializeImageUpload();
       // Images stay pending only if some failed, so the status icon clears after a successful upload
       dispatch(setPendingImagesChanges((imageStatus?.failed || 0) > 0));
@@ -244,6 +259,8 @@ const UploadModal = ({afterUploadActionTitle, autoStart, closeModal, isVisible, 
         - Geologic units, tags, memos and templates will be merged into the project already on the server.{'\n'}
         - Newer datasets will <Text style={commonStyles.importantText}>OVERWRITE</Text> older datasets already on the
         server.{'\n'}
+        - If a dataset changed on the server as well as on this device, you choose which copy to keep before anything
+        is uploaded.{'\n'}
         - Read Only datasets will not be affected unless they were removed from Read Only status and modified.
       </Text>
       {__DEV__ && <ClearButton onPress={uploadImagesOnly} title={'Upload Images Only (Dev Mode)'}/>}
@@ -316,13 +333,15 @@ const UploadModal = ({afterUploadActionTitle, autoStart, closeModal, isVisible, 
       onActionPressed={handleActionPressed}
       onCancelPress={handleClosePress}
       overlayStyleOverride={{height: 'auto'}}
-      showActionButton={uploadState === 'not started' || uploadState === 'error' || uploadState === 'complete'}
-      showCancelButton={uploadState === 'not started' || isAfterUploadActionShown}
+      showActionButton={uploadState === 'not started' || uploadState === 'error' || uploadState === 'complete'
+        || isUploadResumable}
+      showCancelButton={uploadState === 'not started' || uploadState === 'conflicts' || isAfterUploadActionShown}
       showCloseButton
     >
       {uploadState === 'not started' ? renderInitialUploadView()
-        : uploadState !== 'error' ? renderUploadProgress()
-          : renderErrorView()}
+        : uploadState === 'conflicts' ? <SyncConflictChoices onLastResolved={initiateUpload}/>
+          : uploadState !== 'error' ? renderUploadProgress()
+            : renderErrorView()}
     </ModalWrapper>
   );
 };

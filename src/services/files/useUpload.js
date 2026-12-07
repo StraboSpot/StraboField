@@ -4,6 +4,7 @@ import {Platform} from 'react-native';
 import {activateKeepAwake, deactivateKeepAwake} from '@sayem314/react-native-keep-awake';
 import {useDispatch, useSelector} from 'react-redux';
 
+import {classifyDatasetChange, DATASET_STATUS} from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
 import useUploadImages from './useUploadImages';
 import {
@@ -31,6 +32,9 @@ import alert from '../../shared/ui/alert';
 import {store} from '../../store/ConfigureStore';
 import useServerRequests from '../network/useServerRequests';
 
+// What the server answers when asked for the datasets of a project it doesn't have
+const PROJECT_NOT_FOUND_MESSAGE = 'Project not found';
+
 let projectUploadStatus = {};
 
 // The server can't handle parallel dataset writes, so a manual upload and auto sync never run at once. Module scope,
@@ -38,6 +42,11 @@ let projectUploadStatus = {};
 let isManualUploadInFlight = false;
 
 export const isManualUploadRunning = () => isManualUploadInFlight;
+
+// Why an upload that found conflicts sent nothing, for a caller with no room to show the choices themselves
+export const describeConflictsToResolve = conflictNames => `${conflictNames.join(', ')} changed on the server as`
+  + ' well as on this device, so nothing was uploaded. Choose which copy to keep with Resolve Conflicts in the Auto'
+  + ' Backup Status, then upload again.';
 
 const useUpload = () => {
   /* Data Hooks */
@@ -54,6 +63,7 @@ const useUpload = () => {
   const {
     addDatasetToProject,
     deleteAllSpotsInDataset,
+    getDatasets,
     updateDataset,
     updateDatasetSpots,
     updateProfile,
@@ -193,14 +203,67 @@ const useUpload = () => {
     }
   };
 
+  // Fetch the server datasets and route each one via classifyDatasetChange (see syncConflicts.helpers). Read live from
+  // the store, login included, so a stale closure can't misjudge or send a login since replaced.
+  const classifyServerDatasets = async () => {
+    const {project: projectState, user: liveUser} = store.getState();
+    if (!liveUser.encoded_login || isEmpty(projectState.project)) return {conflictIds: [], toPull: []};
+    let res;
+    try {
+      res = await getDatasets(projectState.project.id, liveUser.encoded_login);
+    }
+    catch (err) {
+      // A project not yet uploaded isn't on the server, so nothing there can have changed. Its upload creates it.
+      if (toError(err).message !== PROJECT_NOT_FOUND_MESSAGE) throw err;
+    }
+    const serverDatasets = res?.datasets || [];
+    // Read again once the server has answered, so an edit made while it was asked is counted
+    const {connections, project: {datasets: localDatasets}} = store.getState();
+    const livePendingIds = connections.pendingUploadDatasetIds.map(String);
+    const baseTimestamps = connections.lastSyncedDatasetTimestamps;
+    const conflictIds = [];
+    const toPull = [];
+    serverDatasets.forEach((serverDataset) => {
+      const {status} = classifyDatasetChange({
+        serverTimestamp: serverDataset.modified_timestamp,
+        base: baseTimestamps[serverDataset.id],
+        localTimestamp: localDatasets[serverDataset.id]?.modified_timestamp,
+        isPendingLocalEdit: livePendingIds.includes(String(serverDataset.id)),
+      });
+      if (status === DATASET_STATUS.CONFLICT) conflictIds.push(String(serverDataset.id));
+      else if (status === DATASET_STATUS.PULL) toPull.push(serverDataset);
+    });
+    return {conflictIds, toPull};
+  };
+
+  // Asks the server which datasets it changed since this device last synced them, the same check auto sync makes. One
+  // changed here too is recorded as a conflict. Returns the ids of every dataset in conflict, and of those changed
+  // only on the server, which are older here: an upload leaves them for the next sync to bring down. A conflict left
+  // recorded for a dataset since deleted here is not counted, as with no copy here to keep it could never be resolved.
+  const checkServerDatasets = async () => {
+    const {conflictIds, toPull} = await classifyServerDatasets();
+    conflictIds.forEach(id => dispatch(addConflictedDatasetId(id)));
+    const {connections, project} = store.getState();
+    return {
+      conflictIds: connections.conflictedDatasetIds.map(String).filter(id => project.datasets[id]),
+      pullIds: toPull.map(dataset => String(dataset.id)),
+    };
+  };
+
   const initializeUpload = async () => {
     const busyMessage = startManualUpload();
     if (busyMessage) throw Error(busyMessage);
     activateKeepAwake();
     try {
       console.log('Initializing Upload...');
+      // Nothing goes up while a dataset is in conflict, so that the user decides which copy is kept first
+      const {conflictIds, pullIds} = await checkServerDatasets();
+      if (conflictIds.length) {
+        const {datasets} = store.getState().project;
+        throw Error(describeConflictsToResolve(conflictIds.map(id => datasets[id]?.name || id)));
+      }
       await uploadProject();
-      await uploadDatasets();
+      await uploadDatasets(pullIds);
       if (Platform.OS !== 'web') {
         const imageStatus = await initializeImageUpload();
         projectUploadStatus = {...projectUploadStatus, images: imageStatus};
@@ -243,9 +306,13 @@ const useUpload = () => {
     return true;
   };
 
-  // Upload all datasets in the project
-  const uploadDatasets = () =>
-    uploadDatasetsSequentially(Object.values(store.getState().project.datasets), '');
+  // Upload all datasets in the project but those checkServerDatasets found changed only on the server. One in conflict
+  // is left alone too, in case it turned up after the check.
+  const uploadDatasets = (pullIds = []) => {
+    const skippedIds = [...store.getState().connections.conflictedDatasetIds.map(String), ...pullIds];
+    const datasets = Object.values(store.getState().project.datasets);
+    return uploadDatasetsSequentially(datasets.filter(dataset => !skippedIds.includes(String(dataset.id))), '');
+  };
 
   // Upload only the datasets whose IDs are in the provided list. Read live from the store: an async
   // caller can close over a stale `projectDatasets` snapshot, sending an out-of-date timestamp the
@@ -328,6 +395,8 @@ const useUpload = () => {
 
   return {
     backupStatusMessage,
+    checkServerDatasets,
+    classifyServerDatasets,
     endManualUpload,
     initializeUpload,
     keepDeviceConflict,

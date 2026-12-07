@@ -15,6 +15,7 @@ import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps
 const mockServer = {
   addDatasetToProject: jest.fn(),
   deleteAllSpotsInDataset: jest.fn(),
+  getDatasets: jest.fn(),
   updateDataset: jest.fn(),
   updateDatasetSpots: jest.fn(),
   updateProject: jest.fn(),
@@ -81,6 +82,72 @@ beforeEach(() => {
   mockServer.updateDataset.mockResolvedValue({modified_on_server: true});
   mockServer.updateDatasetSpots.mockResolvedValue({});
   mockServer.updateProject.mockResolvedValue({});
+  // The server has both datasets as the device last had them
+  mockServer.getDatasets.mockResolvedValue({datasets: [{id: 12, modified_timestamp: 5}, {id: 13, modified_timestamp: 5}]});
+});
+
+// Dataset 12 is the one edited here, so changed on the server too it is a conflict; 13 changed there alone is older here
+const changedOnServer = datasetId => mockServer.getDatasets.mockResolvedValue(
+  {datasets: [{id: datasetId, modified_timestamp: 9}]});
+
+// The Upload button checks the server, then uploads every dataset but those the check says to leave
+const checkThenUploadDatasets = async (getHook) => {
+  let checked;
+  await ReactTestRenderer.act(async () => {
+    checked = await getHook().checkServerDatasets();
+    if (!checked.conflictIds.length) await getHook().uploadDatasets(checked.pullIds);
+  });
+  return {...checked, uploadedIds: mockServer.updateDataset.mock.calls.map(([dataset]) => dataset.id)};
+};
+
+// Neither copy may replace the other until the user chooses which to keep, and nothing goes up until then
+it('records a dataset changed here and on the server as a conflict for the user to resolve', async () => {
+  changedOnServer(12);
+  const {getHook, store} = renderHook();
+  const {conflictIds} = await checkThenUploadDatasets(getHook);
+  expect(conflictIds).toEqual(['12']);
+  expect(store.getState().connections.conflictedDatasetIds).toEqual(['12']);
+  expect(store.getState().connections.pendingUploadDatasetIds).toEqual([12]);
+});
+
+// A project not yet uploaded is one the server has never heard of, and the upload is what puts it there
+it('uploads a project the server does not have yet', async () => {
+  mockServer.getDatasets.mockRejectedValue('Project not found');
+  const {getHook} = renderHook();
+  await ReactTestRenderer.act(async () => {
+    await getHook().initializeUpload();
+  });
+  expect(mockServer.updateProject).toHaveBeenCalled();
+  expect(mockServer.updateDataset.mock.calls.map(([dataset]) => dataset.id)).toEqual([12, 13]);
+});
+
+// Deleting a dataset leaves its conflict recorded, and with no copy here to keep it could never be resolved
+it('ignores a conflict for a dataset no longer on this device', async () => {
+  const {getHook, store} = renderHook();
+  store.dispatch(setConflictedDatasetIds(['99']));
+  const {conflictIds, uploadedIds} = await checkThenUploadDatasets(getHook);
+  expect(conflictIds).toEqual([]);
+  expect(uploadedIds).toEqual([12, 13]);
+});
+
+// The device's copy is the older one, so it has nothing to send; the next sync brings the server's down
+it('leaves a dataset changed only on the server for the next sync', async () => {
+  changedOnServer(13);
+  const {getHook} = renderHook();
+  const {uploadedIds} = await checkThenUploadDatasets(getHook);
+  expect(uploadedIds).toEqual([12]);
+});
+
+// The QA/QC check has no room to show the choices, so it says what to resolve and uploads nothing
+it('uploads nothing for QA/QC while a dataset is in conflict', async () => {
+  changedOnServer(12);
+  const {getHook} = renderHook();
+  await ReactTestRenderer.act(async () => {
+    await expect(getHook().initializeUpload()).rejects.toThrow('Dataset changed on the server as well');
+  });
+  expect(mockServer.updateProject).not.toHaveBeenCalled();
+  expect(mockServer.updateDataset).not.toHaveBeenCalled();
+  expect(isManualUploadRunning()).toBe(false);
 });
 
 // The server only takes a copy newer than its own, so keeping the device's copy has to send it with a new timestamp

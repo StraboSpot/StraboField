@@ -13,18 +13,19 @@ import mapReducer from '../../modules/maps/maps.slice';
 import projectReducer, {addedProjectFromServer} from '../../modules/project/projects.slice';
 import userReducer, {setUserData} from '../../modules/user/userProfile.slice';
 
-const mockDownload = {applyServerDownloads: jest.fn(), classifyServerDatasets: jest.fn()};
-const mockUpload = {uploadDatasetsByIds: jest.fn(), uploadProject: jest.fn()};
+const mockDownload = {applyServerDownloads: jest.fn()};
+const mockUpload = {classifyServerDatasets: jest.fn(), uploadDatasetsByIds: jest.fn(), uploadProject: jest.fn()};
 let mockIsManualUploadRunning;
 let mockStore;
 let renderer;
 
-// Each render's functions carry the login of that render, as the real ones do
+// Each render's functions carry the login of that render, as the real ones do, so each call records the login it went
+// out with ahead of its own arguments
 jest.mock('../files/useDownload', () => ({
   __esModule: true,
   default: () => {
     const encodedLogin = require('react-redux').useSelector(state => state.user.encoded_login);
-    return {...mockDownload, classifyServerDatasets: () => mockDownload.classifyServerDatasets(encodedLogin)};
+    return {applyServerDownloads: (...args) => mockDownload.applyServerDownloads(encodedLogin, ...args)};
   },
   isDownloadRunning: () => false,
 }));
@@ -83,24 +84,24 @@ beforeEach(() => {
   mockUpload.uploadDatasetsByIds.mockReset();
   mockUpload.uploadProject.mockReset();
   mockDownload.applyServerDownloads.mockReset().mockResolvedValue(undefined);
-  mockDownload.classifyServerDatasets.mockReset().mockResolvedValue({conflictIds: [], toPull: []});
+  mockUpload.classifyServerDatasets.mockReset().mockResolvedValue({conflictIds: [], toPull: []});
 });
 
 it('syncs when nothing is in the way', async () => {
   await renderHook();
-  expect(mockDownload.classifyServerDatasets).toHaveBeenCalled();
+  expect(mockUpload.classifyServerDatasets).toHaveBeenCalled();
 });
 
 it('waits while the map is being edited', async () => {
   await renderHook({isMapEditing: true});
-  expect(mockDownload.classifyServerDatasets).not.toHaveBeenCalled();
+  expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
   expect(mockDownload.applyServerDownloads).not.toHaveBeenCalled();
 });
 
 it('waits while a manual upload runs', async () => {
   mockIsManualUploadRunning = true;
   await renderHook();
-  expect(mockDownload.classifyServerDatasets).not.toHaveBeenCalled();
+  expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
 });
 
 // Signing in again after a 401 changes only the login, none of what else the sync reads
@@ -114,12 +115,12 @@ it('syncs with the login from signing in again', async () => {
   await ReactTestRenderer.act(async () => {
     await onAppStateChange('active');
   });
-  expect(mockDownload.classifyServerDatasets.mock.calls.map(([login]) => login)).toEqual(['old login', 'new login']);
+  expect(mockDownload.applyServerDownloads.mock.calls.map(([login]) => login)).toEqual(['old login', 'new login']);
 });
 
 // What the server was checked against belongs to the project that was open, so none of it may land on the new one
 it('stops when another project is opened while checking the server', async () => {
-  mockDownload.classifyServerDatasets.mockImplementation(async () => {
+  mockUpload.classifyServerDatasets.mockImplementation(async () => {
     mockStore.dispatch(addedProjectFromServer({id: 2, modified_timestamp: 1}));
     return {conflictIds: ['7'], toPull: []};
   });

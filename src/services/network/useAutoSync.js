@@ -33,8 +33,8 @@ const useAutoSync = () => {
   const syncFrequency = useSelector(state => state.connections.backupFrequency?.sync);
 
   const {isMapEditing} = useContext(MapEditContext);
-  const {applyServerDownloads, classifyServerDatasets} = useDownload();
-  const {uploadDatasetsByIds, uploadProject} = useUpload();
+  const {applyServerDownloads} = useDownload();
+  const {classifyServerDatasets, uploadDatasetsByIds, uploadProject} = useUpload();
   const {initializeImageUpload} = useUploadImages();
 
   const isSyncingRef = useRef(false);

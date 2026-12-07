@@ -4,7 +4,6 @@ import * as Sentry from '@sentry/react-native';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {APP_DIRECTORIES} from './directories.constants';
-import {classifyDatasetChange, DATASET_STATUS} from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
 import {
   clearConflictedDatasetId,
@@ -342,30 +341,6 @@ const useDownload = () => {
 
   /* Exported Functions */
 
-  // Fetch the server datasets and route each one via classifyDatasetChange (see syncConflicts.helpers).
-  // Read live from the store so a stale closure can't misjudge.
-  const classifyServerDatasets = async () => {
-    if (!encodedLogin || isEmpty(project)) return {conflictIds: [], toPull: []};
-    const res = await getDatasets(project.id, encodedLogin);
-    const serverDatasets = res?.datasets || [];
-    const livePendingIds = store.getState().connections.pendingUploadDatasetIds.map(String);
-    const localDatasets = store.getState().project.datasets;
-    const baseTimestamps = store.getState().connections.lastSyncedDatasetTimestamps;
-    const conflictIds = [];
-    const toPull = [];
-    serverDatasets.forEach((serverDataset) => {
-      const {status} = classifyDatasetChange({
-        serverTimestamp: serverDataset.modified_timestamp,
-        base: baseTimestamps[serverDataset.id],
-        localTimestamp: localDatasets[serverDataset.id]?.modified_timestamp,
-        isPendingLocalEdit: livePendingIds.includes(String(serverDataset.id)),
-      });
-      if (status === DATASET_STATUS.CONFLICT) conflictIds.push(String(serverDataset.id));
-      else if (status === DATASET_STATUS.PULL) toPull.push(serverDataset);
-    });
-    return {conflictIds, toPull};
-  };
-
   // Download + merge the given server datasets' spots, then (when applyProject is set) fetch and apply
   // the project properties. Callers pass only datasets that are safe to overwrite (no pending local edits).
   const applyServerDownloads = async (staleDatasets, {applyProject = false} = {}) => {
@@ -616,7 +591,6 @@ const useDownload = () => {
 
   return {
     applyServerDownloads,
-    classifyServerDatasets,
     downloadUserProfile,
     initializeDownload,
     initializeDownloadImages,
