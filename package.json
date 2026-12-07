@@ -1,6 +1,6 @@
 {
   "name": "strabospot2",
-  "version": "2.33.0",
+  "version": "2.34.0",
   "private": true,
   "scripts": {
     "android": "npx react-native run-android --active-arch-only",
@@ -17,7 +17,7 @@
     "test": "jest",
     "lint": "eslint --cache --cache-strategy content .",
     "lint:fix": "eslint --cache --cache-strategy content --fix .",
-    "setup-sentry": "node scripts/setup-sentry-config.js",
+    "setup-sentry": "node scripts/setup-sentry-config.js && node scripts/write-sentry-options.js",
     "sentry:release:new": "node scripts/sentry-commands.js release:new",
     "sentry:release:finalize": "node scripts/sentry-commands.js release:finalize",
     "upload-sourcemaps-ios": "node scripts/sentry-commands.js upload:ios",
@@ -43,7 +43,7 @@
     "web": "webpack serve --mode development --devtool inline-source-map --config webpack.config.js --hot --color",
     "web-release": "webpack serve --mode production --config webpack.config.js --color",
     "web-deploy": "webpack --mode production --config webpack.config.js && npm run upload-sourcemaps-web",
-    "postinstall": "patch-package",
+    "postinstall": "patch-package && node scripts/write-sentry-options.js",
     "remove:packages-ios": "rm -rf node_modules ios/Pods ios/Podfile.lock"
   },
   "scriptComments": {

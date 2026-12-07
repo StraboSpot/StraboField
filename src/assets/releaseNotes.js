@@ -28,6 +28,30 @@ export const RELEASES_URL = 'https://github.com/StraboSpot/StraboField/releases'
 
 const RELEASE_NOTES = [
   {
+    version: '2.33.1',
+    groups: [
+      {
+        title: 'Fixes',
+        items: [
+          {
+            text: 'Android launch: the app opens again on Android 11–14, where 2.33.0 closed as soon as it started',
+            commit: 'aae9bbee1',
+            play: 'Fixed the app closing on launch on Android 11–14',
+            platforms: ['android'],
+          },
+          {
+            text: 'Recently viewed Spots: keeps recording the Spots you open once the list is full',
+            commit: 'b1ef1c451',
+          },
+          {
+            text: 'Leftover pop-ups: a pop-up that was waiting to open when the app closed no longer reappears at the next launch',
+            commit: '7d2f869f0',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.33.0',
     groups: [
       {
