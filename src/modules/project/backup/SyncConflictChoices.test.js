@@ -1,4 +1,5 @@
 import React from 'react';
+import {Text} from 'react-native';
 
 import {combineReducers, configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
@@ -24,12 +25,13 @@ jest.mock('../datasets/useDeleteDataset', () => () => ({
 jest.mock('../useProject', () => () => ({isReadOnlyDataset: () => mockIsReadOnly}));
 
 // Dataset 12 changed here and on the server
-const renderChoices = (onLastResolved) => {
+const renderChoices = (onLastResolved, {isOnline = true} = {}) => {
   const store = configureStore({
     preloadedState: {
       connections: {
         ...connectionsReducer(undefined, {type: 'init'}),
         conflictedDatasetIds: ['12'],
+        isOnline: {isConnected: isOnline, isInternetReachable: isOnline},
         pendingUploadDatasetIds: [12],
       },
       project: {...projectReducer(undefined, {type: 'init'}), datasets: {12: {id: 12, name: 'Dataset', spotIds: []}}},
@@ -113,6 +115,17 @@ it('does not offer to delete a read only dataset', async () => {
   const buttons = mockAlert.mock.calls[0][2].map(button => button.text);
   expect(buttons).toEqual(['Cancel', 'Upload This Copy']);
   expect(mockAlert.mock.calls[0][1]).toContain('Dataset is read only.');
+});
+
+// Either choice needs the server, and offline it would end on a bare network error
+it('asks for a connection before either choice can be made', () => {
+  const {renderer} = renderChoices(jest.fn(), {isOnline: false});
+  const buttons = renderer.root.findAll(node => ['Keep Device', 'Keep Server'].includes(node.props.title)
+    && typeof node.props.onPress === 'function');
+  expect(buttons.length).toBeGreaterThan(0);
+  buttons.forEach(button => expect(button.props.disabled).toBe(true));
+  const texts = renderer.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
+  expect(texts.some(text => text.includes('to resolve conflicts.'))).toBe(true);
 });
 
 it('stays unresolved when the delete is refused', async () => {

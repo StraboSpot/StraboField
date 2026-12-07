@@ -11,7 +11,9 @@ import commonStyles from '../../../shared/common.styles';
 import {PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE, WARNING_COLOR} from '../../../shared/styles.constants';
 import alert from '../../../shared/ui/alert';
 import SectionDivider from '../../../shared/ui/SectionDivider';
+import ConnectionRequiredMessage from '../../../shared/ui/text/ConnectionRequiredMessage';
 import {clearConflictedDatasetId, removePendingDatasetId} from '../../connections/connections.slice';
+import useIsConnectionAvailable from '../../connections/useConnectionStatus';
 import useDeleteDataset from '../datasets/useDeleteDataset';
 import useProject from '../useProject';
 
@@ -25,6 +27,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
   const datasets = useSelector(state => state.project.datasets);
 
   const {deleteDataset, getDatasetDeleteCheck} = useDeleteDataset();
+  const isConnectionAvailable = useIsConnectionAvailable();
   const {keepServerConflict} = useDownload();
   const {isReadOnlyDataset} = useProject();
   const {keepDeviceConflict} = useUpload();
@@ -100,6 +103,8 @@ const SyncConflictChoices = ({onLastResolved}) => {
         These items were changed on both this device and the server. Choose which copy to keep for each.
         The copy you don't keep will be overwritten.
       </Text>
+      {/* Either choice goes to the server */}
+      {!isConnectionAvailable && conflictCount > 0 && <ConnectionRequiredMessage actionText={'resolve conflicts'}/>}
       {conflictedDatasetIds.map((id) => {
         const isResolving = String(resolvingId) === String(id);
         return (
@@ -118,7 +123,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
                 <View style={styles.buttonRow}>
                   <Button
                     buttonStyle={styles.button}
-                    disabled={!!resolvingId}
+                    disabled={!!resolvingId || !isConnectionAvailable}
                     onPress={() => handleResolve(id, 'device')}
                     title={'Keep Device'}
                     titleStyle={styles.buttonTitle}
@@ -126,7 +131,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
                   />
                   <Button
                     buttonStyle={styles.button}
-                    disabled={!!resolvingId}
+                    disabled={!!resolvingId || !isConnectionAvailable}
                     onPress={() => handleResolve(id, 'server')}
                     title={'Keep Server'}
                     titleStyle={styles.buttonTitle}
