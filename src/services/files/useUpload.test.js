@@ -6,12 +6,13 @@ import ReactTestRenderer from 'react-test-renderer';
 
 import useUpload, {isManualUploadRunning} from './useUpload';
 import connectionsReducer, {
+  openedProjectFromDevice,
   setAutoSyncing,
   setConflictedDatasetIds,
   setLastSyncedDatasetTimestamp,
 } from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
-import projectReducer, {addedProjectFromServer} from '../../modules/project/projects.slice';
+import projectReducer, {addedProjectFromServer, deletedDataset} from '../../modules/project/projects.slice';
 import spotReducer, {editedSpotProperties} from '../../modules/spots/spots.slice';
 import listenerMiddleware from '../../store/listenerMiddleware';
 import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps';
@@ -146,6 +147,55 @@ describe('a dataset edited here and deleted on the server', () => {
     const {conflictIds, uploadedIds} = await checkWithout12(false);
     expect(conflictIds).toEqual([]);
     expect(uploadedIds).toEqual([12, 13]);
+  });
+});
+
+// A save keeps no base, so a dataset opened from the device can't be told apart from a change made on the server
+describe('a dataset opened from the device and not yet checked', () => {
+  // Both datasets were opened as the device had them, at 5. Checked only, as an upload records a base of its own.
+  const checkOpened = async (changeBeforeCheck = () => {}) => {
+    const {getHook, store} = renderHook();
+    store.dispatch(openedProjectFromDevice({12: 5, 13: 5}));
+    changeBeforeCheck(store);
+    let checked;
+    await ReactTestRenderer.act(async () => {
+      checked = await getHook().checkServerDatasets();
+    });
+    return {...checked, getHook, store};
+  };
+
+  // Pulling it would silently replace the copy just opened, which may be the one the user means to keep
+  it('is a conflict when the server copy is another, even with no edit here', async () => {
+    changedOnServer(13);
+    const {conflictIds, pullIds, store} = await checkOpened();
+    expect(conflictIds).toEqual(['13']);
+    expect(pullIds).toEqual([]);
+    expect(store.getState().connections.uncheckedDatasetTimestamps).toEqual({12: 5, 13: 5});
+  });
+
+  it('takes the server copy as its base when it is still the one opened', async () => {
+    const {conflictIds, store} = await checkOpened();
+    expect(conflictIds).toEqual([]);
+    expect(store.getState().connections.lastSyncedDatasetTimestamps).toEqual({12: 5, 13: 5});
+    expect(store.getState().connections.uncheckedDatasetTimestamps).toEqual({});
+  });
+
+  // Keeping a copy gives it a base, so the next sync goes by that rather than calling it a conflict again
+  it('is checked once the device copy is kept over its conflict', async () => {
+    changedOnServer(13);
+    const {getHook, store} = await checkOpened();
+    await ReactTestRenderer.act(async () => {
+      await getHook().keepDeviceConflict(13);
+    });
+    expect(store.getState().connections.uncheckedDatasetTimestamps).toEqual({12: 5});
+  });
+
+  // With no copy here to keep, a conflict could never be resolved
+  it('is not a conflict once deleted here', async () => {
+    changedOnServer(13);
+    const {conflictIds, pullIds} = await checkOpened(store => store.dispatch(deletedDataset(13)));
+    expect(conflictIds).toEqual([]);
+    expect(pullIds).toEqual(['13']);
   });
 });
 

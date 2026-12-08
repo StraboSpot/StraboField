@@ -35,6 +35,8 @@ const initialConnectionsState = {
   projectSaveStatus: null,
   // When Spots were last uploaded, so views showing what the server has can check again
   spotsUploadedTimestamp: null,
+  // Datasets opened from the device and not yet checked against the server: id → modified_timestamp when opened
+  uncheckedDatasetTimestamps: {},
 };
 
 const connectionsSlice = createSlice({
@@ -74,6 +76,15 @@ const connectionsSlice = createSlice({
     clearProjectSyncNeeded(state) {
       state.isProjectSyncNeeded = false;
     },
+    // A save keeps no sync state, and one opened may be among several looked through before one is picked, so nothing
+    // syncs until the user turns auto sync back on. Then the datasets (id → modified_timestamp, the payload) are
+    // checked against the server's before either replaces the other, and the project is pushed for the server to merge.
+    openedProjectFromDevice(state, action) {
+      connectionsSlice.caseReducers.resetSyncState(state);
+      state.backupFrequency.sync = 0;
+      state.isProjectSyncNeeded = true;
+      state.uncheckedDatasetTimestamps = action.payload;
+    },
     resetSyncState(state) {
       state.conflictedDatasetIds = [];
       state.isLocalSaveNeeded = false;
@@ -82,6 +93,7 @@ const connectionsSlice = createSlice({
       state.lastSyncedDatasetTimestamps = {};
       state.lastSyncedProjectTimestamp = null;
       state.pendingUploadDatasetIds = [];
+      state.uncheckedDatasetTimestamps = {};
     },
     setConflictedDatasetIds(state, action) {
       state.conflictedDatasetIds = action.payload;
@@ -89,6 +101,7 @@ const connectionsSlice = createSlice({
     setLastSyncedDatasetTimestamp(state, action) {
       const {id, timestamp} = action.payload;
       state.lastSyncedDatasetTimestamps[id] = timestamp;
+      delete state.uncheckedDatasetTimestamps[id];
     },
     setLastSyncedDatasetTimestamps(state, action) {
       // Merge, not replace, so a partial update keeps the bases of datasets not in the payload.
@@ -96,6 +109,7 @@ const connectionsSlice = createSlice({
         ...state.lastSyncedDatasetTimestamps,
         ...action.payload,
       };
+      Object.keys(action.payload).forEach(id => delete state.uncheckedDatasetTimestamps[id]);
     },
     setLastSyncedProjectTimestamp(state, action) {
       state.lastSyncedProjectTimestamp = action.payload;
@@ -174,6 +188,7 @@ export const {
   clearLocalSaveNeeded,
   clearProfileUploadNeeded,
   clearProjectSyncNeeded,
+  openedProjectFromDevice,
   removePendingDatasetId,
   resetSyncState,
   setAutoSaving,

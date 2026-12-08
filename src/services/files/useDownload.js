@@ -4,6 +4,7 @@ import * as Sentry from '@sentry/react-native';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {APP_DIRECTORIES} from './directories.constants';
+import {getDatasetTimestamps} from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
 import {
   clearConflictedDatasetId,
@@ -508,9 +509,7 @@ const useDownload = () => {
       dispatch(addedProjectFromServer(projectResponse));
       // Seed the base for every downloaded dataset and the project: local now matches the server exactly.
       dispatch(setLastSyncedProjectTimestamp(store.getState().project.project.modified_timestamp));
-      dispatch(setLastSyncedDatasetTimestamps(
-        Object.fromEntries(Object.values(datasetsObjToSave).map(d => [d.id, d.modified_timestamp])),
-      ));
+      dispatch(setLastSyncedDatasetTimestamps(getDatasetTimestamps(datasetsObjToSave)));
       dispatch(addedSpotsFromServer(spotsToSave));
       // What just came from the server is on it, so none of it waits to be uploaded - even when no project was open
       // for clearProject to clear the list with

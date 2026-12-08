@@ -2,9 +2,10 @@ import {subscribe, unzip} from 'react-native-zip-archive';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {APP_DIRECTORIES} from './directories.constants';
+import {getDatasetTimestamps} from './syncConflicts.helpers';
 import {
   addPendingDatasetId,
-  resetSyncState,
+  openedProjectFromDevice,
   setLocalSaveNeeded,
   setPendingImagesChanges,
   setProjectSyncNeeded,
@@ -16,6 +17,7 @@ import {
   resetMapImportProgress,
   setMapImportProgress,
 } from '../../modules/home/home.slice';
+import {MAIN_MENU_ITEMS} from '../../modules/main-menu-panel/mainMenu.constants';
 import {stripMapboxTokenFromCustomMaps} from '../../modules/maps/custom-maps/customMaps.helpers';
 import {addedCustomMapsFromBackup} from '../../modules/maps/maps.slice';
 import {setOfflineMapsFromImport} from '../../modules/maps/offline-maps/offlineMaps.slice';
@@ -249,11 +251,17 @@ const useImport = () => {
     if (Object.values(projectDb.datasets).length > 0 && !isEmpty(Object.values(projectDb.datasets)[0])) {
       dispatch(setActiveDatasets({bool: true, dataset: Object.values(projectDb.datasets)[0].id}));
     }
-    dispatch(resetSyncState());
+    dispatch(openedProjectFromDevice(getDatasetTimestamps(projectDb.datasets)));
     return projectDb.project;
   };
 
+  // Reported in the open's own status messages, so it shows wherever the open was started from
+  const reportAutoSyncTurnedOff = () => dispatch(addedStatusMessage('Auto sync was turned off, so nothing syncs while'
+    + ` you look through saved projects. Turn it back on in ${MAIN_MENU_ITEMS.MANAGE_PROJECT.BACKUP_AND_SYNC} when you`
+    + ' are ready to work with this one.'));
+
   const loadProjectFromDevice = async (selectedProject, isExternal) => {
+    const isAutoSyncOn = !!store.getState().connections.backupFrequency?.sync;  // Opening turns it off
     dispatch(clearedStatusMessages());
     dispatch(addedStatusMessage(`Importing ${selectedProject}...`));
     console.log('SELECTED PROJECT', selectedProject);
@@ -265,6 +273,7 @@ const useImport = () => {
       const loadedProject = await loadProjectData(JSON.parse(fileContent));
       dispatch(removedLastStatusMessage());
       dispatch(addedStatusMessage('Project loaded.'));
+      if (isAutoSyncOn) reportAutoSyncTurnedOff();
       dispatch(addedStatusMessage('Complete!'));
       return {project: loadedProject};
     }
@@ -284,6 +293,7 @@ const useImport = () => {
       dispatch(addedStatusMessage('Importing image files...'));
       await copyImages(selectedProject);
       await checkForMaps(dataFile, selectedProject, isExternal);
+      if (isAutoSyncOn) reportAutoSyncTurnedOff();
       dispatch(addedStatusMessage('Complete!'));
       return {project: loadedProject};
     }

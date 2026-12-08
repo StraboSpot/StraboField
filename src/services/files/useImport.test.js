@@ -5,7 +5,7 @@ import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
 import useImport from './useImport';
-import connectionsReducer from '../../modules/connections/connections.slice';
+import connectionsReducer, {setBackupFrequency} from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import mapReducer from '../../modules/maps/maps.slice';
 import projectReducer, {PROJECT_STATE_RESTORED_ON_OPEN} from '../../modules/project/projects.slice';
@@ -19,7 +19,11 @@ const mockDevice = {readFile: jest.fn()};
 jest.mock('../device/useDevice', () => () => mockDevice);
 // A no-op, so the open project's lists stay unless opening the saved one replaces them
 jest.mock('../../store/useResetState', () => () => ({clearProject: () => {}}));
-jest.mock('../../store/ConfigureStore', () => ({persistor: {purge: async () => {}}}));
+let mockStore;
+jest.mock('../../store/ConfigureStore', () => ({
+  persistor: {purge: async () => {}},
+  store: {getState: () => mockStore.getState()},
+}));
 
 // An auto save holds the whole project slice, as useExport writes it
 const getSavedFile = projectFields => JSON.stringify({
@@ -51,6 +55,7 @@ const renderHook = () => {
       spot: spotReducer,
     })),
   });
+  mockStore = store;
   let hookApi;
   const Probe = () => {
     hookApi = useImport();
@@ -80,4 +85,37 @@ it.each(PROJECT_STATE_RESTORED_ON_OPEN)('empties %s for an older save without it
   const {getHook, store} = renderHook();
   await openSavedProject(getHook);
   expect(store.getState().project[field]).toEqual([]);
+});
+
+// Saves may be opened one after another just to look at them, so nothing syncs until the user picks one to work with
+describe('auto sync on opening a save', () => {
+  const openWithSyncFrequency = async (sync) => {
+    mockDevice.readFile.mockResolvedValue(getSavedFile());
+    const {getHook, store} = renderHook();
+    store.dispatch(setBackupFrequency({save: 30, sync}));
+    await openSavedProject(getHook);
+    return store.getState();
+  };
+  const isTurnedOffReported = state => state.home.statusMessages.some(message => message.startsWith('Auto sync'));
+
+  it('is turned off, and the user is told', async () => {
+    const state = await openWithSyncFrequency(10);
+    expect(state.connections.backupFrequency).toEqual({save: 30, sync: 0});
+    expect(isTurnedOffReported(state)).toBe(true);
+  });
+
+  it('says nothing when it is off already', async () => {
+    expect(isTurnedOffReported(await openWithSyncFrequency(0))).toBe(false);
+  });
+
+  // So the first sync after asks the user about any the server has otherwise, rather than pulling them over these
+  it('leaves the opened datasets to be checked against the server', async () => {
+    const state = await openWithSyncFrequency(10);
+    expect(state.connections.uncheckedDatasetTimestamps).toEqual({12: 1});
+  });
+
+  // The server merges memos, tags and templates, so pushing keeps both sides', where a pull would replace these
+  it('pushes the project on the next sync rather than pulling the server copy over it', async () => {
+    expect((await openWithSyncFrequency(10)).connections.isProjectSyncNeeded).toBe(true);
+  });
 });

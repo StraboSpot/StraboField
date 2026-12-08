@@ -14,6 +14,7 @@ import {
   removePendingDatasetId,
   setConflictedDatasetIds,
   setLastSyncedDatasetTimestamp,
+  setLastSyncedDatasetTimestamps,
   setLastSyncedProjectTimestamp,
   setPendingImagesChanges,
   setSpotsUploadedTimestamp,
@@ -231,16 +232,24 @@ const useUpload = () => {
     const baseTimestamps = connections.lastSyncedDatasetTimestamps;
     const conflictIds = [];
     const toPull = [];
+    // Opened from the device and found still to be what the server has, so that is their base from now on
+    const checkedBaseTimestamps = {};
     serverDatasets.forEach((serverDataset) => {
+      // Opened from the device and not yet checked: the opened copy stands in for the base, and counts as an edit
+      // the server may not have, so any other copy there is a conflict. One deleted here since has no copy to keep.
+      const openedTimestamp = localDatasets[serverDataset.id]
+        ? connections.uncheckedDatasetTimestamps[serverDataset.id] : undefined;
       const {status} = classifyDatasetChange({
         serverTimestamp: serverDataset.modified_timestamp,
-        base: baseTimestamps[serverDataset.id],
+        base: openedTimestamp ?? baseTimestamps[serverDataset.id],
         localTimestamp: localDatasets[serverDataset.id]?.modified_timestamp,
-        isPendingLocalEdit: livePendingIds.includes(String(serverDataset.id)),
+        isPendingLocalEdit: openedTimestamp != null || livePendingIds.includes(String(serverDataset.id)),
       });
       if (status === DATASET_STATUS.CONFLICT) conflictIds.push(String(serverDataset.id));
       else if (status === DATASET_STATUS.PULL) toPull.push(serverDataset);
+      else if (openedTimestamp != null) checkedBaseTimestamps[serverDataset.id] = serverDataset.modified_timestamp;
     });
+    if (!isEmpty(checkedBaseTimestamps)) dispatch(setLastSyncedDatasetTimestamps(checkedBaseTimestamps));
     // Edited here since it was last synced, and no longer on the server, so deleted there: a conflict too, or uploading
     // the edit would put it back without asking. One never synced (no base) is new here instead, and one the server
     // has no project for leaves nothing to tell from.

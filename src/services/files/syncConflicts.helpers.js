@@ -2,7 +2,13 @@
 // be reasoned about and tested in isolation. These functions take raw values (no store / network / RNFS
 // access) and return a classification; the hooks own the I/O and dispatching.
 
+import {isEmpty} from '../../shared/helpers';
+
 export const DATASET_STATUS = {IN_SYNC: 'in-sync', CONFLICT: 'conflict', PULL: 'pull'};
+
+// Each dataset's modified_timestamp by its id, as the sync keeps them. Takes the datasets object of the project slice.
+export const getDatasetTimestamps = datasets => Object.fromEntries(
+  Object.values(datasets).filter(dataset => !isEmpty(dataset)).map(dataset => [dataset.id, dataset.modified_timestamp]));
 
 // A server copy has "moved off base" when its timestamp differs from the base (the server timestamp our
 // local copy last synced from). Comparing to the base—rather than a plain > check—catches both edit
