@@ -10,7 +10,7 @@ import {getLocalImageURI} from '../../modules/images/imageURIs.helpers';
 import useImages from '../../modules/images/useImages';
 import useImageSize from '../../modules/images/useImageSize';
 import {removedChangedImageIds, setIsImageTransferring} from '../../modules/project/projects.slice';
-import {isEmpty, toError} from '../../shared/helpers';
+import {getTimestampFromId, isEmpty, toError} from '../../shared/helpers';
 import useDevice from '../device/useDevice';
 import useServerRequests from '../network/useServerRequests';
 
@@ -36,8 +36,8 @@ const useUploadImages = () => {
 
   /* Internal Functions */
 
-  // Upload the image to server
-  const doUploadImage = async (imageId, imageUri, isProfileImage) => {
+  // The server keeps modified_timestamp as sent, so it is when the image last changed, not when it was uploaded
+  const doUploadImage = async (imageId, imageUri, modifiedTimestamp, isProfileImage) => {
     try {
       setCurrentImage(imageId);
 
@@ -46,15 +46,14 @@ const useUploadImages = () => {
       let formdata = new FormData();
       formdata.append('image_file', {uri: imageUri, name: 'image.jpg', type: 'image/jpeg'});
       formdata.append('id', imageId);
-      formdata.append('modified_timestamp', Date.now());
+      formdata.append('modified_timestamp', modifiedTimestamp);
       const res = await uploadImage(formdata, isProfileImage);
       console.log('Image Upload Res', res);
       console.log(': Finished Uploading Image', imageId);
       dispatch(updatedProjectTransferProgress(0));
     }
     catch (err) {
-      console.error('Error Uploading Image', imageId, err);
-      throw Error('Error Uploading Image', imageId, err);
+      throw new Error(`Error uploading image ${imageId}: ${toError(err).message}`);
     }
   };
 
@@ -111,12 +110,14 @@ const useUploadImages = () => {
       try {
         // const imageURI = await getImageFile(imageProps.id);
         const resizedImage = await resizeImageForUpload(imageProps);
-        await doUploadImage(imageProps.id, resizedImage.uri);
+        // An image never redrawn has no modified_timestamp, and its id says when it was made
+        const modifiedTimestamp = imageProps.modified_timestamp ?? getTimestampFromId(imageProps.id);
+        await doUploadImage(imageProps.id, resizedImage.uri, modifiedTimestamp);
         dispatch(removedChangedImageIds([imageProps.id]));  // Cleared per image, so a failure retries
         imagesUploadedCount++;
       }
       catch (err) {
-        console.error(`Failed to upload image ${imageProps.id} because ${err.Error}`);
+        console.error(`Failed to upload image ${imageProps.id}`, err);
         imagesUploadFailedCount++;
       }
 
@@ -148,7 +149,8 @@ const useUploadImages = () => {
 
   const uploadProfileImage = async () => {
     try {
-      await doUploadImage('profileImage', 'file://' + APP_DIRECTORIES.PROFILE_IMAGE, true);
+      // Uploaded as soon as it is set, so now is when it last changed
+      await doUploadImage('profileImage', 'file://' + APP_DIRECTORIES.PROFILE_IMAGE, Date.now(), true);
       console.log('Profile Image Uploaded');
       dispatch(clearedStatusMessages());
       dispatch(addedStatusMessage('Profile Image Uploaded'));
