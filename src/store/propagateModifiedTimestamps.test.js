@@ -4,16 +4,18 @@ import listenerMiddleware from './listenerMiddleware';
 import propagateModifiedTimestamps from './propagateModifiedTimestamps';
 import connectionsReducer from '../modules/connections/connections.slice';
 import projectReducer, {
-  addedChangedImageId,
   addedDatasetFromServer,
   addedDatasets,
   addedNewSpotIdToDataset,
   addedProject,
   addedProjectDescription,
   addedProjectFromServer,
+  addedProjectStateFromDevice,
   addedTagToSelectedSpot,
   deletedDataset,
+  removedSampleSpotIdsToUpload,
   restoredSpotReferences,
+  setReadOnlyDatasetsIds,
   updatedDatasetProperties,
   updatedProject,
 } from '../modules/project/projects.slice';
@@ -55,7 +57,6 @@ const getState = ({selectedSpotId} = {}) => {
   return reducer({
     project: {
       activeDatasetsIds: [],
-      changedImageIds: [],
       datasets: {
         12: {id: 12, modified_timestamp: OLD, name: 'Dataset 1', spotIds: [spotId, otherSpotId]},
         13: {id: 13, modified_timestamp: OLD, name: 'Dataset 2', spotIds: [spotInOtherDatasetId]},
@@ -237,12 +238,15 @@ describe('a load', () => {
 // Why this is done in the reducer rather than in a listener: the dirty-flag listeners compare timestamps before and
 // after each action, so they have to be updated in the same dispatch as the change
 describe('with the dirty-flag listeners', () => {
-  const getStore = () => configureStore({
-    middleware: getDefaultMiddleware => getDefaultMiddleware().prepend(listenerMiddleware.middleware),
-    preloadedState: getState(),
-    reducer: propagateModifiedTimestamps(
-      combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer})),
-  });
+  const getStore = (projectFields) => {
+    const state = getState();
+    return configureStore({
+      middleware: getDefaultMiddleware => getDefaultMiddleware().prepend(listenerMiddleware.middleware),
+      preloadedState: {...state, project: {...state.project, ...projectFields}},
+      reducer: propagateModifiedTimestamps(
+        combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer})),
+    });
+  };
 
   it('marks a local save needed for a Spot edit', () => {
     const store = getStore();
@@ -281,10 +285,29 @@ describe('with the dirty-flag listeners', () => {
     expect(store.getState().connections.isProjectSyncNeeded).toBe(false);
   });
 
-  it('marks images pending upload for an image redrawn in place', () => {
-    const store = getStore();
-    store.dispatch(addedChangedImageId('i1'));
-    expect(store.getState().connections.isPendingImagesChanges).toBe(true);
+  // Else locking a dataset, then opening another project, leaves the lock out of this project's save
+  it('marks a local save needed for locking a dataset', () => {
+    const store = getStore({readOnlyDatasetsIds: []});
+    store.dispatch(setReadOnlyDatasetsIds(12));
+    expect(store.getState().connections.isLocalSaveNeeded).toBe(true);
+  });
+
+  it('marks a local save needed for an upload taking a sample off the list waiting for one', () => {
+    const store = getStore({sampleSpotIdsToUpload: [spotId]});
+    store.dispatch(removedSampleSpotIdsToUpload([spotId]));
+    expect(store.getState().connections.isLocalSaveNeeded).toBe(true);
+  });
+
+  it('does not mark a local save needed for an upload that takes nothing off the list', () => {
+    const store = getStore({sampleSpotIdsToUpload: []});
+    store.dispatch(removedSampleSpotIdsToUpload([spotId]));
+    expect(store.getState().connections.isLocalSaveNeeded).toBe(false);
+  });
+
+  it('does not mark a local save needed for opening a save', () => {
+    const store = getStore({readOnlyDatasetsIds: []});
+    store.dispatch(addedProjectStateFromDevice({readOnlyDatasetsIds: [12]}));
+    expect(store.getState().connections.isLocalSaveNeeded).toBe(false);
   });
 });
 

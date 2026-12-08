@@ -8,8 +8,9 @@ import {
   setPendingImagesChanges,
   setProjectSyncNeeded,
 } from '../modules/connections/connections.slice';
-import {addedChangedImageId, updatedProject} from '../modules/project/projects.slice';
+import {PROJECT_STATE_RESTORED_ON_OPEN, updatedProject} from '../modules/project/projects.slice';
 import {editedSpotImages} from '../modules/spots/spots.slice';
+import {isEqual} from '../shared/helpers';
 
 const listenerMiddleware = createListenerMiddleware();
 
@@ -73,12 +74,13 @@ listenerMiddleware.startListening({
   },
 });
 
-// Listener 5 — an image redrawn in place (a sketch keeps its id) → flag images as pending upload to the server,
-// so a cycle that skipped images (wifi only) still retries it later.
+// Listener 5 — state a save restores changed (a dataset lock, an upload clearing a list) → flag local save needed.
+// By value, as a filter that removes nothing still makes a new array.
 listenerMiddleware.startListening({
-  actionCreator: addedChangedImageId,
-  effect: (_action, {dispatch}) => {
-    dispatch(setPendingImagesChanges(true));
+  predicate: (action, curr, prev) => !isLoad(action)
+    && PROJECT_STATE_RESTORED_ON_OPEN.some(field => !isEqual(curr.project[field], prev.project[field])),
+  effect: (action, {dispatch}) => {
+    dispatch(setLocalSaveNeeded());
   },
 });
 
