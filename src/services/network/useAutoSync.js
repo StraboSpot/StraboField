@@ -70,6 +70,9 @@ const useAutoSync = () => {
       const {conflictIds, toPull} = await classifyServerDatasets();
       // A project opened, imported or deleted meanwhile ends the cycle, since what was checked belongs to the old one
       if (!isSameProjectOpen()) return;
+      // What the server was just checked against is the whole of what is in conflict now. A conflict recorded before
+      // stays only if found again, as a later upload the server took can have settled it.
+      dispatch(setConflictedDatasetIds(conflictIds));
       const pushableIds = pendingIds.filter(id => !conflictIds.includes(String(id)));
 
       // Push the project when we have local project edits or datasets to push (a dataset push bumps the

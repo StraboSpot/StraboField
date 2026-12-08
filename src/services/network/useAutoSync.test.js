@@ -39,12 +39,13 @@ jest.mock('../../store/ConfigureStore', () => ({store: {getState: () => mockStor
 
 // Online with auto sync on, so the hook syncs as soon as it mounts (it counts that as coming online). Map editing
 // covers an interval drag too.
-const renderHook = ({isMapEditing = false, isProjectSyncNeeded = false} = {}) => {
+const renderHook = ({conflictedDatasetIds = [], isMapEditing = false, isProjectSyncNeeded = false} = {}) => {
   const store = configureStore({
     preloadedState: {
       connections: {
         ...connectionsReducer(undefined, {type: 'init'}),
         backupFrequency: {save: 0, sync: 5},
+        conflictedDatasetIds: conflictedDatasetIds,
         isOnline: {isConnected: true, type: 'wifi'},
         isProjectSyncNeeded: isProjectSyncNeeded,
       },
@@ -90,6 +91,18 @@ beforeEach(() => {
 it('syncs when nothing is in the way', async () => {
   await renderHook();
   expect(mockUpload.classifyServerDatasets).toHaveBeenCalled();
+});
+
+// A conflict recorded by an earlier sync can since have been settled, e.g. by a later upload the server took
+it('drops a conflict the server check no longer finds', async () => {
+  await renderHook({conflictedDatasetIds: ['12']});
+  expect(mockStore.getState().connections.conflictedDatasetIds).toEqual([]);
+});
+
+it('keeps a conflict the server check still finds', async () => {
+  mockUpload.classifyServerDatasets.mockResolvedValue({conflictIds: ['12'], toPull: []});
+  await renderHook({conflictedDatasetIds: ['12']});
+  expect(mockStore.getState().connections.conflictedDatasetIds).toEqual(['12']);
 });
 
 it('waits while the map is being edited', async () => {

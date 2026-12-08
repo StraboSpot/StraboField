@@ -5,7 +5,11 @@ import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
 import useUpload, {isManualUploadRunning} from './useUpload';
-import connectionsReducer, {setAutoSyncing, setConflictedDatasetIds} from '../../modules/connections/connections.slice';
+import connectionsReducer, {
+  setAutoSyncing,
+  setConflictedDatasetIds,
+  setLastSyncedDatasetTimestamp,
+} from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import projectReducer, {addedProjectFromServer} from '../../modules/project/projects.slice';
 import spotReducer, {editedSpotProperties} from '../../modules/spots/spots.slice';
@@ -119,6 +123,40 @@ it('uploads a project the server does not have yet', async () => {
   });
   expect(mockServer.updateProject).toHaveBeenCalled();
   expect(mockServer.updateDataset.mock.calls.map(([dataset]) => dataset.id)).toEqual([12, 13]);
+});
+
+// Edited here and deleted there: neither copy may replace the other until the user chooses, so it is not re-created
+describe('a dataset edited here and deleted on the server', () => {
+  // The server has only dataset 13, and dataset 12 has its edit queued
+  const checkWithout12 = async (isSyncedBefore) => {
+    mockServer.getDatasets.mockResolvedValue({datasets: [{id: 13, modified_timestamp: 5}]});
+    const {getHook, store} = renderHook();
+    if (isSyncedBefore) store.dispatch(setLastSyncedDatasetTimestamp({id: 12, timestamp: 5}));
+    return checkThenUploadDatasets(getHook);
+  };
+
+  it('is a conflict when it was synced before', async () => {
+    const {conflictIds, uploadedIds} = await checkWithout12(true);
+    expect(conflictIds).toEqual(['12']);
+    expect(uploadedIds).toEqual([]);
+  });
+
+  // Never synced, so not deleted there but not yet uploaded
+  it('is uploaded when it never was synced', async () => {
+    const {conflictIds, uploadedIds} = await checkWithout12(false);
+    expect(conflictIds).toEqual([]);
+    expect(uploadedIds).toEqual([12, 13]);
+  });
+});
+
+// A conflict recorded before can since have been settled, e.g. by a sync the server took, and must not hold uploads up
+it('drops a conflict the server check no longer finds', async () => {
+  const {getHook, store} = renderHook();
+  store.dispatch(setConflictedDatasetIds(['12']));
+  const {conflictIds, uploadedIds} = await checkThenUploadDatasets(getHook);
+  expect(conflictIds).toEqual([]);
+  expect(store.getState().connections.conflictedDatasetIds).toEqual([]);
+  expect(uploadedIds).toEqual([12, 13]);
 });
 
 // Deleting a dataset leaves its conflict recorded, and with no copy here to keep it could never be resolved

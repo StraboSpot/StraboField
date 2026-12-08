@@ -12,6 +12,7 @@ import {
   clearConflictedDatasetId,
   clearProjectSyncNeeded,
   removePendingDatasetId,
+  setConflictedDatasetIds,
   setLastSyncedDatasetTimestamp,
   setLastSyncedProjectTimestamp,
   setPendingImagesChanges,
@@ -240,6 +241,15 @@ const useUpload = () => {
       if (status === DATASET_STATUS.CONFLICT) conflictIds.push(String(serverDataset.id));
       else if (status === DATASET_STATUS.PULL) toPull.push(serverDataset);
     });
+    // Edited here since it was last synced, and no longer on the server, so deleted there: a conflict too, or uploading
+    // the edit would put it back without asking. One never synced (no base) is new here instead, and one the server
+    // has no project for leaves nothing to tell from.
+    if (res) {
+      const serverDatasetIds = new Set(serverDatasets.map(serverDataset => String(serverDataset.id)));
+      livePendingIds
+        .filter(id => !serverDatasetIds.has(id) && localDatasets[id] && baseTimestamps[id] != null)
+        .forEach(id => conflictIds.push(id));
+    }
     return {conflictIds, toPull};
   };
 
@@ -249,10 +259,11 @@ const useUpload = () => {
   // recorded for a dataset since deleted here is not counted, as with no copy here to keep it could never be resolved.
   const checkServerDatasets = async () => {
     const {conflictIds, toPull} = await classifyServerDatasets();
-    conflictIds.forEach(id => dispatch(addConflictedDatasetId(id)));
-    const {connections, project} = store.getState();
+    // The whole of what is in conflict now, as auto sync records it: one recorded before stays only if found again
+    dispatch(setConflictedDatasetIds(conflictIds));
+    const {datasets} = store.getState().project;
     return {
-      conflictIds: connections.conflictedDatasetIds.map(String).filter(id => project.datasets[id]),
+      conflictIds: conflictIds.filter(id => datasets[id]),
       pullIds: toPull.map(dataset => String(dataset.id)),
     };
   };
