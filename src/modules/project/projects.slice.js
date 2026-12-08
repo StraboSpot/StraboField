@@ -106,6 +106,9 @@ const projectSlice = createSlice({
     addedChangedImageId(state, action) {
       if (!state.changedImageIds.includes(action.payload)) state.changedImageIds.push(action.payload);
     },
+    addedChangedImageIdsFromDevice(state, action) {
+      state.changedImageIds = action.payload || [];
+    },
     addedCustomFeatureTypes(state, action) {
       state.project.other_features = action.payload;
     },
@@ -353,6 +356,7 @@ const projectSlice = createSlice({
 
 export const {
   addedChangedImageId,
+  addedChangedImageIdsFromDevice,
   addedCustomFeatureTypes,
   addedDataset,
   addedDatasetFromServer,

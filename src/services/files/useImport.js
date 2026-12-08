@@ -14,7 +14,12 @@ import {stripMapboxTokenFromCustomMaps} from '../../modules/maps/custom-maps/cus
 import {addedCustomMapsFromBackup} from '../../modules/maps/maps.slice';
 import {setOfflineMapsFromImport} from '../../modules/maps/offline-maps/offlineMaps.slice';
 import {mergePreparedPackage} from '../../modules/project/prepared/mergePreparedPackage';
-import {addedDatasets, addedProject, setActiveDatasets} from '../../modules/project/projects.slice';
+import {
+  addedChangedImageIdsFromDevice,
+  addedDatasets,
+  addedProject,
+  setActiveDatasets,
+} from '../../modules/project/projects.slice';
 import {addedSpotsFromDevice} from '../../modules/spots/spots.slice';
 import {isEmpty} from '../../shared/helpers';
 import {persistor, store} from '../../store/ConfigureStore';
@@ -231,6 +236,8 @@ const useImport = () => {
     dispatch(addedSpotsFromDevice(spotsDb));
     dispatch(addedProject(projectDb.project || projectDb));
     dispatch(addedDatasets(projectDb.datasets));
+    // Images redrawn in place but not yet uploaded, which the server would otherwise report as already there
+    dispatch(addedChangedImageIdsFromDevice(projectDb.changedImageIds));
     // Show the first dataset, but pick no target - the first one could be read only, and the target is
     // where new Spots are filed, so it stays the user's own choice from the Datasets page
     if (Object.values(projectDb.datasets).length > 0 && !isEmpty(Object.values(projectDb.datasets)[0])) {
