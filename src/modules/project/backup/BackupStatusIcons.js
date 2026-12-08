@@ -7,6 +7,7 @@ import {useSelector} from 'react-redux';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from './backup.constants';
 import backupStatusStyles from './backupStatus.styles';
 import BackupStatusModal from './BackupStatusModal';
+import {selectPendingUploadDatasetIds} from '../../../services/files/syncConflicts.helpers';
 import * as themes from '../../../shared/styles.constants';
 import homeStyles from '../../home/home.styles';
 import SyncConflictModal from '../sync/SyncConflictModal';
@@ -57,7 +58,7 @@ const BackupStatusIcons = () => {
   const isPendingImagesChanges = useSelector(state => state.connections.isPendingImagesChanges);
   const isProjectSyncNeeded = useSelector(state => state.connections.isProjectSyncNeeded);
   const isTransferringImages = useSelector(state => state.connections.isTransferringImages);
-  const pendingUploadDatasetIds = useSelector(state => state.connections.pendingUploadDatasetIds);
+  const pendingUploadDatasetIds = useSelector(selectPendingUploadDatasetIds);
   const saveFrequency = useSelector(state => state.connections.backupFrequency?.save);
 
   const imagesBounce = useBounceAnimation(isTransferringImages);

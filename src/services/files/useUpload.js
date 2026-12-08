@@ -4,14 +4,18 @@ import {Platform} from 'react-native';
 import {activateKeepAwake, deactivateKeepAwake} from '@sayem314/react-native-keep-awake';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {classifyDatasetChange, DATASET_STATUS} from './syncConflicts.helpers';
+import {
+  classifyDatasetChange,
+  DATASET_STATUS,
+  getDatasetBase,
+  selectPendingUploadDatasetIds,
+} from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
 import useUploadImages from './useUploadImages';
 import {
   addConflictedDatasetId,
   clearConflictedDatasetId,
   clearProjectSyncNeeded,
-  removePendingDatasetId,
   setConflictedDatasetIds,
   setLastSyncedDatasetTimestamp,
   setLastSyncedDatasetTimestamps,
@@ -98,13 +102,8 @@ const useUpload = () => {
         setUploadStatusMessage(`Finished uploading dataset ${dataset.name}...`);
         await uploadSpots(dataset);
         if (!isProjectStillOpen(projectId)) return;
-        // An edit made while this was going up changed the timestamp and still has to go up, so it stays queued
-        const liveDataset = store.getState().project.datasets[dataset.id];
-        if (liveDataset && liveDataset.modified_timestamp !== dataset.modified_timestamp) {
-          console.log(dataset.name + ': Edited during upload, keeping it queued for the next sync.');
-        }
-        else dispatch(removePendingDatasetId(dataset.id));
-        // Server stores our timestamp verbatim, so it now has this copy - record it as the new base.
+        // Server stores our timestamp verbatim, so it now has this copy - record it as the new base. An edit made while
+        // this was going up changed the timestamp, so the dataset still has changes to upload.
         dispatch(setLastSyncedDatasetTimestamp({id: dataset.id, timestamp: dataset.modified_timestamp}));
       }
       else {
@@ -112,8 +111,8 @@ const useUpload = () => {
         // pending local edit for this dataset - otherwise this is a benign no-op (a full push re-uploads
         // every dataset, including unchanged ones, which the server correctly reports as not-newer).
         setUploadStatusMessage(`Dataset ${dataset.name} has a newer copy on the server; needs conflict resolution.`);
-        const pendingIds = store.getState().connections.pendingUploadDatasetIds.map(String);
-        const isPendingLocalEdit = isProjectStillOpen(projectId) && pendingIds.includes(String(dataset.id));
+        const isPendingLocalEdit = isProjectStillOpen(projectId)
+          && selectPendingUploadDatasetIds(store.getState()).includes(String(dataset.id));
         if (isPendingLocalEdit) dispatch(addConflictedDatasetId(dataset.id));
       }
     }
@@ -227,27 +226,30 @@ const useUpload = () => {
     }
     const serverDatasets = res?.datasets || [];
     // Read again once the server has answered, so an edit made while it was asked is counted
-    const {connections, project: {datasets: localDatasets}} = store.getState();
-    const livePendingIds = connections.pendingUploadDatasetIds.map(String);
+    const liveState = store.getState();
+    const {connections, project: {datasets: localDatasets}} = liveState;
+    const livePendingIds = selectPendingUploadDatasetIds(liveState);
     const baseTimestamps = connections.lastSyncedDatasetTimestamps;
     const conflictIds = [];
     const toPull = [];
-    // Opened from the device and found still to be what the server has, so that is their base from now on
+    // Not yet checked and found still to be what the server has, so that is their base from now on
     const checkedBaseTimestamps = {};
     serverDatasets.forEach((serverDataset) => {
-      // Opened from the device and not yet checked: the opened copy stands in for the base, and counts as an edit
-      // the server may not have, so any other copy there is a conflict. One deleted here since has no copy to keep.
-      const openedTimestamp = localDatasets[serverDataset.id]
-        ? connections.uncheckedDatasetTimestamps[serverDataset.id] : undefined;
-      const {status} = classifyDatasetChange({
+      const id = String(serverDataset.id);
+      const localDataset = localDatasets[id];
+      // Here with no base from a sync: opened from the device, or the app updated from a build that kept none. The copy
+      // opened, or with none the copy here, stands in for the base and counts as an edit the server may not have, so
+      // any other copy there is a conflict rather than pulled over it. One deleted here since has no copy to keep.
+      const isUnchecked = !!localDataset && baseTimestamps[id] == null;
+      const base = getDatasetBase(connections, id);
+      const status = classifyDatasetChange({
         serverTimestamp: serverDataset.modified_timestamp,
-        base: openedTimestamp ?? baseTimestamps[serverDataset.id],
-        localTimestamp: localDatasets[serverDataset.id]?.modified_timestamp,
-        isPendingLocalEdit: openedTimestamp != null || livePendingIds.includes(String(serverDataset.id)),
+        base: isUnchecked ? base ?? localDataset.modified_timestamp : base,
+        isPendingLocalEdit: isUnchecked || livePendingIds.includes(id),
       });
-      if (status === DATASET_STATUS.CONFLICT) conflictIds.push(String(serverDataset.id));
+      if (status === DATASET_STATUS.CONFLICT) conflictIds.push(id);
       else if (status === DATASET_STATUS.PULL) toPull.push(serverDataset);
-      else if (openedTimestamp != null) checkedBaseTimestamps[serverDataset.id] = serverDataset.modified_timestamp;
+      else if (isUnchecked) checkedBaseTimestamps[id] = serverDataset.modified_timestamp;
     });
     if (!isEmpty(checkedBaseTimestamps)) dispatch(setLastSyncedDatasetTimestamps(checkedBaseTimestamps));
     // Edited here since it was last synced, and no longer on the server, so deleted there: a conflict too, or uploading

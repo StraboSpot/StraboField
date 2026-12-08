@@ -4,11 +4,10 @@ import * as Sentry from '@sentry/react-native';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {APP_DIRECTORIES} from './directories.constants';
-import {getDatasetTimestamps} from './syncConflicts.helpers';
+import {getDatasetTimestamps, selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
 import {
   clearConflictedDatasetId,
-  removePendingDatasetId,
   resetSyncState,
   setLocalSaveNeeded,
   setLastSyncedDatasetTimestamps,
@@ -343,8 +342,9 @@ const useDownload = () => {
   /* Exported Functions */
 
   // Download + merge the given server datasets' spots, then (when applyProject is set) fetch and apply
-  // the project properties. Callers pass only datasets that are safe to overwrite (no pending local edits).
-  const applyServerDownloads = async (staleDatasets, {applyProject = false} = {}) => {
+  // the project properties. Callers pass only datasets that are safe to overwrite (no pending local edits), unless
+  // overwriteLocalEdits: the user chose the server's copy over this one.
+  const applyServerDownloads = async (staleDatasets, {applyProject = false, overwriteLocalEdits = false} = {}) => {
     // A download can replace the open project while this is fetching, and what was fetched belongs to the old one
     const projectId = project.id;
     const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
@@ -352,8 +352,8 @@ const useDownload = () => {
       const buffer = {datasets: {}, spots: []};
       await doGetDatasetSpots(staleDatasets, encodedLogin, buffer);
       if (!isSameProjectOpen()) return;
-      // Re-read live pending ids: a local edit may have queued one of these while downloading, and its Spots stay too
-      const livePendingIds = store.getState().connections.pendingUploadDatasetIds.map(String);
+      // Re-read live: a local edit may have changed one of these since it was found safe, and its Spots stay too
+      const livePendingIds = overwriteLocalEdits ? [] : selectPendingUploadDatasetIds(store.getState());
       const datasetsToApply = staleDatasets.filter(serverDataset => !livePendingIds.includes(String(serverDataset.id)));
       const spotIdsToApply = datasetsToApply.flatMap(serverDataset => buffer.datasets[serverDataset.id]?.spotIds ?? []);
       dispatch(addedSpotsFromServer(buffer.spots.filter(spot => spotIdsToApply.includes(spot.properties.id))));
@@ -428,9 +428,7 @@ const useDownload = () => {
     const res = await getDatasets(project.id, encodedLogin);
     const serverDataset = (res?.datasets || []).find(dataset => String(dataset.id) === String(datasetId));
     if (!serverDataset) return false;
-    // Drop the pending flag first so applyServerDownloads will overwrite the dataset's properties.
-    dispatch(removePendingDatasetId(datasetId));
-    await applyServerDownloads([serverDataset]);
+    await applyServerDownloads([serverDataset], {overwriteLocalEdits: true});
     dispatch(clearConflictedDatasetId(datasetId));
     return true;
   };

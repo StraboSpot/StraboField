@@ -13,7 +13,7 @@ import {PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE, WARNING_COLOR} from '../../../sha
 import alert from '../../../shared/ui/alert';
 import SectionDivider from '../../../shared/ui/SectionDivider';
 import ConnectionRequiredMessage from '../../../shared/ui/text/ConnectionRequiredMessage';
-import {clearConflictedDatasetId, removePendingDatasetId} from '../../connections/connections.slice';
+import {clearConflictedDatasetId} from '../../connections/connections.slice';
 import useIsConnectionAvailable from '../../connections/useConnectionStatus';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from '../backup/backup.constants';
 import useDeleteDataset from '../datasets/useDeleteDataset';
@@ -69,7 +69,10 @@ const SyncConflictChoices = ({onLastResolved}) => {
   // here too, or upload this copy to put it back. Returns whether the conflict was resolved.
   const resolveDeletedOnServer = async (datasetId) => {
     const dataset = datasets[datasetId];
-    if (!dataset) return clearDeletedDataset(datasetId);  // Deleted here too, so nothing is left to choose between
+    if (!dataset) {  // Deleted here too, so nothing is left to choose between
+      dispatch(clearConflictedDatasetId(datasetId));
+      return true;
+    }
     // A dataset that can't be deleted says why in a toast, which a modal would hide, so it is said here instead
     const {readOnlyMessage} = getDatasetDeleteCheck(dataset);
     const cantDeleteReason = isReadOnlyDataset(datasetId) ? `${dataset.name} is read only.` : readOnlyMessage;
@@ -86,15 +89,11 @@ const SyncConflictChoices = ({onLastResolved}) => {
         ]);
     });
     if (choice === 'upload') await keepDeviceConflict(datasetId);
-    else if (choice === 'delete') return await deleteDataset(dataset) && clearDeletedDataset(datasetId);
+    else if (choice === 'delete') {
+      if (!await deleteDataset(dataset)) return false;
+      dispatch(clearConflictedDatasetId(datasetId));
+    }
     return choice !== 'cancel';
-  };
-
-  // Only an edit queues a dataset, so a deleted one's own entries stay until taken off here
-  const clearDeletedDataset = (datasetId) => {
-    dispatch(removePendingDatasetId(datasetId));
-    dispatch(clearConflictedDatasetId(datasetId));
-    return true;
   };
 
   /* View */

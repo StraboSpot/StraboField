@@ -4,6 +4,7 @@ import {combineReducers, configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
+import {selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import useDownload, {isDownloadRunning} from './useDownload';
 import connectionsReducer, {setAutoSyncing} from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
@@ -53,6 +54,7 @@ const getPreloadedState = () => ({
   connections: {
     ...connectionsReducer(undefined, {type: 'init'}),
     databaseEndpoint: {endpoint: 'https://custom.example/db', isSelected: true, isVerified: true},
+    lastSyncedDatasetTimestamps: {12: 1},  // The open dataset is as it was last synced
   },
   project: {
     ...projectReducer(undefined, {type: 'init'}),
@@ -275,7 +277,7 @@ describe('an auto sync pull alongside a download', () => {
     expect(Object.keys(spot.spots)).toEqual(['2']);
   });
 
-  // The edit queues the dataset for upload, so the pull must leave its Spots as well as its properties alone
+  // The edit leaves the dataset with changes to upload, so the pull must leave its Spots as well as its properties alone
   it('keeps a Spot edited here while the pull was fetching', async () => {
     const pullSpots = deferred();
     mockServer.getDatasetSpots.mockImplementation(() => pullSpots.promise);
@@ -286,9 +288,8 @@ describe('an auto sync pull alongside a download', () => {
       pullSpots.resolve({features: [makeSpot(1, 'From server')]});
       await pulling;
     });
-    const {connections, spot} = store.getState();
-    expect(spot.spots[1].properties.name).toBe('Edited here');
-    expect(connections.pendingUploadDatasetIds.map(String)).toEqual(['12']);
+    expect(store.getState().spot.spots[1].properties.name).toBe('Edited here');
+    expect(selectPendingUploadDatasetIds(store.getState())).toEqual(['12']);
   });
 });
 
@@ -334,23 +335,31 @@ describe('keeping the server\'s copy over a conflict', () => {
     return isKept;
   };
 
-  it('says so when the server no longer has the dataset, leaving the conflict', async () => {
+  // Dataset 12 was edited here since it was last synced, at 0, and is in conflict
+  const getConflictedState = () => {
     const preloadedState = getPreloadedState();
     preloadedState.connections.conflictedDatasetIds = ['12'];
-    preloadedState.connections.pendingUploadDatasetIds = ['12'];
-    const {getHook, store} = renderHook(preloadedState);
+    preloadedState.connections.lastSyncedDatasetTimestamps = {12: 0};
+    return preloadedState;
+  };
+
+  it('says so when the server no longer has the dataset, leaving the conflict', async () => {
+    const {getHook, store} = renderHook(getConflictedState());
     expect(await keepServer(getHook)).toBe(false);
     expect(store.getState().connections.conflictedDatasetIds).toEqual(['12']);
-    expect(store.getState().connections.pendingUploadDatasetIds).toEqual(['12']);
+    expect(selectPendingUploadDatasetIds(store.getState())).toEqual(['12']);
   });
 
-  it('takes the server\'s copy when it has one', async () => {
+  // The edit here is what made it a conflict, and the user chose the server's copy over it
+  it('takes the server\'s copy over the edit here when it has one', async () => {
     mockServer.getDatasets.mockResolvedValue({datasets: [{id: 12, modified_timestamp: 9, name: 'Open'}]});
-    const preloadedState = getPreloadedState();
-    preloadedState.connections.conflictedDatasetIds = ['12'];
-    const {getHook, store} = renderHook(preloadedState);
+    mockServer.getDatasetSpots.mockResolvedValue({features: [makeSpot(1, 'From server')]});
+    const {getHook, store} = renderHook(getConflictedState());
     expect(await keepServer(getHook)).toBe(true);
     expect(store.getState().connections.conflictedDatasetIds).toEqual([]);
+    expect(store.getState().project.datasets[12].modified_timestamp).toBe(9);
+    expect(store.getState().spot.spots[1].properties.name).toBe('From server');
+    expect(selectPendingUploadDatasetIds(store.getState())).toEqual([]);
   });
 });
 

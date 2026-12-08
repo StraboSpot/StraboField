@@ -4,12 +4,12 @@ import {combineReducers, configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
+import {selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import useUpload, {isManualUploadRunning} from './useUpload';
 import connectionsReducer, {
   openedProjectFromDevice,
   setAutoSyncing,
   setConflictedDatasetIds,
-  setLastSyncedDatasetTimestamp,
 } from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import projectReducer, {addedProjectFromServer, deletedDataset} from '../../modules/project/projects.slice';
@@ -39,12 +39,14 @@ const makeSpot = id => ({
   type: 'Feature',
 });
 
-// Dataset 12 has a local edit queued for sync
-const renderHook = () => {
+// Both datasets were last synced at 4 and 5, and dataset 12 has been edited here since, so it has changes to upload
+const SYNCED_TIMESTAMPS = {12: 4, 13: 5};
+
+const renderHook = (lastSyncedDatasetTimestamps = SYNCED_TIMESTAMPS) => {
   const store = configureStore({
     middleware: getDefaultMiddleware => getDefaultMiddleware().prepend(listenerMiddleware.middleware),
     preloadedState: {
-      connections: {...connectionsReducer(undefined, {type: 'init'}), pendingUploadDatasetIds: [12]},
+      connections: {...connectionsReducer(undefined, {type: 'init'}), lastSyncedDatasetTimestamps},
       project: {
         ...projectReducer(undefined, {type: 'init'}),
         datasets: {
@@ -87,13 +89,18 @@ beforeEach(() => {
   mockServer.updateDataset.mockResolvedValue({modified_on_server: true});
   mockServer.updateDatasetSpots.mockResolvedValue({});
   mockServer.updateProject.mockResolvedValue({});
-  // The server has both datasets as the device last had them
-  mockServer.getDatasets.mockResolvedValue({datasets: [{id: 12, modified_timestamp: 5}, {id: 13, modified_timestamp: 5}]});
+  serverHas(SYNCED_TIMESTAMPS);
+});
+
+const getPendingIds = store => selectPendingUploadDatasetIds(store.getState());
+
+// The server's datasets, by id → modified_timestamp
+const serverHas = timestamps => mockServer.getDatasets.mockResolvedValue({
+  datasets: Object.entries(timestamps).map(([id, timestamp]) => ({id: Number(id), modified_timestamp: timestamp})),
 });
 
 // Dataset 12 is the one edited here, so changed on the server too it is a conflict; 13 changed there alone is older here
-const changedOnServer = datasetId => mockServer.getDatasets.mockResolvedValue(
-  {datasets: [{id: datasetId, modified_timestamp: 9}]});
+const changedOnServer = (datasetId, timestamps = SYNCED_TIMESTAMPS) => serverHas({...timestamps, [datasetId]: 9});
 
 // The Upload button checks the server, then uploads every dataset but those the check says to leave
 const checkThenUploadDatasets = async (getHook) => {
@@ -112,7 +119,7 @@ it('records a dataset changed here and on the server as a conflict for the user 
   const {conflictIds} = await checkThenUploadDatasets(getHook);
   expect(conflictIds).toEqual(['12']);
   expect(store.getState().connections.conflictedDatasetIds).toEqual(['12']);
-  expect(store.getState().connections.pendingUploadDatasetIds).toEqual([12]);
+  expect(getPendingIds(store)).toEqual(['12']);
 });
 
 // A project not yet uploaded is one the server has never heard of, and the upload is what puts it there
@@ -128,11 +135,10 @@ it('uploads a project the server does not have yet', async () => {
 
 // Edited here and deleted there: neither copy may replace the other until the user chooses, so it is not re-created
 describe('a dataset edited here and deleted on the server', () => {
-  // The server has only dataset 13, and dataset 12 has its edit queued
+  // The server has only dataset 13, and dataset 12 has been edited here
   const checkWithout12 = async (isSyncedBefore) => {
     mockServer.getDatasets.mockResolvedValue({datasets: [{id: 13, modified_timestamp: 5}]});
-    const {getHook, store} = renderHook();
-    if (isSyncedBefore) store.dispatch(setLastSyncedDatasetTimestamp({id: 12, timestamp: 5}));
+    const {getHook} = renderHook(isSyncedBefore ? SYNCED_TIMESTAMPS : {13: 5});
     return checkThenUploadDatasets(getHook);
   };
 
@@ -152,10 +158,14 @@ describe('a dataset edited here and deleted on the server', () => {
 
 // A save keeps no base, so a dataset opened from the device can't be told apart from a change made on the server
 describe('a dataset opened from the device and not yet checked', () => {
-  // Both datasets were opened as the device had them, at 5. Checked only, as an upload records a base of its own.
+  // Both datasets were opened as the device had them, at 5, and the server has them so unless a test changes one
+  const OPENED_TIMESTAMPS = {12: 5, 13: 5};
+  beforeEach(() => serverHas(OPENED_TIMESTAMPS));
+
+  // Checked only, as an upload records a base of its own
   const checkOpened = async (changeBeforeCheck = () => {}) => {
     const {getHook, store} = renderHook();
-    store.dispatch(openedProjectFromDevice({12: 5, 13: 5}));
+    store.dispatch(openedProjectFromDevice(OPENED_TIMESTAMPS));
     changeBeforeCheck(store);
     let checked;
     await ReactTestRenderer.act(async () => {
@@ -166,11 +176,11 @@ describe('a dataset opened from the device and not yet checked', () => {
 
   // Pulling it would silently replace the copy just opened, which may be the one the user means to keep
   it('is a conflict when the server copy is another, even with no edit here', async () => {
-    changedOnServer(13);
+    changedOnServer(13, OPENED_TIMESTAMPS);
     const {conflictIds, pullIds, store} = await checkOpened();
     expect(conflictIds).toEqual(['13']);
     expect(pullIds).toEqual([]);
-    expect(store.getState().connections.uncheckedDatasetTimestamps).toEqual({12: 5, 13: 5});
+    expect(store.getState().connections.uncheckedDatasetTimestamps).toEqual({13: 5});
   });
 
   it('takes the server copy as its base when it is still the one opened', async () => {
@@ -182,21 +192,33 @@ describe('a dataset opened from the device and not yet checked', () => {
 
   // Keeping a copy gives it a base, so the next sync goes by that rather than calling it a conflict again
   it('is checked once the device copy is kept over its conflict', async () => {
-    changedOnServer(13);
+    changedOnServer(13, OPENED_TIMESTAMPS);
     const {getHook, store} = await checkOpened();
     await ReactTestRenderer.act(async () => {
       await getHook().keepDeviceConflict(13);
     });
-    expect(store.getState().connections.uncheckedDatasetTimestamps).toEqual({12: 5});
+    expect(store.getState().connections.uncheckedDatasetTimestamps).toEqual({});
   });
 
   // With no copy here to keep, a conflict could never be resolved
   it('is not a conflict once deleted here', async () => {
-    changedOnServer(13);
+    changedOnServer(13, OPENED_TIMESTAMPS);
     const {conflictIds, pullIds} = await checkOpened(store => store.dispatch(deletedDataset(13)));
     expect(conflictIds).toEqual([]);
     expect(pullIds).toEqual(['13']);
   });
+});
+
+// Builds before auto sync kept no bases, so after updating, the server's copy can't be told apart from a change there
+it('checks a dataset with no base the way it does one opened from the device', async () => {
+  const {getHook, store} = renderHook({});
+  let checked;
+  await ReactTestRenderer.act(async () => {
+    checked = await getHook().checkServerDatasets();
+  });
+  expect(checked.conflictIds).toEqual(['12']);  // The server has 4, so another copy than the one here
+  expect(checked.pullIds).toEqual([]);
+  expect(store.getState().connections.lastSyncedDatasetTimestamps).toEqual({13: 5});
 });
 
 // A conflict recorded before can since have been settled, e.g. by a sync the server took, and must not hold uploads up
@@ -249,7 +271,7 @@ it('sends the device copy with a newer timestamp when keeping it over a conflict
   expect(sentDataset.id).toBe(12);
   expect(sentDataset.modified_timestamp).toBeGreaterThan(5);
   expect(store.getState().connections.conflictedDatasetIds).toEqual([]);
-  expect(store.getState().connections.pendingUploadDatasetIds).toEqual([]);
+  expect(getPendingIds(store)).toEqual([]);
 });
 
 // The server can still hold the newer copy, e.g. when this device's clock is behind, and then nothing was resolved
@@ -264,22 +286,22 @@ it('leaves the conflict when the server turns down the device copy kept over it'
   expect(isManualUploadRunning()).toBe(false);
 });
 
-it('takes an uploaded dataset off the sync queue', async () => {
+it('has nothing left to upload of a dataset once uploaded', async () => {
   const {getHook, store} = renderHook();
   await uploadDataset12(getHook);
-  expect(store.getState().connections.pendingUploadDatasetIds).toEqual([]);
+  expect(getPendingIds(store)).toEqual([]);
   expect(store.getState().connections.lastSyncedDatasetTimestamps[12]).toBe(5);
 });
 
 // The upload sent the copy from before the edit, so the edit still has to go up
-it('keeps a dataset edited while it was uploading on the sync queue', async () => {
+it('still has changes to upload of a dataset edited while it was uploading', async () => {
   const {getHook, store} = renderHook();
   mockServer.updateDatasetSpots.mockImplementation(async () => {
     store.dispatch(editedSpotProperties({field: 'notes', spotId: 1, value: 'Edited mid-upload'}));
     return {};
   });
   await uploadDataset12(getHook);
-  expect(store.getState().connections.pendingUploadDatasetIds.map(String)).toEqual(['12']);
+  expect(getPendingIds(store)).toEqual(['12']);
   expect(store.getState().connections.lastSyncedDatasetTimestamps[12]).toBe(5);
 });
 
@@ -309,7 +331,7 @@ const openOtherProject = store => (
 
 // The rest belong to the project that was open, so they must not go up as part of it or touch the new one's sync state
 it('stops uploading datasets when another project is opened', async () => {
-  const {getHook, store} = renderHook();
+  const {getHook, store} = renderHook({});
   mockServer.updateDatasetSpots.mockImplementation(async () => {
     openOtherProject(store);
     return {};

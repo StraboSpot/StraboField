@@ -2,6 +2,8 @@
 // be reasoned about and tested in isolation. These functions take raw values (no store / network / RNFS
 // access) and return a classification; the hooks own the I/O and dispatching.
 
+import {createSelector} from '@reduxjs/toolkit';
+
 import {isEmpty} from '../../shared/helpers';
 
 export const DATASET_STATUS = {IN_SYNC: 'in-sync', CONFLICT: 'conflict', PULL: 'pull'};
@@ -10,19 +12,24 @@ export const DATASET_STATUS = {IN_SYNC: 'in-sync', CONFLICT: 'conflict', PULL: '
 export const getDatasetTimestamps = datasets => Object.fromEntries(
   Object.values(datasets).filter(dataset => !isEmpty(dataset)).map(dataset => [dataset.id, dataset.modified_timestamp]));
 
-// A server copy has "moved off base" when its timestamp differs from the base (the server timestamp our
-// local copy last synced from). Comparing to the base—rather than a plain > check—catches both edit
-// orderings and tolerates clock skew. Falls back to the old > check when no base is recorded yet
-// (e.g. right after upgrade), treating a missing local copy as moved.
-export const hasServerMovedFromBase = (serverTimestamp, base, localTimestamp) => {
-  if (base != null) return serverTimestamp !== base;
-  return localTimestamp == null || serverTimestamp > localTimestamp;
-};
+// The server's timestamp for a dataset as this device last had it: recorded at its last sync, or, opened from the
+// device and not yet checked, the one it was opened with
+export const getDatasetBase = (connections, datasetId) => (
+  connections.lastSyncedDatasetTimestamps[datasetId] ?? connections.uncheckedDatasetTimestamps[datasetId]);
 
-// Route one server dataset: a moved server copy with a pending local edit is a conflict; a moved server
-// copy with no pending edit is a safe pull; otherwise it's in sync.
-export const classifyDatasetChange = ({serverTimestamp, base, localTimestamp, isPendingLocalEdit}) => {
-  const serverMovedFromBase = hasServerMovedFromBase(serverTimestamp, base, localTimestamp);
-  if (!serverMovedFromBase) return {serverMovedFromBase, status: DATASET_STATUS.IN_SYNC};
-  return {serverMovedFromBase, status: isPendingLocalEdit ? DATASET_STATUS.CONFLICT : DATASET_STATUS.PULL};
+// The ids, as strings, of the datasets with changes the server doesn't have. The server keeps the timestamp it is sent,
+// so one has them while its modified_timestamp is other than its base, and one with no base has never been uploaded.
+export const selectPendingUploadDatasetIds = createSelector(
+  [state => state.project.datasets, state => state.connections],
+  (datasets, connections) => Object.entries(getDatasetTimestamps(datasets))
+    .filter(([id, timestamp]) => timestamp !== getDatasetBase(connections, id))
+    .map(([id]) => id),
+);
+
+// Route one server dataset: one whose server copy has moved off its base (none, when not on this device) is a conflict
+// with a pending local edit and a safe pull without one; otherwise it's in sync. Comparing to the base, rather than a
+// plain > check, catches both edit orderings and tolerates clock skew.
+export const classifyDatasetChange = ({serverTimestamp, base, isPendingLocalEdit}) => {
+  if (base != null && serverTimestamp === base) return DATASET_STATUS.IN_SYNC;
+  return isPendingLocalEdit ? DATASET_STATUS.CONFLICT : DATASET_STATUS.PULL;
 };

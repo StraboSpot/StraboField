@@ -4,7 +4,6 @@ import {useDispatch, useSelector} from 'react-redux';
 import {APP_DIRECTORIES} from './directories.constants';
 import {getDatasetTimestamps} from './syncConflicts.helpers';
 import {
-  addPendingDatasetId,
   openedProjectFromDevice,
   setLocalSaveNeeded,
   setPendingImagesChanges,
@@ -321,11 +320,8 @@ const useImport = () => {
     dispatch(addedDatasets(merged.datasets));
     dispatch(addedProject(merged.project));
     dispatch(addedCustomMapsFromBackup(merged.customMaps));
-    // Dispatched as loads, so nothing above was queued for sync, but this is a change the student has to save and
-    // upload: flag the project and every dataset the merge added or changed, as an edit would
-    Object.keys(merged.datasets).forEach((id) => {
-      if (merged.datasets[id] !== projectState.datasets[id]) dispatch(addPendingDatasetId(id));
-    });
+    // Dispatched as loads, so nothing above was flagged, but this is a change the student has to save and upload. The
+    // datasets the merge added or changed have new timestamps, so they count as changes to upload without being flagged.
     dispatch(setProjectSyncNeeded());
     dispatch(setLocalSaveNeeded());
     dispatch(removedLastStatusMessage());

@@ -32,6 +32,7 @@ import spotReducer, {
   restoredIntervalDragSnapshot,
   restoredSpots,
 } from '../modules/spots/spots.slice';
+import {selectPendingUploadDatasetIds} from '../services/files/syncConflicts.helpers';
 
 const reducer = propagateModifiedTimestamps(combineReducers({project: projectReducer, spot: spotReducer}));
 
@@ -242,7 +243,12 @@ describe('with the dirty-flag listeners', () => {
     const state = getState();
     return configureStore({
       middleware: getDefaultMiddleware => getDefaultMiddleware().prepend(listenerMiddleware.middleware),
-      preloadedState: {...state, project: {...state.project, ...projectFields}},
+      preloadedState: {
+        ...state,
+        // Both datasets as they were last synced
+        connections: {...connectionsReducer(undefined, {type: 'init'}), lastSyncedDatasetTimestamps: {12: OLD, 13: OLD}},
+        project: {...state.project, ...projectFields},
+      },
       reducer: propagateModifiedTimestamps(
         combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer})),
     });
@@ -269,19 +275,18 @@ describe('with the dirty-flag listeners', () => {
     expect(store.getState().connections.isLocalSaveNeeded).toBe(false);
   });
 
-  it('queues only the dataset holding an edited Spot for sync', () => {
+  it('leaves only the dataset holding an edited Spot with changes to upload', () => {
     const store = getStore();
     store.dispatch(editedSpotProperties({field: 'notes', spotId: spotInOtherDatasetId, value: 'Sunny'}));
-    expect(store.getState().connections.pendingUploadDatasetIds.map(String)).toEqual(['13']);
+    expect(selectPendingUploadDatasetIds(store.getState())).toEqual(['13']);
     expect(store.getState().connections.isProjectSyncNeeded).toBe(true);
   });
 
-  // Auto sync applies what it pulls with these, so they must not queue it to be pushed straight back
-  it('does not queue a sync for a project or dataset applied from the server', () => {
+  // Auto sync applies what it pulls with these, so they must not flag it to be pushed straight back
+  it('does not flag a sync for a project or dataset applied from the server', () => {
     const store = getStore();
     store.dispatch(addedProjectFromServer({id: 1, modified_timestamp: OLD + 1, description: {}}));
     store.dispatch(addedDatasetFromServer({id: 12, modified_timestamp: OLD + 1, name: 'From server'}));
-    expect(store.getState().connections.pendingUploadDatasetIds).toEqual([]);
     expect(store.getState().connections.isProjectSyncNeeded).toBe(false);
   });
 

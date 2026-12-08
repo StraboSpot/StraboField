@@ -14,6 +14,7 @@ import {setIsSyncConflictModalVisible} from '../../modules/home/home.slice';
 import {MapEditContext} from '../../modules/maps/MapEditContext';
 import {setIsImageTransferring} from '../../modules/project/projects.slice';
 import {store} from '../../store/ConfigureStore';
+import {selectPendingUploadDatasetIds} from '../files/syncConflicts.helpers';
 import useDownload, {isDownloadRunning} from '../files/useDownload';
 import useUpload, {isManualUploadRunning} from '../files/useUpload';
 import useUploadImages from '../files/useUploadImages';
@@ -28,7 +29,6 @@ const useAutoSync = () => {
   const isProjectSyncNeeded = useSelector(state => state.connections.isProjectSyncNeeded);
   const isWifiOnlyForImages = useSelector(state => state.connections.isWifiOnlyForImages);
   const nextAutoSyncTime = useSelector(state => state.connections.nextAutoSyncTime);
-  const pendingIds = useSelector(state => state.connections.pendingUploadDatasetIds);
   const projectId = useSelector(state => state.project.project?.id);
   const syncFrequency = useSelector(state => state.connections.backupFrequency?.sync);
 
@@ -73,13 +73,13 @@ const useAutoSync = () => {
       // What the server was just checked against is the whole of what is in conflict now. A conflict recorded before
       // stays only if found again, as a later upload the server took can have settled it.
       dispatch(setConflictedDatasetIds(conflictIds));
-      const pushableIds = pendingIds.filter(id => !conflictIds.includes(String(id)));
+      const pushableIds = selectPendingUploadDatasetIds(store.getState()).filter(id => !conflictIds.includes(id));
 
       // Push the project when we have local project edits or datasets to push (a dataset push bumps the
       // project). uploadProject applies the server's merged response back as the new base. When we don't
       // push, applyServerDownloads pulls the server's project (below) if it holds the newer copy.
       const shouldPushProject = isProjectSyncNeeded || pushableIds.length > 0;
-      // Each upload clears its own sync-needed/pending flag on success and re-stamps/flags on rejection.
+      // Each upload records its base or clears its sync-needed flag on success, and flags a conflict on rejection.
       // If the project upload fails, datasets and images are intentionally skipped (one shared try).
       if (shouldPushProject) await uploadProject();
       if (pushableIds.length) await uploadDatasetsByIds(pushableIds);

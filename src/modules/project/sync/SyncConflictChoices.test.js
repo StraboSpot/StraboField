@@ -33,7 +33,6 @@ const renderChoices = (onLastResolved, {isOnline = true} = {}) => {
         ...connectionsReducer(undefined, {type: 'init'}),
         conflictedDatasetIds: ['12'],
         isOnline: {isConnected: isOnline, isInternetReachable: isOnline},
-        pendingUploadDatasetIds: [12],
       },
       project: {...projectReducer(undefined, {type: 'init'}), datasets: {12: {id: 12, name: 'Dataset', spotIds: []}}},
     },
@@ -74,7 +73,7 @@ it('keeps the server\'s copy without asking when the server still has it', async
   expect(onLastResolved).toHaveBeenCalled();
 });
 
-// Nothing is left on either side to come back as a pending upload or a conflict
+// Nothing is left on either side to come back as a conflict
 it('deletes the dataset here too when the server\'s copy was deleted and the user chooses so', async () => {
   answerWith('Delete Here');
   const onLastResolved = jest.fn();
@@ -82,7 +81,6 @@ it('deletes the dataset here too when the server\'s copy was deleted and the use
   await press(renderer, 'Keep Server');
   expect(mockDeleteDataset).toHaveBeenCalledWith(expect.objectContaining({id: 12}));
   expect(store.getState().connections.conflictedDatasetIds).toEqual([]);
-  expect(store.getState().connections.pendingUploadDatasetIds).toEqual([]);
   expect(onLastResolved).toHaveBeenCalled();
 });
 

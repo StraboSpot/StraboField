@@ -31,7 +31,6 @@ const initialConnectionsState = {
   lastSyncedProjectTimestamp: null,
   nextAutoSaveTime: null,
   nextAutoSyncTime: null,
-  pendingUploadDatasetIds: [],
   projectSaveStatus: null,
   // When Spots were last uploaded, so views showing what the server has can check again
   spotsUploadedTimestamp: null,
@@ -43,21 +42,11 @@ const connectionsSlice = createSlice({
   name: 'connections',
   initialState: initialConnectionsState,
   reducers: {
-    addPendingDatasetId(state, action) {
-      // Compare as strings: ids are queued from Object.keys (strings) but removed via dataset.id
-      // (a number), so a strict-equality dedup/remove would mismatch and never clear the entry.
-      if (!state.pendingUploadDatasetIds.some(id => String(id) === String(action.payload))) {
-        state.pendingUploadDatasetIds.push(action.payload);
-      }
-    },
     setAutoSaving(state, action) {
       state.isAutoSaving = action.payload;
     },
     setAutoSyncing(state, action) {
       state.isAutoSyncing = action.payload;
-    },
-    clearAllPendingDatasetIds(state) {
-      state.pendingUploadDatasetIds = [];
     },
     addConflictedDatasetId(state, action) {
       if (!state.conflictedDatasetIds.some(id => String(id) === String(action.payload))) {
@@ -65,7 +54,7 @@ const connectionsSlice = createSlice({
       }
     },
     clearConflictedDatasetId(state, action) {
-      // String-coerce: ids may be queued as strings (Object.keys) or numbers (dataset.id).
+      // String-coerce: ids arrive as strings (from the server check) or numbers (dataset.id).
       state.conflictedDatasetIds = state.conflictedDatasetIds.filter(
         id => String(id) !== String(action.payload),
       );
@@ -92,7 +81,6 @@ const connectionsSlice = createSlice({
       state.isProjectSyncNeeded = false;
       state.lastSyncedDatasetTimestamps = {};
       state.lastSyncedProjectTimestamp = null;
-      state.pendingUploadDatasetIds = [];
       state.uncheckedDatasetTimestamps = {};
     },
     setConflictedDatasetIds(state, action) {
@@ -116,12 +104,6 @@ const connectionsSlice = createSlice({
     },
     setManualSyncRequested(state, action) {
       state.isManualSyncRequested = action.payload;
-    },
-    removePendingDatasetId(state, action) {
-      // String-coerce: ids are queued from Object.keys (strings) but removed via dataset.id (number).
-      state.pendingUploadDatasetIds = state.pendingUploadDatasetIds.filter(
-        id => String(id) !== String(action.payload),
-      );
     },
     clearProfileUploadNeeded(state) {
       state.isProfileUploadNeeded = false;
@@ -182,14 +164,11 @@ const connectionsSlice = createSlice({
 
 export const {
   addConflictedDatasetId,
-  addPendingDatasetId,
-  clearAllPendingDatasetIds,
   clearConflictedDatasetId,
   clearLocalSaveNeeded,
   clearProfileUploadNeeded,
   clearProjectSyncNeeded,
   openedProjectFromDevice,
-  removePendingDatasetId,
   resetSyncState,
   setAutoSaving,
   setAutoSyncing,

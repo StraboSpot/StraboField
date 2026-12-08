@@ -6,6 +6,7 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import AutoSaveCountdown from './AutoSaveCountdown';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from './backup.constants';
+import {selectPendingUploadDatasetIds} from '../../../services/files/syncConflicts.helpers';
 import commonStyles from '../../../shared/common.styles';
 import {PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE, WARNING_COLOR} from '../../../shared/styles.constants';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
@@ -32,7 +33,7 @@ const BackupStatusModal = ({isVisible, onClose}) => {
   const isProjectSyncNeeded = useSelector(state => state.connections.isProjectSyncNeeded);
   const isTransferringImages = useSelector(state => state.connections.isTransferringImages);
   const isWifiOnlyForImages = useSelector(state => state.connections.isWifiOnlyForImages);
-  const pendingUploadDatasetIds = useSelector(state => state.connections.pendingUploadDatasetIds);
+  const pendingUploadDatasetIds = useSelector(selectPendingUploadDatasetIds);
   const project = useSelector(state => state.project.project);
 
   /* Derived Variables */
