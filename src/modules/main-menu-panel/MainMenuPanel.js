@@ -111,7 +111,7 @@ const MainMenuPanel = forwardRef(({
       // Manage Project
       case MAIN_MENU_ITEMS.MANAGE_PROJECT.DATASETS:
         return <Datasets/>;
-      case MAIN_MENU_ITEMS.MANAGE_PROJECT.BACKUP:
+      case MAIN_MENU_ITEMS.MANAGE_PROJECT.BACKUP_AND_SYNC:
         return <BackupProject closeMainMenuPanel={closeMainMenuPanel}/>;
       case MAIN_MENU_ITEMS.MANAGE_PROJECT.DESCRIPTION:
         return <ProjectDescription/>;

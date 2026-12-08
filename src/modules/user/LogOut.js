@@ -34,10 +34,10 @@ const LogOut = () => {
 
   /* Logic Helpers */
 
-  const goToBackupPage = () => {
+  const goToBackupAndSyncPage = () => {
     setIsLogoutModalVisible(false);
     setTimeout(() => {          // Added timeOut cause state of modals wasn't changing fast enough
-      dispatch(setMenuSelectionPage({name: MAIN_MENU_ITEMS.MANAGE_PROJECT.BACKUP}));
+      dispatch(setMenuSelectionPage({name: MAIN_MENU_ITEMS.MANAGE_PROJECT.BACKUP_AND_SYNC}));
     }, 200);
   };
 
@@ -84,10 +84,10 @@ const LogOut = () => {
         showCloseButton
       >
         <Text style={[commonStyles.importantText, {paddingVertical: 20}]}>
-          Please make sure to backup your{'\n'}project before logging out.
+          Please make sure to back up or sync{'\n'}your project before logging out.
         </Text>
         <ActionButton onPress={clearUser} title={'Log Out'}/>
-        <OutlineButton onPress={goToBackupPage} title={'Go to Backup Page'}/>
+        <OutlineButton onPress={goToBackupAndSyncPage} title={'Go to Backup & Sync Page'}/>
       </ModalWrapper>
     );
   };

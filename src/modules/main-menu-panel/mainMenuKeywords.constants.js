@@ -7,8 +7,8 @@ export const MENU_KEYWORDS = {
       keywords: ['datasets', 'read only', 'visible', 'target', 'download images'],
     },
     {
-      key: MAIN_MENU_ITEMS.MANAGE_PROJECT.BACKUP,
-      keywords: ['backup', 'upload', 'save', 'export', 'zip'],
+      key: MAIN_MENU_ITEMS.MANAGE_PROJECT.BACKUP_AND_SYNC,
+      keywords: ['backup', 'sync', 'upload', 'save', 'export', 'zip', 'server', 'conflicts'],
     },
     {
       key: MAIN_MENU_ITEMS.MANAGE_PROJECT.DESCRIPTION,

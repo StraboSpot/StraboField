@@ -13,8 +13,8 @@ import IconButton from '../../../shared/ui/buttons/IconButton';
 import OutlineButton from '../../../shared/ui/buttons/OutlineButton';
 import {NOTEBOOK_PAGES} from '../../page/page.constants';
 import usePage from '../../page/usePage';
-import UploadModal from '../../project/backup/UploadModal';
-import useBackupUpload from '../../project/backup/useBackupUpload';
+import UploadModal from '../../project/sync/UploadModal';
+import useUploadModal from '../../project/sync/useUploadModal';
 import LinkSampleModal from '../../samples/LinkSampleModal';
 import {SAMPLE_IGSN_KEY} from '../../samples/samples.constants';
 import sampleStyles from '../../samples/samples.styles';
@@ -38,8 +38,8 @@ const NotebookFooter = ({
   const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
 
   const {getAllRelevantPages} = usePage();
-  const {closeUploadModal, isUploadAutoStart, isUploadModalVisible, startUploadFromStatus} = useBackupUpload();
   const {createRichSample, openSamplePage, openUploadedSamplePage} = useSamples();
+  const {closeUploadModal, isUploadAutoStart, isUploadModalVisible, startUploadFromStatus} = useUploadModal();
   const {
     closeLinkSampleModal,
     isLinkOrUnlinkDisabled,

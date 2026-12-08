@@ -3,7 +3,7 @@ export const MAIN_MENU_TITLE = 'StraboField';
 export const MAIN_MENU_ITEMS = {
   MANAGE_PROJECT: {
     DATASETS: 'Datasets',
-    BACKUP: 'Backup',
+    BACKUP_AND_SYNC: 'Backup & Sync',
     DESCRIPTION: 'Project Description',
     SETTINGS: 'Privacy',
   },
@@ -50,7 +50,7 @@ export const MAIN_MENU_DATA = Object.entries(MAIN_MENU_ITEMS).map(([key, value])
 });
 
 const listItemsToHideOnWeb = [
-  MAIN_MENU_ITEMS.MANAGE_PROJECT.BACKUP,
+  MAIN_MENU_ITEMS.MANAGE_PROJECT.BACKUP_AND_SYNC,
   MAIN_MENU_ITEMS.ACCOUNT.STRABOFIELD_PROJECTS,
   MAIN_MENU_ITEMS.MAPS.MANAGE_OFFLINE_MAPS];
 export const MAIN_MENU_DATA_WEB = Object.entries(MAIN_MENU_ITEMS).map(([key, value]) => {

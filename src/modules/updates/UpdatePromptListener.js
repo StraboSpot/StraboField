@@ -34,7 +34,7 @@ const UpdatePromptListener = () => {
     // With no changes since the last auto save, none is made, so don't claim a new one
     const backupNote = !isProjectOpen ? ''
       : hasFailed ? '\n\nYour project couldn\'t be auto-saved to the device. Save a backup from'
-        + ` ${MAIN_MENU_ITEMS.MANAGE_PROJECT.BACKUP} in the main menu.`
+        + ` ${MAIN_MENU_ITEMS.MANAGE_PROJECT.BACKUP_AND_SYNC} in the main menu.`
         : hasSaved ? '\n\nYour project was just auto-saved to the device.'
           : '\n\nYour project has no changes since its last auto save.';
     alert('Update Ready',

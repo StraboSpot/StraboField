@@ -16,8 +16,8 @@ import alert from '../../shared/ui/alert';
 import useForm from '../form/useForm';
 import {setNotebookPageVisible} from '../notebook-panel/notebook.slice';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
-import UploadModal from '../project/backup/UploadModal';
-import useBackupUpload from '../project/backup/useBackupUpload';
+import UploadModal from '../project/sync/UploadModal';
+import useUploadModal from '../project/sync/useUploadModal';
 import {setSelectedAttributes} from '../spots/spots.slice';
 import useSpots from '../spots/useSpots';
 
@@ -27,7 +27,6 @@ const SampleDetailOverview = () => {
   const dispatch = useDispatch();
   const spot = useSelector(state => state.spot.selectedSpot);
 
-  const {closeUploadModal, isUploadAutoStart, isUploadModalVisible, startUploadFromStatus} = useBackupUpload();
   const {getLabel, getSurvey} = useForm();
   const {
     closeLinkSampleModal,
@@ -38,6 +37,7 @@ const SampleDetailOverview = () => {
   } = useLinkSampleAction();
   const {openSamplePage, openUploadedSamplePage} = useSamples();
   const {isSpotReadOnly} = useSpots();
+  const {closeUploadModal, isUploadAutoStart, isUploadModalVisible, startUploadFromStatus} = useUploadModal();
 
   /* Derived Variables */
 

@@ -46,8 +46,8 @@ export const isManualUploadRunning = () => isManualUploadInFlight;
 
 // Why an upload that found conflicts sent nothing, for a caller with no room to show the choices themselves
 export const describeConflictsToResolve = conflictNames => `${conflictNames.join(', ')} changed on the server as`
-  + ' well as on this device, so nothing was uploaded. Choose which copy to keep with Resolve Conflicts in the Auto'
-  + ' Backup Status, then upload again.';
+  + ' well as on this device, so nothing was uploaded. Choose which copy to keep with Resolve Conflicts in the Backup &'
+  + ' Sync Status, then upload again.';
 
 const useUpload = () => {
   /* Data Hooks */

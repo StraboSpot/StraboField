@@ -14,8 +14,8 @@ import {isEmpty, truncateText} from '../../shared/helpers';
 import {BLACK, SAMPLES_COLOR} from '../../shared/styles.constants';
 import AvatarWrapper from '../../shared/ui/avatars/AvatarWrapper';
 import CheckboxList from '../../shared/ui/CheckboxList';
-import UploadModal from '../project/backup/UploadModal';
-import useBackupUpload from '../project/backup/useBackupUpload';
+import UploadModal from '../project/sync/UploadModal';
+import useUploadModal from '../project/sync/useUploadModal';
 import SpotDataIcons from '../spots/SpotDataIcons';
 import useSpots from '../spots/useSpots';
 import useTags from '../tags/useTags';
@@ -37,11 +37,11 @@ const SampleListItem = ({
 
   const selectedTag = useSelector(state => state.project.selectedTag);
 
-  const {closeUploadModal, isUploadAutoStart, isUploadModalVisible, startUploadFromStatus} = useBackupUpload();
   const {openSamplePage, openUploadedSamplePage} = useSamples();
   const {getSampleSpotIconSource, isSpotReadOnly} = useSpots();
   const {getStraboSampleUrl, openStraboSampleWebPage} = useStraboSampleWebPage();
   const {addRemoveSpotFromTag} = useTags();
+  const {closeUploadModal, isUploadAutoStart, isUploadModalVisible, startUploadFromStatus} = useUploadModal();
 
   /* Derived Variables */
 

@@ -5,11 +5,12 @@ import {useSelector} from 'react-redux';
 import alert from '../../../shared/ui/alert';
 import useIsConnectionAvailable from '../../connections/useConnectionStatus';
 
-// Shared upload flow for the project-backup UI. Owns the UploadModal's visibility/auto-start state and the transition
-// from the Auto Backup Status modal into an upload, so BackupProject and the home-screen BackupStatusIcons behave
-// identically. Render <UploadModal autoStart={isUploadAutoStart} closeModal={closeUploadModal}
+// Shared upload flow. Owns the UploadModal's visibility/auto-start state and the transition from the Backup & Sync
+// Status modal into an upload, so the Backup & Sync page and every other place that offers an upload behave
+// identically.
+// Render <UploadModal autoStart={isUploadAutoStart} closeModal={closeUploadModal}
 // isVisible={isUploadModalVisible}/> in the consumer.
-const useBackupUpload = () => {
+const useUploadModal = () => {
   /* Data Hooks */
 
   const encodedLogin = useSelector(state => state.user.encoded_login);
@@ -66,4 +67,4 @@ const useBackupUpload = () => {
   };
 };
 
-export default useBackupUpload;
+export default useUploadModal;

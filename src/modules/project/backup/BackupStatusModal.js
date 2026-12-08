@@ -78,7 +78,7 @@ const BackupStatusModal = ({isVisible, onClose}) => {
   return (
     <ModalWrapper
       closeModal={onClose}
-      headerTitle={'Auto Backup Status'}
+      headerTitle={'Backup & Sync Status'}
       isVisible={isVisible}
       onBackdropPress={onClose}
       onDismiss={handleDismiss}

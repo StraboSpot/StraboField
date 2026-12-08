@@ -5,6 +5,7 @@ import {activateKeepAwake, deactivateKeepAwake} from '@sayem314/react-native-kee
 import ProgressBar from 'react-native-progress/Bar';
 import {useDispatch, useSelector} from 'react-redux';
 
+import SyncConflictChoices from './SyncConflictChoices';
 import uploadModalStyles from './uploadModal.styles';
 import useUpload from '../../../services/files/useUpload';
 import useUploadImages from '../../../services/files/useUploadImages';
@@ -19,7 +20,6 @@ import LottieAnimations from '../../../utils/animations/LottieAnimations';
 import {setPendingImagesChanges, updatedProjectTransferProgress} from '../../connections/connections.slice';
 import {clearedStatusMessages, setIsProgressModalVisible} from '../../home/home.slice';
 import {setIsImageTransferring} from '../projects.slice';
-import SyncConflictChoices from '../sync/SyncConflictChoices';
 
 const UploadModal = ({afterUploadActionTitle, autoStart, closeModal, isVisible, onAfterUploadActionPressed}) => {
   /* Data Hooks */
@@ -257,8 +257,8 @@ const UploadModal = ({afterUploadActionTitle, autoStart, closeModal, isVisible, 
       <Spacer/>
       <Text style={[overlayStyles.contentText, {textAlign: 'left', padding: 10}]}>
         - Geologic units, tags, memos and templates will be merged into the project already on the server.{'\n'}
-        - Newer datasets will <Text style={commonStyles.importantText}>OVERWRITE</Text> older datasets already on the
-        server.{'\n'}
+        - Datasets changed only on this device replace their copy on the server.{'\n'}
+        - Datasets changed only on the server are not uploaded, so the server keeps its copy.{'\n'}
         - If a dataset changed on the server as well as on this device, you choose which copy to keep before anything
         is uploaded.{'\n'}
         - Read Only datasets will not be affected unless they were removed from Read Only status and modified.

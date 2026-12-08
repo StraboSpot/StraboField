@@ -6,8 +6,6 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import BackupStatusModal from './BackupStatusModal';
 import SaveAndExportModal from './SaveAndExportModal';
-import UploadModal from './UploadModal';
-import useBackupUpload from './useBackupUpload';
 import useDevice from '../../../services/device/useDevice';
 import {BLUE, PRIMARY_TEXT_COLOR, SMALL_TEXT_SIZE} from '../../../shared/styles.constants';
 import OutlineButton from '../../../shared/ui/buttons/OutlineButton';
@@ -20,6 +18,8 @@ import FormikWrapper from '../../form/FormikWrapper';
 import SelectInputField from '../../form/inputs/SelectInputField';
 import {openedMessageModal} from '../../home/home.slice';
 import MainMenuPanelListItem from '../../main-menu-panel/MainMenuPanelListItem';
+import UploadModal from '../sync/UploadModal';
+import useUploadModal from '../sync/useUploadModal';
 
 const BackupProject = () => {
   console.log('Rendering BackupProject...');
@@ -45,7 +45,7 @@ const BackupProject = () => {
     isUploadAvailable,
     isUploadModalVisible,
     openUploadModal,
-  } = useBackupUpload();
+  } = useUploadModal();
 
   /* Local State */
 
@@ -154,9 +154,9 @@ const BackupProject = () => {
     <View style={{flex: 1}}>
       <View style={{flex: 1}}>
         {renderUploadAndBackupButtons()}
-        <SectionDivider dividerText={'Backup Options'}/>
+        <SectionDivider dividerText={'Backup & Sync Options'}/>
         {renderBackupOptions()}
-        <OutlineButton onPress={() => setIsBackupStatusModalVisible(true)} title={'Show Auto Backup Status'}/>
+        <OutlineButton onPress={() => setIsBackupStatusModalVisible(true)} title={'Show Backup & Sync Status'}/>
       </View>
 
       {Platform.OS === 'ios' && (

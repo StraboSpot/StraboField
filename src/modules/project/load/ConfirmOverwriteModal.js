@@ -34,10 +34,10 @@ const ConfirmOverwriteModal = ({
 
   const actionButtonTitle = () => sidePanelView === 'New Project' ? 'Continue' : 'Overwrite Project';
 
-  const goToBackupPage = () => {
+  const goToBackupAndSyncPage = () => {
     closeModal();
     dispatch(setSidePanelVisible({bool: false}));
-    dispatch(setMenuSelectionPage({name: MAIN_MENU_ITEMS.MANAGE_PROJECT.BACKUP}));
+    dispatch(setMenuSelectionPage({name: MAIN_MENU_ITEMS.MANAGE_PROJECT.BACKUP_AND_SYNC}));
   };
 
   const headerTitle = () => `Overwrite Project ${currentProjectName}?`;
@@ -59,7 +59,7 @@ const ConfirmOverwriteModal = ({
         <Text style={overlayStyles.statusMessageText}>{modalText}</Text>
         <View style={[commonStyles.standardDescriptionText, {padding: 10}]}>
           <ActionButton onPress={loadProject} title={actionButtonTitle()}/>
-          <OutlineButton onPress={goToBackupPage} title={'Go to Backup Page'}/>
+          <OutlineButton onPress={goToBackupAndSyncPage} title={'Go to Backup & Sync Page'}/>
         </View>
       </View>
     </ModalWrapper>

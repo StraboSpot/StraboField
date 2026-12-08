@@ -98,7 +98,7 @@ describe('UpdatePromptListener', () => {
     await renderWith(true, 'update-1');
     expect(alert).toHaveBeenCalledTimes(1);
     expect(alert.mock.calls[0][1]).toContain('couldn\'t be auto-saved');
-    expect(alert.mock.calls[0][1]).toContain('Backup in the main menu');
+    expect(alert.mock.calls[0][1]).toContain('Backup & Sync in the main menu');
   });
 
   it('says nothing about a backup when no project is open', async () => {
