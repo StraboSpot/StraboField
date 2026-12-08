@@ -4,7 +4,6 @@ import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import {Button, Icon} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {BACKUP_ICON_NAMES, ICON_TYPE} from './backup.constants';
 import syncConflictStyles from './syncConflict.styles';
 import SyncConflictComparison from './SyncConflictComparison';
 import useDownload from '../../../services/files/useDownload';
@@ -16,6 +15,7 @@ import SectionDivider from '../../../shared/ui/SectionDivider';
 import ConnectionRequiredMessage from '../../../shared/ui/text/ConnectionRequiredMessage';
 import {clearConflictedDatasetId, removePendingDatasetId} from '../../connections/connections.slice';
 import useIsConnectionAvailable from '../../connections/useConnectionStatus';
+import {BACKUP_ICON_NAMES, ICON_TYPE} from '../backup/backup.constants';
 import useDeleteDataset from '../datasets/useDeleteDataset';
 import useProject from '../useProject';
 

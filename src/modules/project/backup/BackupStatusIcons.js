@@ -7,9 +7,9 @@ import {useSelector} from 'react-redux';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from './backup.constants';
 import backupStatusStyles from './backupStatus.styles';
 import BackupStatusModal from './BackupStatusModal';
-import SyncConflictModal from './SyncConflictModal';
 import * as themes from '../../../shared/styles.constants';
 import homeStyles from '../../home/home.styles';
+import SyncConflictModal from '../sync/SyncConflictModal';
 
 const useBounceAnimation = (isActive) => {
   const bounceValue = useRef(new Animated.Value(0)).current;

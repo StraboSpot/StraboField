@@ -5,7 +5,6 @@ import {Button, Icon} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
 import AutoSaveCountdown from './AutoSaveCountdown';
-import AutoSyncCountdown from './AutoSyncCountdown';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from './backup.constants';
 import commonStyles from '../../../shared/common.styles';
 import {PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE, WARNING_COLOR} from '../../../shared/styles.constants';
@@ -17,6 +16,7 @@ import {
   setNextAutoSyncTime,
 } from '../../connections/connections.slice';
 import {setIsSyncConflictModalVisible} from '../../home/home.slice';
+import AutoSyncCountdown from '../sync/AutoSyncCountdown';
 
 const BackupStatusModal = ({isVisible, onClose}) => {
   /* Data Hooks */

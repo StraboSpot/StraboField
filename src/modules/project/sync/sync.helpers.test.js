@@ -1,4 +1,4 @@
-import {compareDatasetSpots, getSpotDifferences} from './syncConflicts.helpers';
+import {compareDatasetSpots, getSpotDifferences} from './sync.helpers';
 
 const makeSpot = (id, modifiedTimestamp, properties = {}) => ({
   geometry: {coordinates: [0, 0], type: 'Point'},

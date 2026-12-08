@@ -5,7 +5,6 @@ import {activateKeepAwake, deactivateKeepAwake} from '@sayem314/react-native-kee
 import ProgressBar from 'react-native-progress/Bar';
 import {useDispatch, useSelector} from 'react-redux';
 
-import SyncConflictChoices from './SyncConflictChoices';
 import uploadModalStyles from './uploadModal.styles';
 import useUpload from '../../../services/files/useUpload';
 import useUploadImages from '../../../services/files/useUploadImages';
@@ -20,6 +19,7 @@ import LottieAnimations from '../../../utils/animations/LottieAnimations';
 import {setPendingImagesChanges, updatedProjectTransferProgress} from '../../connections/connections.slice';
 import {clearedStatusMessages, setIsProgressModalVisible} from '../../home/home.slice';
 import {setIsImageTransferring} from '../projects.slice';
+import SyncConflictChoices from '../sync/SyncConflictChoices';
 
 const UploadModal = ({afterUploadActionTitle, autoStart, closeModal, isVisible, onAfterUploadActionPressed}) => {
   /* Data Hooks */

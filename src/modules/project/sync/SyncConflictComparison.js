@@ -4,8 +4,8 @@ import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import moment from 'moment';
 import {useSelector} from 'react-redux';
 
+import {compareDatasetSpots, getSpotDifferences} from './sync.helpers';
 import syncConflictStyles from './syncConflict.styles';
-import {compareDatasetSpots, getSpotDifferences} from '../../../services/files/syncConflicts.helpers';
 import useServerRequests from '../../../services/network/useServerRequests';
 import commonStyles from '../../../shared/common.styles';
 import {isEmpty, toError} from '../../../shared/helpers';
