@@ -151,11 +151,13 @@ const projectMigrations = {
       return state;
     }
   },
+  // The upload now asks the server which image files are older, so the list of redrawn images is no longer kept
+  2: ({changedImageIds, ...state}) => state,
 };
 
 const projectConfig = {
   key: 'project',
-  version: 1,
+  version: 2,
   storage: AsyncStorage,
   blacklist: ['isImageTransferring'],
   migrate: createMigrate(projectMigrations, {debug: false}),
