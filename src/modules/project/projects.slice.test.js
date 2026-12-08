@@ -9,6 +9,7 @@ import projectSliceReducer, {
   deletedTemplate,
   migrateMemoTimestamps,
   movedSpotIdBetweenDatasets,
+  PROJECT_STATE_RESTORED_ON_OPEN,
   setActiveDatasets,
   setActiveDatasetsMultiple,
   setActiveTemplates,
@@ -104,6 +105,18 @@ describe('addedProjectFromServer', () => {
     const {selectedTag} = projectReducer(state, addedProjectFromServer({id: 1, tags: [{id: 't1'}]}));
     expect(selectedTag).toEqual({});
   });
+});
+
+// Left out: the project and datasets load on their own, the opening code picks the shown and target datasets, testing
+// mode outlasts any project, and the rest is on-screen or in-progress state
+it('decides for every field whether opening a save restores it', () => {
+  const notRestored = [
+    'activeDatasetsIds', 'addTagToSelectedSpot', 'backupFileName', 'datasets', 'deviceBackUpDirectoryExists',
+    'downloadsDirectory', 'isImageTransferring', 'isMultipleFeaturesTaggingEnabled', 'isTestingMode', 'project',
+    'projectTransferProgress', 'selectedTag', 'targetDatasetId',
+  ];
+  const fields = Object.keys(projectSliceReducer(undefined, {type: 'init'})).sort();
+  expect([...PROJECT_STATE_RESTORED_ON_OPEN, ...notRestored].sort()).toEqual(fields);
 });
 
 describe('deletedSpotIdFromDataset', () => {
