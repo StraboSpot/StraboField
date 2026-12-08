@@ -13,7 +13,6 @@ import projectReducer, {
   addedProjectStateFromDevice,
   addedTagToSelectedSpot,
   deletedDataset,
-  removedChangedImageIds,
   removedSampleSpotIdsToUpload,
   restoredSpotReferences,
   setReadOnlyDatasetsIds,
@@ -283,10 +282,9 @@ describe('with the dirty-flag listeners', () => {
     expect(store.getState().connections.isLocalSaveNeeded).toBe(true);
   });
 
-  it('does not mark a local save needed for an upload that takes nothing off the lists', () => {
-    const store = getStore({changedImageIds: [], sampleSpotIdsToUpload: []});
+  it('does not mark a local save needed for an upload that takes nothing off the list', () => {
+    const store = getStore({sampleSpotIdsToUpload: []});
     store.dispatch(removedSampleSpotIdsToUpload([spotId]));
-    store.dispatch(removedChangedImageIds([spotId]));
     expect(store.getState().connections.isLocalSaveNeeded).toBe(false);
   });
 

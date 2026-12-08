@@ -92,7 +92,7 @@ const initialProjectState = {
 };
 
 // Opening a save from the device restores these. projects.slice.test.js lists the fields it leaves out, and why.
-export const PROJECT_STATE_RESTORED_ON_OPEN = ['changedImageIds', 'readOnlyDatasetsIds', 'sampleSpotIdsToUpload'];
+export const PROJECT_STATE_RESTORED_ON_OPEN = ['readOnlyDatasetsIds', 'sampleSpotIdsToUpload'];
 
 // Every action type of the slice starts with it
 export const PROJECT_SLICE_NAME = 'project';
