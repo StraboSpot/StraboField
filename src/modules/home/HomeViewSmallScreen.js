@@ -121,7 +121,8 @@ const HomeViewSmallScreen = forwardRef(({
             type={'ionicon'}
           />
         ) : <MainMenuButton closeMainMenuPanel={closeMainMenuPanel} openMainMenuPanel={openMainMenuPanel}/>}
-        rightComponent={<BackupStatusIcons/>}
+        // Web saves each change to the server as it's made, so it has no device backups or syncs to show
+        rightComponent={Platform.OS !== 'web' ? <BackupStatusIcons/> : undefined}
       />
       {isShowingSpotNavigator && !isNotebookPanelVisible ? (
         <SpotNavigator
