@@ -152,6 +152,13 @@ const useServerRequests = () => {
   const getProject = (projectId, encodedLogin) =>
     getRequest(`${baseUrl}/project/${projectId}`, basicAuth(encodedLogin));
 
+  // Each image in the project's datasets and memos, with the modified_timestamp its file was uploaded with: a string,
+  // "" if uploaded without one, or null if the file was never uploaded. A project with no images answers null.
+  const getProjectImages = async (projectId) => {
+    const res = await getRequest(`${baseUrl}/projectImages/${projectId}`, basicAuth());
+    return res?.images ?? [];
+  };
+
   // Without the owner's userpkey, a sample shared by a collaborator is a 404
   const getStraboSample = async (id, ownerId, encodedLogin) => {
     if (!ownerId) throw Error(MISSING_STRABO_USER_ID_MESSAGE);
@@ -261,6 +268,7 @@ const useServerRequests = () => {
     getProfileImage,
     getProfileImageURL,
     getProject,
+    getProjectImages,
     getStraboSample,
     getTileBaseUrl,
     getTilesFromHost,

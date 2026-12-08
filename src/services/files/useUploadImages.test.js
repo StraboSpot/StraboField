@@ -12,7 +12,7 @@ import spotReducer from '../../modules/spots/spots.slice';
 
 const PHOTO = {id: 17500000000003};  // Never redrawn, so its id is all that says when it was made
 const SKETCH = {id: 17500000000004, modified_timestamp: 1760000000000};
-const mockServer = {uploadImage: jest.fn(), verifyImagesExistence: jest.fn()};
+const mockServer = {getProjectImages: jest.fn(), uploadImage: jest.fn(), verifyImagesExistence: jest.fn()};
 
 jest.mock('../network/useServerRequests', () => () => mockServer);
 jest.mock('../device/useDevice', () => () => ({deleteTempImagesFolder: async () => {}, doesDeviceDirExist: async () => true}));
@@ -48,14 +48,65 @@ const uploadImages = async (getHook) => {
   return status;
 };
 
+const getUploadedIds = () => mockServer.uploadImage.mock.calls.map(([formData]) => formData.get('id')).sort();
+
 beforeEach(() => {
   mockServer.uploadImage.mockReset();
-  mockServer.verifyImagesExistence.mockResolvedValue([String(PHOTO.id), String(SKETCH.id)]);
+  mockServer.uploadImage.mockResolvedValue('{}');
+  mockServer.verifyImagesExistence.mockReset();
+  mockServer.getProjectImages.mockResolvedValue(
+    [{id: PHOTO.id, modified_timestamp: null}, {id: SKETCH.id, modified_timestamp: null}]);
+});
+
+// A redrawn image keeps its id, so the server has it by id and only its timestamp shows the copy there is older
+it('sends a redrawn image when the server has an older copy', async () => {
+  mockServer.getProjectImages.mockResolvedValue([
+    {id: PHOTO.id, modified_timestamp: '1750000000000'},
+    {id: SKETCH.id, modified_timestamp: String(SKETCH.modified_timestamp - 1)},
+  ]);
+  await uploadImages(renderHook());
+  expect(getUploadedIds()).toEqual([String(SKETCH.id)]);
+});
+
+it('sends nothing when the server has every image as it is on the device', async () => {
+  mockServer.getProjectImages.mockResolvedValue([
+    {id: PHOTO.id, modified_timestamp: '1750000000000'},
+    {id: SKETCH.id, modified_timestamp: String(SKETCH.modified_timestamp)},
+  ]);
+  await uploadImages(renderHook());
+  expect(getUploadedIds()).toEqual([]);
+});
+
+// An older app uploaded without a timestamp: that copy is current unless the image has been redrawn since
+it('sends an image uploaded without a timestamp only if it has been redrawn', async () => {
+  mockServer.getProjectImages.mockResolvedValue([
+    {id: PHOTO.id, modified_timestamp: ''},
+    {id: SKETCH.id, modified_timestamp: ''},
+  ]);
+  await uploadImages(renderHook());
+  expect(getUploadedIds()).toEqual([String(SKETCH.id)]);
+});
+
+// Upload images only can run before the Spots holding them are uploaded, so the server does not list them yet
+it('asks by id about images the server does not list', async () => {
+  mockServer.getProjectImages.mockResolvedValue([{id: SKETCH.id, modified_timestamp: null}]);
+  mockServer.verifyImagesExistence.mockResolvedValue([]);
+  await uploadImages(renderHook());
+  expect(mockServer.verifyImagesExistence).toHaveBeenCalledWith([PHOTO.id], 'login');
+  expect(getUploadedIds()).toEqual([String(SKETCH.id)]);
+});
+
+it('asks by id about every image when the server cannot list them', async () => {
+  const consoleWarn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  mockServer.getProjectImages.mockRejectedValue(new Error('Not Found'));
+  mockServer.verifyImagesExistence.mockResolvedValue([String(PHOTO.id)]);
+  await uploadImages(renderHook());
+  expect(getUploadedIds()).toEqual([String(PHOTO.id)]);
+  consoleWarn.mockRestore();
 });
 
 // The server keeps the timestamp it is sent, so it has to be when the image last changed rather than when it went up
 it('sends each image with when it last changed', async () => {
-  mockServer.uploadImage.mockResolvedValue('{}');
   await uploadImages(renderHook());
   const sentTimestamps = Object.fromEntries(mockServer.uploadImage.mock.calls
     .map(([formData]) => [formData.get('id'), formData.get('modified_timestamp')]));

@@ -8,6 +8,25 @@ export const getImageIds = (images) => {
   return imageIds;
 };
 
+// Sorts the image ids by what projectImages (serverImages) says of them: those whose file the server lacks or has an
+// older copy of, as strings like verifyImages answers, and those it does not list, as their Spot or memo is not
+// uploaded yet, as they are, for verifyImages to be asked about. An image never redrawn has no modified_timestamp,
+// so any copy on the server is current.
+export const getImageIdsToUpload = (images, serverImages) => {
+  const serverTimestamps = new Map(serverImages.map(image => [String(image.id), image.modified_timestamp]));
+  const imageIdsToUpload = [];
+  const unlistedImageIds = [];
+  images.forEach((image) => {
+    const imageId = String(image.id);
+    const serverTimestamp = serverTimestamps.get(imageId);
+    if (serverTimestamp === undefined) unlistedImageIds.push(image.id);
+    else if (serverTimestamp === null || image.modified_timestamp > Number(serverTimestamp)) {
+      imageIdsToUpload.push(imageId);
+    }
+  });
+  return {imageIdsToUpload, unlistedImageIds};
+};
+
 // Tags and geologic units share a store and are told apart by type. Spots and features are dropped because they
 // reference this project's data and would not resolve in the project the backup is loaded into.
 export const getTagsToBackup = (tags, isGeologicUnits) => {

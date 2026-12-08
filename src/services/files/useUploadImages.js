@@ -3,13 +3,13 @@ import {useState} from 'react';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {APP_DIRECTORIES} from './directories.constants';
-import {getImageIds} from './files.helpers';
+import {getImageIds, getImageIdsToUpload} from './files.helpers';
 import {updatedProjectTransferProgress} from '../../modules/connections/connections.slice';
 import {addedStatusMessage, clearedStatusMessages, setIsProgressModalVisible} from '../../modules/home/home.slice';
 import {getLocalImageURI} from '../../modules/images/imageURIs.helpers';
 import useImages from '../../modules/images/useImages';
 import useImageSize from '../../modules/images/useImageSize';
-import {removedChangedImageIds, setIsImageTransferring} from '../../modules/project/projects.slice';
+import {setIsImageTransferring} from '../../modules/project/projects.slice';
 import {getTimestampFromId, isEmpty, toError} from '../../shared/helpers';
 import useDevice from '../device/useDevice';
 import useServerRequests from '../network/useServerRequests';
@@ -18,14 +18,14 @@ const useUploadImages = () => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const changedImageIds = useSelector(state => state.project.changedImageIds);
+  const projectId = useSelector(state => state.project.project.id);
   const spots = useSelector(state => state.spot.spots);
   const user = useSelector(state => state.user);
 
   const {deleteTempImagesFolder, doesDeviceDirExist} = useDevice();
   const {getAllImages} = useImages();
   const {resizeImageForUpload} = useImageSize();
-  const {uploadImage, verifyImagesExistence} = useServerRequests();
+  const {getProjectImages, uploadImage, verifyImagesExistence} = useServerRequests();
 
   /* Local State */
 
@@ -57,6 +57,24 @@ const useUploadImages = () => {
     }
   };
 
+  // A redrawn image keeps its id, so only the timestamps projectImages gives can tell its new file from the old one.
+  // verifyImages answers by id alone: it checks the images projectImages does not list, and all of them on a server
+  // without projectImages, as a custom endpoint may be, where a redrawn image already uploaded is not sent again.
+  const getImageIdsNeededOnServer = async (images) => {
+    let serverImages;
+    try {
+      serverImages = await getProjectImages(projectId);
+    }
+    catch (err) {
+      console.warn('Could not get the project\'s images from the server, so checking them by id', err);
+      return verifyImagesExistence(getImageIds(images), user.encoded_login);
+    }
+    const {imageIdsToUpload, unlistedImageIds} = getImageIdsToUpload(images, serverImages);
+    if (isEmpty(unlistedImageIds)) return imageIdsToUpload;
+    const missingImageIds = await verifyImagesExistence(unlistedImageIds, user.encoded_login);
+    return [...imageIdsToUpload, ...missingImageIds];
+  };
+
   /* Exported Functions */
 
   const initializeImageUpload = async () => {
@@ -66,15 +84,10 @@ const useUploadImages = () => {
       console.log('Looking for Images to Upload in Spots...', spots);
       setImageUploadStatusMessage('Looking for images to upload in spots...');
       const images = getAllImages();
-      const imageIds = getImageIds(images);
       setImageUploadStatusMessage('Checking to see if image files are on server...');
-      const neededImages = await verifyImagesExistence(imageIds, user.encoded_login);
-      // A sketch update keeps the image's id, so the server reports it as already there
-      const changedImages = changedImageIds.filter(id => imageIds.some(i => i.toString() === id.toString()))
-        .map(id => id.toString());
-      const imagesToSend = [...new Set([...neededImages, ...changedImages])];
+      const imagesToSend = [...new Set(await getImageIdsNeededOnServer(images))];
       setImageUploadStatusMessage(`Checking to see if ${imagesToSend.length} image files are on device...`);
-      console.log('Needed Images from server', neededImages, 'plus changed images', changedImages);
+      console.log('Needed Images from server', imagesToSend);
       const {imagesToUpload, imagesNotFoundOnDevice} = await verifyImageExistsOnDevice(imagesToSend, images);
       console.log('Done verifying images on device', imagesToUpload);
       if (!isEmpty(imagesToUpload)) {
@@ -113,7 +126,6 @@ const useUploadImages = () => {
         // An image never redrawn has no modified_timestamp, and its id says when it was made
         const modifiedTimestamp = imageProps.modified_timestamp ?? getTimestampFromId(imageProps.id);
         await doUploadImage(imageProps.id, resizedImage.uri, modifiedTimestamp);
-        dispatch(removedChangedImageIds([imageProps.id]));  // Cleared per image, so a failure retries
         imagesUploadedCount++;
       }
       catch (err) {
