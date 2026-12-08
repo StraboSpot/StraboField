@@ -5,6 +5,8 @@ import {Button, Icon} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {BACKUP_ICON_NAMES, ICON_TYPE} from './backup.constants';
+import syncConflictStyles from './syncConflict.styles';
+import SyncConflictComparison from './SyncConflictComparison';
 import useDownload from '../../../services/files/useDownload';
 import useUpload from '../../../services/files/useUpload';
 import commonStyles from '../../../shared/common.styles';
@@ -113,6 +115,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
               dividerText={'Dataset: ' + (datasets[id]?.name || id)}
               leftIcon={<Icon color={WARNING_COLOR} name={BACKUP_ICON_NAMES.CONFLICT} size={18} type={ICON_TYPE}/>}
             />
+            <SyncConflictComparison datasetId={id}/>
             {isResolving ? (
               <View style={styles.resolvingRow}>
                 <ActivityIndicator color={PRIMARY_ACCENT_COLOR} size={'small'}/>
@@ -120,23 +123,29 @@ const SyncConflictChoices = ({onLastResolved}) => {
               </View>
             )
               : (
-                <View style={styles.buttonRow}>
-                  <Button
-                    buttonStyle={styles.button}
-                    disabled={!!resolvingId || !isConnectionAvailable}
-                    onPress={() => handleResolve(id, 'device')}
-                    title={'Keep Device'}
-                    titleStyle={styles.buttonTitle}
-                    type={'outline'}
-                  />
-                  <Button
-                    buttonStyle={styles.button}
-                    disabled={!!resolvingId || !isConnectionAvailable}
-                    onPress={() => handleResolve(id, 'server')}
-                    title={'Keep Server'}
-                    titleStyle={styles.buttonTitle}
-                    type={'outline'}
-                  />
+                // Each under the column of the copy it keeps
+                <View style={[syncConflictStyles.columnsRow, styles.buttonRow]}>
+                  <View style={syncConflictStyles.labelCell}/>
+                  <View style={syncConflictStyles.buttonCell}>
+                    <Button
+                      buttonStyle={styles.button}
+                      disabled={!!resolvingId || !isConnectionAvailable}
+                      onPress={() => handleResolve(id, 'device')}
+                      title={'Keep Device'}
+                      titleStyle={styles.buttonTitle}
+                      type={'outline'}
+                    />
+                  </View>
+                  <View style={syncConflictStyles.buttonCell}>
+                    <Button
+                      buttonStyle={styles.button}
+                      disabled={!!resolvingId || !isConnectionAvailable}
+                      onPress={() => handleResolve(id, 'server')}
+                      title={'Keep Server'}
+                      titleStyle={styles.buttonTitle}
+                      type={'outline'}
+                    />
+                  </View>
                 </View>
               )}
           </View>
@@ -155,9 +164,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 6,
   },
+  // Padded as the comparison above is, so the columns line up
   buttonRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
     paddingHorizontal: 10,
     paddingVertical: 10,
   },

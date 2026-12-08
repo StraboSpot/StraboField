@@ -23,6 +23,7 @@ jest.mock('../datasets/useDeleteDataset', () => () => ({
   getDatasetDeleteCheck: () => ({readOnlyMessage: null}),
 }));
 jest.mock('../useProject', () => () => ({isReadOnlyDataset: () => mockIsReadOnly}));
+jest.mock('./SyncConflictComparison', () => () => null);  // Tested on its own
 
 // Dataset 12 changed here and on the server
 const renderChoices = (onLastResolved, {isOnline = true} = {}) => {
