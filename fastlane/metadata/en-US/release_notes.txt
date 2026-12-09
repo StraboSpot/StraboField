@@ -1,7 +1,13 @@
-SAMPLES
-• Get IGSN: Get IGSN and IGSN Data open the sample on strabospot.org already signed in, instead of asking you to sign in again
+IMAGES
+• Project Memos on the Images page: memo images now appear on the Images page, split into Spots and Project Memos with a count for each, and Samples listed under their parent Spot
+• Memo order: memos on the Images page sort by the order you choose
 
-FIXES
-• Redrawn images: an image you draw on again is uploaded with its changes, and a failed image upload says why
+MAPS
+• Stacked Spots: when you tap where several Spots overlap, the picker shows each Spot over its part of the map
+
+SPOTS & SAMPLES
+• Recent Views: opening a sample counts as viewing its parent Spot
+• Sample filters: the IGSN and On MySESAR filters find every sample
+• Rockd: editing a Spot updates its Rockd check-in
 
 Thanks for using StraboSpot!
