@@ -1,0 +1,20 @@
+{
+  "ranAt": "2026-12-09T22:25:38.698Z",
+  "testsRun": [
+    "23"
+  ],
+  "results": {
+    "23": {
+      "result": {
+        "status": 404,
+        "body": "{\"Error\":\"Spot 17968551276063 not found.\"}",
+        "spotExistsNow": false,
+        "toDatasetSpots": 0,
+        "toDatasetTimestamp": "original",
+        "fromDatasetTimestamp": "original",
+        "projectTimestamp": "original"
+      },
+      "title": "moveSpotToDataset with a Spot id the server never had"
+    }
+  }
+}

@@ -535,6 +535,78 @@ const tests = {
         projectTimestamp: nameTimestamp(project?.modified_timestamp, {future, now}),
       };
     })],
+
+  20: ['/projectdatasetsspots with a Spot sent under another dataset than the server has it in', () =>
+    runOnThrowawayProject(2, async ({datasetIds: [fromId, toId], makeSpotIds, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      const first = Date.now();
+      await sendWebSave(projectId, fromId, first, [makeSpot(spotId, first, 'in from')]);
+      const moved = first + 1000;
+      const res = await sendWebSave(projectId, toId, moved, [makeSpot(spotId, moved, 'sent under to')]);
+      return {
+        status: res.status,
+        error: res.status >= 400 ? String(res.json?.Error ?? res.json).slice(0, 200) : undefined,
+        inFromDataset: getSpotNotes(await getDatasetSpots(fromId), spotId) ?? 'missing',
+        inToDataset: getSpotNotes(await getDatasetSpots(toId), spotId) ?? 'missing',
+      };
+    })],
+
+  21: ['DELETE /feature, then an older and a newer copy of the Spot sent again', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, projectId}) => {
+      const [a, b] = makeSpotIds(2);
+      const edited = Date.now();
+      await sendWebSave(projectId, datasetId, edited, [makeSpot(a, edited, 'A'), makeSpot(b, edited, 'B')]);
+      const deleteStatus = (await request('DELETE', `/feature/${a}`)).status;
+      const goneFromDataset = getSpotNotes(await getDatasetSpots(datasetId), a) === undefined;
+      // Edited before the delete, as a device offline at the time would have
+      await sendWebSave(projectId, datasetId, Date.now(), [makeSpot(a, edited, 'A older')]);
+      const olderCameBack = getSpotNotes(await getDatasetSpots(datasetId), a) !== undefined;
+      const later = Date.now();
+      await sendWebSave(projectId, datasetId, later, [makeSpot(a, later, 'A newer')]);
+      return {
+        deleteStatus,
+        goneFromDataset,
+        olderCopyCameBack: olderCameBack,
+        newerCopyCameBack: getSpotNotes(await getDatasetSpots(datasetId), a) === 'A newer',
+        otherSpotKept: getSpotNotes(await getDatasetSpots(datasetId), b) === 'B',
+      };
+    })],
+
+  22: ['Deleting a Spot id the server never had', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], original, projectId}) => {
+      const unknownId = getNewId();
+      const featureDelete = await request('DELETE', `/feature/${unknownId}`);
+      const sent = Date.now();
+      const projectDelete = await request('POST', '/projectdatasetdeletespot', {
+        datasets: [makeDataset(datasetId, sent)],
+        project: {...await getProject(projectId), modified_timestamp: sent},
+        spotId: unknownId,
+      });
+      return {
+        featureDelete: {status: featureDelete.status,
+          body: featureDelete.json === undefined ? undefined : String(JSON.stringify(featureDelete.json)).slice(0, 200)},
+        projectDatasetDeleteSpot: {status: projectDelete.status,
+          body: projectDelete.json === undefined ? undefined : String(JSON.stringify(projectDelete.json)).slice(0, 200)},
+        datasetTimestamp: nameTimestamp((await getDataset(datasetId))?.modified_timestamp, {original, sent}),
+      };
+    })],
+
+  23: ['moveSpotToDataset with a Spot id the server never had', () => runOnThrowawayProject(2,
+    async ({datasetIds: [fromId, toId], makeSpotIds, original, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      const sent = Date.now();
+      const res = await request('POST', '/moveSpotToDataset', {dataset_id: toId, modified_timestamp: sent, spot_id: spotId});
+      const named = {original, sent};
+      return {
+        status: res.status,
+        body: res.json === undefined ? undefined : String(JSON.stringify(res.json)).slice(0, 200),
+        spotExistsNow: (await request('GET', `/feature/${spotId}`)).status === 200,
+        toDatasetSpots: (await getDatasetSpots(toId)).length,
+        toDatasetTimestamp: nameTimestamp((await getDataset(toId))?.modified_timestamp, named),
+        fromDatasetTimestamp: nameTimestamp((await getDataset(fromId))?.modified_timestamp, named),
+        projectTimestamp: nameTimestamp((await getProject(projectId))?.modified_timestamp, named),
+      };
+    })],
 };
 
 const main = async () => {
