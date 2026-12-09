@@ -1,0 +1,22 @@
+{
+  "ranAt": "2026-12-09T23:01:47.472Z",
+  "testsRun": [
+    "24"
+  ],
+  "results": {
+    "24": {
+      "result": {
+        "status": 201,
+        "body": "{\"datasets\":[{\"id\":17968572936582,\"name\":\"temp dataset\",\"modified_timestamp\":1796857295250,\"date\":\"2026-12-09T23:01:35.250Z\"}],\"project\":{\"date\":\"2026-12-09T22:51:32.186Z\",\"projecttype\":\"app\",\"modifie",
+        "afterDelete": {
+          "inFromDataset": "missing",
+          "inToDataset": "missing",
+          "spotExists": false,
+          "otherSpotKept": true
+        },
+        "olderCopyCameBack": true
+      },
+      "title": "/projectdatasetdeletespot with a Spot the server has in another dataset"
+    }
+  }
+}

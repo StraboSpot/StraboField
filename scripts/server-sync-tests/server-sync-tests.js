@@ -607,6 +607,37 @@ const tests = {
         projectTimestamp: nameTimestamp((await getProject(projectId))?.modified_timestamp, named),
       };
     })],
+
+  // A Spot moved and then deleted on a device before an upload: the device sends the delete under the dataset it was
+  // moved to, while the server still has it in the one it left
+  24: ['/projectdatasetdeletespot with a Spot the server has in another dataset', () => runOnThrowawayProject(2,
+    async ({datasetIds: [fromId, toId], makeSpotIds, projectId}) => {
+      const [spotId, otherId] = makeSpotIds(2);
+      const first = Date.now();
+      await sendWebSave(projectId, fromId, first,
+        [makeSpot(spotId, first, 'in from'), makeSpot(otherId, first, 'other in from')]);
+      const deleted = first + 1000;
+      const res = await request('POST', '/projectdatasetdeletespot', {
+        datasets: [makeDataset(toId, deleted)],
+        project: {...await getProject(projectId), modified_timestamp: deleted},
+        spotId,
+      });
+      const afterDelete = {
+        inFromDataset: getSpotNotes(await getDatasetSpots(fromId), spotId) ?? 'missing',
+        inToDataset: getSpotNotes(await getDatasetSpots(toId), spotId) ?? 'missing',
+        spotExists: (await request('GET', `/feature/${spotId}`)).status === 200,
+        otherSpotKept: getSpotNotes(await getDatasetSpots(fromId), otherId) === 'other in from',
+      };
+      // An older copy, as from a device that hadn't seen the delete, shows whether the delete was recorded
+      const later = Date.now();
+      await sendWebSave(projectId, fromId, later, [makeSpot(spotId, first + 500, 'older copy')]);
+      return {
+        status: res.status,
+        body: res.json === undefined ? undefined : String(JSON.stringify(res.json)).slice(0, 200),
+        afterDelete,
+        olderCopyCameBack: getSpotNotes(await getDatasetSpots(fromId), spotId) === 'older copy',
+      };
+    })],
 };
 
 const main = async () => {
