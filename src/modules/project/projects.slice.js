@@ -1,3 +1,5 @@
+import {Platform} from 'react-native';
+
 import {createSlice} from '@reduxjs/toolkit';
 
 import {DEFAULT_GEOLOGIC_TYPES, DEFAULT_RELATIONSHIP_TYPES} from './project.constants';
@@ -45,8 +47,15 @@ const removeDeletedSpotIds = (state, spotIds, timestamp) => {
   const isDeletedId = id => deletedSpotIds.has(String(id));
   // Only the datasets holding a Spot are written, so the rest are not marked modified
   Object.values(state.datasets).forEach((dataset) => {
-    if (dataset.spotIds?.some(isDeletedId)) dataset.spotIds = dataset.spotIds.filter(id => !isDeletedId(id));
+    const spotIdsDeletedHere = dataset.spotIds?.filter(isDeletedId) || [];
+    if (isEmpty(spotIdsDeletedHere)) return;
+    dataset.spotIds = dataset.spotIds.filter(id => !isDeletedId(id));
+    if (Platform.OS !== 'web') {
+      spotIdsDeletedHere.forEach(spotId => state.deletedSpotsToUpload.push({datasetId: dataset.id, spotId: spotId}));
+    }
   });
+  // A Spot deleted after it was moved has nothing left to move
+  state.movedSpotsToUpload = state.movedSpotsToUpload.filter(({spotId}) => !isDeletedId(spotId));
   // Only a memo or tag holding a Spot is written, so the rest, and whatever shows them, are left as they were. A tag
   // holds Spots in its features too, keyed by Spot id.
   const removeFrom = (record) => {
@@ -76,11 +85,16 @@ const initialProjectState = {
   addTagToSelectedSpot: false,
   backupFileName: '',
   datasets: {},
+  // Spots deleted since the last upload, each with the dataset it was in, and Spots moved to another dataset, each with
+  // the dataset moved to. An upload sends only the Spots there are, so it would leave a deleted Spot on the server and a
+  // moved one in both datasets. Native only: the web sends deletes and moves as they happen.
+  deletedSpotsToUpload: [],
   deviceBackUpDirectoryExists: false,
   downloadsDirectory: false, //Android Only
   isImageTransferring: false,
   isMultipleFeaturesTaggingEnabled: false,
   isTestingMode: false,
+  movedSpotsToUpload: [],
   project: {},
   projectTransferProgress: 0,
   readOnlyDatasetsIds: [],
@@ -92,7 +106,14 @@ const initialProjectState = {
 };
 
 // Opening a save from the device restores these. projects.slice.test.js lists the fields it leaves out, and why.
-export const PROJECT_STATE_RESTORED_ON_OPEN = ['readOnlyDatasetsIds', 'sampleSpotIdsToUpload'];
+export const PROJECT_STATE_RESTORED_ON_OPEN = [
+  'deletedSpotsToUpload', 'movedSpotsToUpload', 'readOnlyDatasetsIds', 'sampleSpotIdsToUpload'];
+
+// The deletes and moves waiting to upload, with the ones for the dataset given left out
+const removeSpotChangesForDataset = (state, datasetId) => {
+  state.deletedSpotsToUpload = state.deletedSpotsToUpload.filter(change => !isSameId(change.datasetId, datasetId));
+  state.movedSpotsToUpload = state.movedSpotsToUpload.filter(change => !isSameId(change.datasetId, datasetId));
+};
 
 // Every action type of the slice starts with it
 export const PROJECT_SLICE_NAME = 'project';
@@ -109,8 +130,10 @@ const projectSlice = createSlice({
     addedDataset(state, action) {
       state.datasets = {...state.datasets, [action.payload.id]: action.payload};
     },
+    // The server's copy replaces the device's, so the deletes and moves made to the device's copy go with it
     addedDatasetFromServer(state, action) {
       state.datasets = {...state.datasets, [action.payload.id]: action.payload};
+      removeSpotChangesForDataset(state, action.payload.id);
     },
     addedDatasets(state, action) {
       state.datasets = action.payload;
@@ -193,6 +216,7 @@ const projectSlice = createSlice({
       // Compared with isSameId, as a dataset id can be held as a string
       state.activeDatasetsIds = state.activeDatasetsIds.filter(
         activeDatasetId => !isSameId(activeDatasetId, action.payload));
+      removeSpotChangesForDataset(state, action.payload);
     },
     deletedSpotIdFromDataset(state, action) {
       const {datasetId, spotId} = action.payload;
@@ -243,13 +267,29 @@ const projectSlice = createSlice({
       if (!canMoveSpotIdsToDataset(spotIds, toDatasetId, state.datasets, state.readOnlyDatasetsIds)) return;
       // Only the datasets whose Spots change are written, so the rest are not marked modified. A Spot already in the
       // dataset it is moved to keeps its place there, rather than going to the end and marking the dataset modified.
+      const movedSpotIds = spotIds.filter(spotId => !isSpotIdInDataset(state.datasets[toDatasetId], spotId));
       Object.entries(state.datasets).forEach(([datasetId, dataset]) => {
         const currentSpotIds = dataset.spotIds || [];
         const updatedSpotIds = datasetId === toDatasetId.toString()
-          ? [...currentSpotIds, ...spotIds.filter(spotId => !isSpotIdInDataset(dataset, spotId))]
+          ? [...currentSpotIds, ...movedSpotIds]
           : currentSpotIds.filter(id => !spotIds.some(spotId => isSameId(id, spotId)));
         if (!isEqual(currentSpotIds, updatedSpotIds)) dataset.spotIds = updatedSpotIds;
       });
+      // Only the last move of a Spot needs to go up
+      if (Platform.OS !== 'web') {
+        state.movedSpotsToUpload = [
+          ...state.movedSpotsToUpload.filter(({spotId}) => !movedSpotIds.some(movedId => isSameId(movedId, spotId))),
+          ...movedSpotIds.map(spotId => ({datasetId: toDatasetId, spotId: spotId})),
+        ];
+      }
+    },
+    // Once sent, a delete or move is left out of the next upload. Matched on the dataset too, so a Spot moved again
+    // while the first move was going up still has its second move to send.
+    removedSpotChangeUploaded(state, action) {
+      const {datasetId, isDelete, spotId} = action.payload;
+      const isSent = change => isSameId(change.spotId, spotId) && isSameId(change.datasetId, datasetId);
+      if (isDelete) state.deletedSpotsToUpload = state.deletedSpotsToUpload.filter(change => !isSent(change));
+      else state.movedSpotsToUpload = state.movedSpotsToUpload.filter(change => !isSent(change));
     },
     removedSampleSpotIdsToUpload(state, action) {
       state.sampleSpotIdsToUpload = state.sampleSpotIdsToUpload.filter(id => !action.payload.includes(id));
@@ -263,6 +303,9 @@ const projectSlice = createSlice({
       state.datasets = datasets;
       if (memos) state.project.reports = memos;
       if (tags) state.project.tags = tags;
+      // A Spot back in a dataset has no delete left to send
+      const restoredSpotIds = new Set(Object.values(datasets).flatMap(dataset => (dataset.spotIds || []).map(String)));
+      state.deletedSpotsToUpload = state.deletedSpotsToUpload.filter(({spotId}) => !restoredSpotIds.has(String(spotId)));
     },
     // Compared with isSameId, as a dataset id can be held as a string
     setActiveDatasets(state, action) {
@@ -375,6 +418,7 @@ export const {
   doesDownloadsDirectoryExist,
   movedSpotIdBetweenDatasets,
   removedSampleSpotIdsToUpload,
+  removedSpotChangeUploaded,
   resetProjectState,
   restoredSpotReferences,
   setActiveDatasets,

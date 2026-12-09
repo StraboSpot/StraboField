@@ -52,7 +52,10 @@ const useServerRequests = () => {
 
   const deleteAccount = login => deleteRequest(`${baseUrl}${STRABO_APIS.ACCOUNT}`, basicAuth(login));
 
-  const deleteAllSpotsInDataset = datasetId => deleteRequest(`${baseUrl}/datasetSpots/${datasetId}`, basicAuth());
+  // Records the delete, so an older copy of the Spot sent later is turned down rather than bringing it back, and
+  // accepts a Spot the server never had. DELETE /feature does neither. Takes {spotId, project, datasets}, and sets the
+  // project's and datasets' timestamps to the ones sent.
+  const deleteDatasetSpot = body => postRequest(`${baseUrl}/projectdatasetdeletespot`, body, basicAuth());
 
   const deleteProfileImage = login => deleteRequest(`${baseUrl}/profileimage`, basicAuth(login));
 
@@ -190,6 +193,10 @@ const useServerRequests = () => {
     return response.json();
   };
 
+  // Sets the Spot, both datasets and the project to the timestamp sent. A Spot the server never had is a 404.
+  const moveSpotToDataset = (spotId, datasetId, modifiedTimestamp) => postRequest(`${baseUrl}/moveSpotToDataset`,
+    {dataset_id: datasetId, modified_timestamp: modifiedTimestamp, spot_id: spotId}, basicAuth());
+
   const registerUser = (newAccountInfo) => {
     const registerUrl = baseUrl.slice(0, baseUrl.lastIndexOf('/'));
     return postRequest(`${registerUrl}/userRegister`, {
@@ -214,13 +221,16 @@ const useServerRequests = () => {
 
   const updateDataset = dataset => postRequest(`${baseUrl}/dataset`, dataset, basicAuth());
 
-  const updateDatasetSpots = (datasetId, spotCollection) =>
-    postRequest(`${baseUrl}/datasetspots/${datasetId}`, spotCollection, basicAuth(), {}, 300000);
-
   // Prepared projects are the server's own list, so they are never sent back with the rest of the profile
   const updateProfile = ({prepared_projects, ...data}) => postRequest(`${baseUrl}/profile`, data, basicAuth());
 
   const updateProject = project => postRequest(`${baseUrl}/project`, project, basicAuth());
+
+  // Adds or updates the Spots sent, leaving the dataset's others as they are, and turns down an older copy of one. Takes
+  // {project: {...project, datasets: [{...dataset, spots}]}}, with the whole project: one sent without some fields loses
+  // them. A large dataset can outrun the helpers' one-minute default on a slow connection.
+  const updateProjectDatasetsSpots = body =>
+    postRequest(`${baseUrl}/projectdatasetsspots`, body, basicAuth(), {}, 300000);
 
   const uploadImage = (formdata, isProfileImage) => {
     return new Promise((resolve, reject) => {
@@ -269,7 +279,7 @@ const useServerRequests = () => {
     addDatasetToProject,
     authenticateUser,
     deleteAccount,
-    deleteAllSpotsInDataset,
+    deleteDatasetSpot,
     deleteProfileImage,
     getDatasets,
     getDatasetSpots,
@@ -290,6 +300,7 @@ const useServerRequests = () => {
     getStraboSample,
     getTileBaseUrl,
     getTilesFromHost,
+    moveSpotToDataset,
     convertSpotToMacrostrat,
     postCheckinImageToRockd,
     postCheckinToRockd,
@@ -298,9 +309,9 @@ const useServerRequests = () => {
     testCustomMapUrl,
     updateCheckinInRockd,
     updateDataset,
-    updateDatasetSpots,
     updateProfile,
     updateProject,
+    updateProjectDatasetsSpots,
     uploadImage,
     uploadWebImage,
     verifyImagesExistence,

@@ -57,6 +57,7 @@ const getState = ({selectedSpotId} = {}) => {
   };
   return reducer({
     project: {
+      ...projectReducer(undefined, {type: 'init'}),
       activeDatasetsIds: [],
       datasets: {
         12: {id: 12, modified_timestamp: OLD, name: 'Dataset 1', spotIds: [spotId, otherSpotId]},

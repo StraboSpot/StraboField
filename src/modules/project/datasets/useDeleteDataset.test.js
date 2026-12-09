@@ -52,6 +52,7 @@ const renderDeleteDatasetApi = (readOnlyDatasetsIds, {map = {}, spots = familySp
       home: {activeModal: null, hiddenWarnings: {}, loading: {home: false}},
       map: {spotsInMapExtentIds: [], ...map},
       project: {
+        ...projectReducer(undefined, {type: 'init'}),
         activeDatasetsIds: [12, 13],
         datasets: splitDatasets,
         project: {reports: [memo], tags: [tag]},

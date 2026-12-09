@@ -12,18 +12,23 @@ import connectionsReducer, {
   setConflictedDatasetIds,
 } from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
-import projectReducer, {addedProjectFromServer, deletedDataset} from '../../modules/project/projects.slice';
-import spotReducer, {editedSpotProperties} from '../../modules/spots/spots.slice';
+import projectReducer, {
+  addedProjectFromServer,
+  deletedDataset,
+  movedSpotIdBetweenDatasets,
+} from '../../modules/project/projects.slice';
+import spotReducer, {deletedSpot, editedSpotProperties} from '../../modules/spots/spots.slice';
 import listenerMiddleware from '../../store/listenerMiddleware';
 import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps';
 
 const mockServer = {
   addDatasetToProject: jest.fn(),
-  deleteAllSpotsInDataset: jest.fn(),
+  deleteDatasetSpot: jest.fn(),
   getDatasets: jest.fn(),
+  moveSpotToDataset: jest.fn(),
   updateDataset: jest.fn(),
-  updateDatasetSpots: jest.fn(),
   updateProject: jest.fn(),
+  updateProjectDatasetsSpots: jest.fn(),
 };
 let mockStore;
 
@@ -87,7 +92,9 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockServer.addDatasetToProject.mockResolvedValue({});
   mockServer.updateDataset.mockResolvedValue({modified_on_server: true});
-  mockServer.updateDatasetSpots.mockResolvedValue({});
+  mockServer.deleteDatasetSpot.mockResolvedValue({});
+  mockServer.moveSpotToDataset.mockResolvedValue({});
+  mockServer.updateProjectDatasetsSpots.mockResolvedValue({});
   mockServer.updateProject.mockResolvedValue({});
   serverHas(SYNCED_TIMESTAMPS);
 });
@@ -296,7 +303,7 @@ it('has nothing left to upload of a dataset once uploaded', async () => {
 // The upload sent the copy from before the edit, so the edit still has to go up
 it('still has changes to upload of a dataset edited while it was uploading', async () => {
   const {getHook, store} = renderHook();
-  mockServer.updateDatasetSpots.mockImplementation(async () => {
+  mockServer.updateProjectDatasetsSpots.mockImplementation(async () => {
     store.dispatch(editedSpotProperties({field: 'notes', spotId: 1, value: 'Edited mid-upload'}));
     return {};
   });
@@ -332,7 +339,7 @@ const openOtherProject = store => (
 // The rest belong to the project that was open, so they must not go up as part of it or touch the new one's sync state
 it('stops uploading datasets when another project is opened', async () => {
   const {getHook, store} = renderHook({});
-  mockServer.updateDatasetSpots.mockImplementation(async () => {
+  mockServer.updateProjectDatasetsSpots.mockImplementation(async () => {
     openOtherProject(store);
     return {};
   });
@@ -341,6 +348,80 @@ it('stops uploading datasets when another project is opened', async () => {
   });
   expect(mockServer.updateDataset.mock.calls.map(([dataset]) => dataset.id)).toEqual([12]);
   expect(store.getState().connections.lastSyncedDatasetTimestamps).toEqual({});
+});
+
+describe('sending Spots', () => {
+  const uploadDatasets = async (getHook, datasetIds) => {
+    await ReactTestRenderer.act(async () => {
+      await getHook().uploadDatasetsByIds(datasetIds);
+    });
+  };
+
+  // The server adds or updates the Spots sent and keeps the rest, and loses any project field it isn't sent
+  it('sends the dataset\'s Spots with the whole project, leaving the server\'s other Spots alone', async () => {
+    const {getHook} = renderHook();
+    await uploadDataset12(getHook);
+    const {project} = mockServer.updateProjectDatasetsSpots.mock.calls[0][0];
+    expect(project.description).toEqual({project_name: 'Project'});
+    expect(project.datasets.map(dataset => dataset.id)).toEqual([12]);
+    expect(project.datasets[0].spotIds).toBeUndefined();
+    expect(project.datasets[0].spots.features.map(spot => spot.properties.id)).toEqual([1]);
+    expect(mockServer.deleteDatasetSpot).not.toHaveBeenCalled();
+  });
+
+  // Emptied here, it still has the Spots other devices added there
+  it('deletes nothing on the server for a dataset with no Spots here', async () => {
+    const {getHook} = renderHook({});
+    await uploadDatasets(getHook, [13]);
+    expect(mockServer.updateProjectDatasetsSpots).not.toHaveBeenCalled();
+    expect(mockServer.deleteDatasetSpot).not.toHaveBeenCalled();
+  });
+
+  it('sends a Spot deleted here as a delete, once', async () => {
+    const {getHook, store} = renderHook();
+    store.dispatch(deletedSpot(1));
+    expect(store.getState().project.deletedSpotsToUpload).toEqual([{datasetId: 12, spotId: 1}]);
+    await uploadDataset12(getHook);
+    const [sentDelete] = mockServer.deleteDatasetSpot.mock.calls[0];
+    expect(sentDelete.spotId).toBe(1);
+    expect(sentDelete.datasets.map(dataset => dataset.id)).toEqual([12]);
+    expect(sentDelete.project.id).toBe(1);
+    expect(store.getState().project.deletedSpotsToUpload).toEqual([]);
+  });
+
+  // Sent under its new dataset while the server has it in the old one, a Spot would end up in both
+  it('moves a Spot on the server before its new dataset\'s Spots go up, and that dataset first', async () => {
+    const {getHook, store} = renderHook({});
+    store.dispatch(movedSpotIdBetweenDatasets({spotIds: [1], toDatasetId: 13}));
+    expect(store.getState().project.movedSpotsToUpload).toEqual([{datasetId: 13, spotId: 1}]);
+    await uploadDatasets(getHook, [12, 13]);
+    expect(mockServer.updateDataset.mock.calls.map(([dataset]) => dataset.id)).toEqual([13, 12]);
+    expect(mockServer.moveSpotToDataset).toHaveBeenCalledWith(1, 13, 1);  // The Spot's own timestamp
+    expect(mockServer.moveSpotToDataset.mock.invocationCallOrder[0])
+      .toBeLessThan(mockServer.updateProjectDatasetsSpots.mock.invocationCallOrder[0]);
+    expect(store.getState().project.movedSpotsToUpload).toEqual([]);
+  });
+
+  // Made and moved since the last upload, so the server has nothing to move; it goes up with its new dataset
+  it('counts a move of a Spot the server never had as sent', async () => {
+    mockServer.moveSpotToDataset.mockRejectedValue('Spot 1 not found.');
+    const {getHook, store} = renderHook({});
+    store.dispatch(movedSpotIdBetweenDatasets({spotIds: [1], toDatasetId: 13}));
+    await uploadDatasets(getHook, [13]);
+    expect(mockServer.updateProjectDatasetsSpots.mock.calls[0][0].project.datasets[0].spots.features
+      .map(spot => spot.properties.id)).toEqual([1]);
+    expect(store.getState().project.movedSpotsToUpload).toEqual([]);
+  });
+
+  it('keeps a move that failed for any other reason, to send next time', async () => {
+    mockServer.moveSpotToDataset.mockRejectedValue('The server is unavailable right now.');
+    const {getHook, store} = renderHook({});
+    store.dispatch(movedSpotIdBetweenDatasets({spotIds: [1], toDatasetId: 13}));
+    await ReactTestRenderer.act(async () => {
+      await expect(getHook().uploadDatasetsByIds([13])).rejects.toThrow('unavailable');
+    });
+    expect(store.getState().project.movedSpotsToUpload).toEqual([{datasetId: 13, spotId: 1}]);
+  });
 });
 
 it('flags no conflict on the newly opened project when the server turns down the old one', async () => {

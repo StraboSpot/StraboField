@@ -35,6 +35,7 @@ const renderSamplesApi = ({datasets, readOnlyDatasetsIds, selectedAttributes = [
       home: {activeModal: null, hiddenWarnings: {}, loading: {home: false}},
       map: {spotsInMapExtentIds: []},
       project: {
+        ...projectReducer(undefined, {type: 'init'}),
         activeDatasetsIds: [12, 13],
         datasets: datasets,
         project: {reports: [], tags: tags},

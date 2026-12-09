@@ -1,6 +1,7 @@
 import {combineReducers} from '@reduxjs/toolkit';
 
 import projectSliceReducer, {
+  addedDatasetFromServer,
   addedProjectFromServer,
   addedTagToSelectedSpot,
   addedTemplates,
@@ -10,6 +11,8 @@ import projectSliceReducer, {
   migrateMemoTimestamps,
   movedSpotIdBetweenDatasets,
   PROJECT_STATE_RESTORED_ON_OPEN,
+  removedSpotChangeUploaded,
+  restoredSpotReferences,
   setActiveDatasets,
   setActiveDatasetsMultiple,
   setActiveTemplates,
@@ -24,9 +27,11 @@ import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps
 import spotSliceReducer, {deletedSpot, deletedSpots} from '../spots/spots.slice';
 import {MEASUREMENT_TEMPLATE_KEY} from '../templates/templates.constants';
 
-// Through the root reducer wrapper, as in the store, since it is what updates the dataset and project timestamps
+// Through the root reducer wrapper, as in the store, since it is what updates the dataset and project timestamps. Each
+// test gives only the fields it is about, over the slice's initial state, as the store always starts from.
 const rootReducer = propagateModifiedTimestamps(combineReducers({project: projectSliceReducer}));
-const projectReducer = (state, action) => rootReducer({project: state}, action).project;
+const initialState = projectSliceReducer(undefined, {type: 'init'});
+const projectReducer = (state, action) => rootReducer({project: {...initialState, ...state}}, action).project;
 
 // Spot ids are stored as numbers, but a Spot deleted by a caller holding a string id has to come out just the same
 const spotId = 1756000000001;
@@ -119,6 +124,64 @@ it('decides for every field whether opening a save restores it', () => {
   expect([...PROJECT_STATE_RESTORED_ON_OPEN, ...notRestored].sort()).toEqual(fields);
 });
 
+// An upload sends only the Spots there are, so what was deleted or moved has to be kept until it goes up on its own
+describe('Spot deletes and moves waiting to upload', () => {
+  const withSpotsReducer = propagateModifiedTimestamps(
+    combineReducers({project: projectSliceReducer, spot: spotSliceReducer}));
+  const spots = [spotId, otherSpotId, 1756000000003].reduce(
+    (acc, id) => ({...acc, [id]: {properties: {id: id}, type: 'Feature'}}), {});
+  const reduce = (state, action) => withSpotsReducer(
+    {project: {...initialState, ...state}, spot: {recentViews: [], selectedSpot: {}, spots: spots}}, action).project;
+
+  it('keeps a deleted Spot with the dataset it was in', () => {
+    const {deletedSpotsToUpload} = reduce(getDatasetsState(), deletedSpot(spotId));
+    expect(deletedSpotsToUpload).toEqual([{datasetId: 12, spotId: spotId}]);
+  });
+
+  it('drops the delete when the delete is undone', () => {
+    const deleted = reduce(getDatasetsState(), deletedSpot(spotId));
+    const {deletedSpotsToUpload} = reduce(deleted, restoredSpotReferences({datasets: getDatasetsState().datasets}));
+    expect(deletedSpotsToUpload).toEqual([]);
+  });
+
+  it('keeps only a Spot\'s last move, and none for a Spot already in the dataset', () => {
+    const moved = reduce(getDatasetsState(), movedSpotIdBetweenDatasets({spotIds: [spotId], toDatasetId: 13}));
+    expect(moved.movedSpotsToUpload).toEqual([{datasetId: 13, spotId: spotId}]);
+    const movedBack = reduce(moved, movedSpotIdBetweenDatasets({spotIds: [spotId], toDatasetId: 12}));
+    expect(movedBack.movedSpotsToUpload).toEqual([{datasetId: 12, spotId: spotId}]);
+    const notMoved = reduce(movedBack, movedSpotIdBetweenDatasets({spotIds: [spotId], toDatasetId: 12}));
+    expect(notMoved.movedSpotsToUpload).toEqual([{datasetId: 12, spotId: spotId}]);
+  });
+
+  it('drops the move of a Spot deleted afterwards', () => {
+    const moved = reduce(getDatasetsState(), movedSpotIdBetweenDatasets({spotIds: [spotId], toDatasetId: 13}));
+    expect(reduce(moved, deletedSpot(spotId)).movedSpotsToUpload).toEqual([]);
+  });
+
+  // A deleted dataset has nothing left to upload, and the server's copy replaces the device's along with its changes
+  it.each([['deleted', deletedDataset(13)], ['replaced by the server\'s copy',
+    addedDatasetFromServer({id: 13, modified_timestamp: 2, name: 'Dataset 2', spotIds: []})]])(
+    'drops the deletes and moves of a dataset %s', (_, action) => {
+      const state = {
+        ...getDatasetsState(),
+        deletedSpotsToUpload: [{datasetId: 13, spotId: 1}, {datasetId: 12, spotId: 2}],
+        movedSpotsToUpload: [{datasetId: 13, spotId: 3}],
+      };
+      const {deletedSpotsToUpload, movedSpotsToUpload} = reduce(state, action);
+      expect(deletedSpotsToUpload).toEqual([{datasetId: 12, spotId: 2}]);
+      expect(movedSpotsToUpload).toEqual([]);
+    });
+
+  // Moved again while the first move was going up, the Spot still has its second move to send
+  it('drops only the change sent', () => {
+    const state = {movedSpotsToUpload: [{datasetId: 12, spotId: spotId}]};
+    const sentEarlier = reduce(state, removedSpotChangeUploaded({datasetId: 13, spotId: spotId}));
+    expect(sentEarlier.movedSpotsToUpload).toEqual([{datasetId: 12, spotId: spotId}]);
+    const sent = reduce(state, removedSpotChangeUploaded({datasetId: 12, spotId: spotId}));
+    expect(sent.movedSpotsToUpload).toEqual([]);
+  });
+});
+
 describe('deletedSpotIdFromDataset', () => {
   it('takes the Spot out of the dataset it is given', () => {
     const {datasets} = projectReducer(getDatasetsState(), deletedSpotIdFromDataset({datasetId: 12, spotId: spotId}));
@@ -140,7 +203,7 @@ describe('deleting Spots', () => {
   const spotsToDelete = [spotId, otherSpotId, 1756000000003].reduce(
     (acc, id) => ({...acc, [id]: {properties: {id: id}, type: 'Feature'}}), {});
   const deleteSpots = (state, action) => spotsRootReducer(
-    {project: state, spot: {recentViews: [], selectedSpot: {}, spots: spotsToDelete}}, action).project;
+    {project: {...initialState, ...state}, spot: {recentViews: [], selectedSpot: {}, spots: spotsToDelete}}, action).project;
 
   describe('from datasets', () => {
     it('takes the Spot out of the dataset holding it', () => {

@@ -30,16 +30,24 @@ import {
   addedProjectFromServer,
   deletedSpotIdFromDataset,
   removedSampleSpotIdsToUpload,
+  removedSpotChangeUploaded,
   setIsImageTransferring,
 } from '../../modules/project/projects.slice';
 import useProject from '../../modules/project/useProject';
-import {getTimestampFromId, isEmpty, toError} from '../../shared/helpers';
+import {getTimestampFromId, isEmpty, isSameId, toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {store} from '../../store/ConfigureStore';
 import useServerRequests from '../network/useServerRequests';
 
 // What the server answers when asked for the datasets of a project it doesn't have
 const PROJECT_NOT_FOUND_MESSAGE = 'Project not found';
+
+// What the server answers when asked to move a Spot it doesn't have, e.g. "Spot 17968551276063 not found."
+const isSpotNotFoundError = err => /^Spot \S+ not found/.test(toError(err).message);
+
+// A dataset as the server takes it: its Spot ids go up as the Spots themselves. images is no longer written, but
+// datasets stored before then still carry it.
+const getDatasetToSend = ({images, spotIds, ...dataset}) => dataset;
 
 let projectUploadStatus = {};
 
@@ -68,12 +76,13 @@ const useUpload = () => {
   const {checkValidDateTime} = useProject();
   const {
     addDatasetToProject,
-    deleteAllSpotsInDataset,
+    deleteDatasetSpot,
     getDatasets,
+    moveSpotToDataset,
     updateDataset,
-    updateDatasetSpots,
     updateProfile,
     updateProject,
+    updateProjectDatasetsSpots,
     uploadWebImage,
   } = useServerRequests();
   const {initializeImageUpload} = useUploadImages();
@@ -92,15 +101,12 @@ const useUpload = () => {
   const uploadDataset = async (dataset, projectId) => {
     try {
       setUploadStatusMessage(`Uploading dataset ${dataset.name}...`);
-      let datasetCopy = JSON.parse(JSON.stringify(dataset));
-      delete datasetCopy.spotIds;
-      delete datasetCopy.images;  // No longer written, but datasets stored before then still carry it
-      const resJSON = await updateDataset(datasetCopy);
+      const resJSON = await updateDataset(getDatasetToSend(dataset));
       if (resJSON.modified_on_server) {
         console.log(dataset.name + ': Dataset that was uploaded:', resJSON);
         await addDatasetToProject(projectId, dataset.id);
         setUploadStatusMessage(`Finished uploading dataset ${dataset.name}...`);
-        await uploadSpots(dataset);
+        await uploadSpots(dataset, projectId);
         if (!isProjectStillOpen(projectId)) return;
         // Server stores our timestamp verbatim, so it now has this copy - record it as the new base. An edit made while
         // this was going up changed the timestamp, so the dataset still has changes to upload.
@@ -122,8 +128,45 @@ const useUpload = () => {
     }
   };
 
-  // Upload Spots
-  const uploadSpots = async (dataset) => {
+  // The Spots moved into the dataset since the last upload. They go up before its Spots do: a Spot sent under its new
+  // dataset while the server still has it in the old one ends up in both.
+  const uploadMovesInto = async (dataset, projectId) => {
+    const moves = store.getState().project.movedSpotsToUpload.filter(move => isSameId(move.datasetId, dataset.id));
+    for (const move of moves) {
+      if (!isProjectStillOpen(projectId)) return;
+      // The server gives the Spot the timestamp sent, so it is the Spot's own: a later one would have the server turn
+      // down the Spot when it goes up next, as an older copy
+      const spotTimestamp = spotsRef.current[move.spotId]?.properties.modified_timestamp ?? dataset.modified_timestamp;
+      try {
+        await moveSpotToDataset(move.spotId, dataset.id, spotTimestamp);
+      }
+      catch (err) {
+        // Made and moved since the last upload, so not on the server yet: it goes up with this dataset's Spots
+        if (!isSpotNotFoundError(err)) throw err;
+      }
+      dispatch(removedSpotChangeUploaded(move));
+    }
+  };
+
+  // The Spots deleted from the dataset since the last upload. Each is sent with the project and the dataset, whose
+  // timestamps the server sets to the ones sent.
+  const uploadDeletesFrom = async (dataset, projectId) => {
+    const deletes = store.getState().project.deletedSpotsToUpload.filter(
+      deleted => isSameId(deleted.datasetId, dataset.id));
+    for (const deleted of deletes) {
+      if (!isProjectStillOpen(projectId)) return;
+      await deleteDatasetSpot({
+        datasets: [getDatasetToSend(dataset)],
+        project: stripMapboxTokenFromProject(store.getState().project.project),
+        spotId: deleted.spotId,
+      });
+      dispatch(removedSpotChangeUploaded({...deleted, isDelete: true}));
+    }
+  };
+
+  // The server adds or updates the Spots sent and leaves the dataset's others as they are, so Spots added on another
+  // device stay. What was deleted or moved here goes up on its own, as an upload has nothing to send for it.
+  const uploadSpots = async (dataset, projectId) => {
     let datasetSpots;
     if (dataset.spotIds) {
       const idsSet = new Set(dataset.spotIds);
@@ -131,10 +174,9 @@ const useUpload = () => {
       datasetSpots.forEach(spotValue => checkValidDateTime(spotValue));
     }
     try {
-      if (isEmpty(datasetSpots)) {
-        setUploadStatusMessage('There are no spots to upload.');
-        await deleteAllSpotsInDataset(dataset.id);
-      }
+      await uploadMovesInto(dataset, projectId);
+      if (!isProjectStillOpen(projectId)) return;
+      if (isEmpty(datasetSpots)) setUploadStatusMessage('There are no spots to upload.');
       else {
         const spotCollection = {
           type: 'FeatureCollection',
@@ -142,7 +184,10 @@ const useUpload = () => {
         };
         console.log(dataset.name + ': Uploading Spots...', spotCollection);
         setUploadStatusMessage(`Uploading ${dataset.name} spots...`);
-        await updateDatasetSpots(dataset.id, spotCollection);
+        // The whole project goes too: one sent without some fields loses them on the server
+        const project = stripMapboxTokenFromProject(store.getState().project.project);
+        await updateProjectDatasetsSpots(
+          {project: {...project, datasets: [{...getDatasetToSend(dataset), spots: spotCollection}]}});
         // A Spot edited again while it was going up still has changes the server has not seen
         const liveSpots = store.getState().spot.spots;
         const uploadedSpotIds = datasetSpots
@@ -153,6 +198,7 @@ const useUpload = () => {
         dispatch(setSpotsUploadedTimestamp(Date.now()));
         setUploadStatusMessage(`Finished uploading ${dataset.name} spots.`);
       }
+      await uploadDeletesFrom(dataset, projectId);
     }
     catch (err) {
       console.error(dataset.name + ': Error Uploading Project Spots.', err);
@@ -324,7 +370,12 @@ const useUpload = () => {
     setUploadStatusMessage(`Uploading ${datasets.length} ${label}datasets...\n`);
     // A project opened, imported or deleted meanwhile stops the rest from going up under the old one
     const projectId = store.getState().project.project?.id;
-    for (const dataset of datasets) {
+    // A move sets both datasets' timestamps on the server to the Spot's, so the datasets Spots moved into go first. The
+    // ones they left then go up after the move and set their own again, rather than being taken back to the Spot's.
+    const {movedSpotsToUpload} = store.getState().project;
+    const isMovedInto = dataset => movedSpotsToUpload.some(move => isSameId(move.datasetId, dataset.id));
+    const datasetsInOrder = [...datasets.filter(isMovedInto), ...datasets.filter(dataset => !isMovedInto(dataset))];
+    for (const dataset of datasetsInOrder) {
       if (!isProjectStillOpen(projectId)) throw Error('The open project changed while its datasets were uploading.');
       await uploadDataset(dataset, projectId);
     }

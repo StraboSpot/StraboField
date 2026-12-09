@@ -42,7 +42,8 @@ const holdOpen = (mock) => {
 const makeStore = ({project, spot}) => configureStore({
   middleware: getDefaultMiddleware => getDefaultMiddleware({immutableCheck: false, serializableCheck: false})
     .prepend(listenerMiddleware.middleware),
-  preloadedState: {project: project, spot: spot, user: {encoded_login: 'login'}},
+  preloadedState: {project: {...projectReducer(undefined, {type: 'init'}), ...project}, spot: spot,
+    user: {encoded_login: 'login'}},
   reducer: {project: projectReducer, spot: spotReducer, user: userReducer},
 });
 

@@ -40,6 +40,7 @@ describe('deleting with read only datasets', () => {
         home: {activeModal: null, hiddenWarnings: {}, loading: {home: false}},
         map: {spotsInMapExtentIds: []},
         project: {
+          ...projectReducer(undefined, {type: 'init'}),
           activeDatasetsIds: Object.values(datasets).map(dataset => dataset.id),
           datasets: datasets,
           project: {reports: [], tags: []},
@@ -166,6 +167,7 @@ describe('recent views of a sample', () => {
         home: {activeModal: null, hiddenWarnings: {}, loading: {home: false}},
         map: {spotsInMapExtentIds: []},
         project: {
+          ...projectReducer(undefined, {type: 'init'}),
           activeDatasetsIds: [12],
           datasets: {12: {id: 12, spotIds: [parentId, sampleId, otherId]}},
           project: {reports: [], tags: []},
@@ -223,6 +225,7 @@ describe('discardSpot', () => {
     home: {hiddenWarnings: {}, loading: {home: false}, activeModal: null},
     map: {currentImageBasemap: undefined, spotsInMapExtentIds: [], stratSection: undefined},
     project: {
+      ...projectReducer(undefined, {type: 'init'}),
       activeDatasetsIds: [12],
       datasets: {12: {id: 12, modified_timestamp: 1, name: 'Dataset 1', spotIds: [spotId, otherSpot.properties.id]}},
       project: {

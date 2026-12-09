@@ -9,7 +9,7 @@ import {STRABO_APIS} from './urls.constants';
 const baseUrl = STRABO_APIS.DB;
 
 // A project save carries every dataset and spot, so it can outrun the helpers' one-minute default on a slow
-// connection. Matches the timeout updateDatasetSpots uses for the same reason.
+// connection. Matches the timeout native's updateProjectDatasetsSpots uses for the same reason.
 const UPLOAD_TIMEOUT = 300000;
 
 /* Internal Functions */
