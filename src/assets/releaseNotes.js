@@ -28,6 +28,21 @@ export const RELEASES_URL = 'https://github.com/StraboSpot/StraboField/releases'
 
 const RELEASE_NOTES = [
   {
+    version: '2.33.2',
+    groups: [
+      {
+        title: 'Samples',
+        items: [
+          {
+            text: 'Get IGSN: Get IGSN and IGSN Data open the sample on strabospot.org already signed in, instead of asking you to sign in again',
+            commit: '68acb509e',
+            play: 'Get IGSN opens the sample on strabospot.org already signed in',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.33.1',
     groups: [
       {
