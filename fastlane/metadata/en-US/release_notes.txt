@@ -1,5 +1,7 @@
+SAMPLES
+• Get IGSN: Get IGSN and IGSN Data open the sample on strabospot.org already signed in, instead of asking you to sign in again
+
 FIXES
-• Recently viewed Spots: keeps recording the Spots you open once the list is full
-• Leftover pop-ups: a pop-up that was waiting to open when the app closed no longer reappears at the next launch
+• Redrawn images: an image you draw on again is uploaded with its changes, and a failed image upload says why
 
 Thanks for using StraboSpot!

@@ -15,6 +15,7 @@ import {
   isSampleStub,
 } from './samples.helpers';
 import {SAMPLES_PATHS} from '../../services/network/urls.constants';
+import useServerRequests from '../../services/network/useServerRequests';
 import {isEmpty} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {hasValidCoords} from '../maps/maps.helpers';
@@ -45,6 +46,7 @@ const useSamples = () => {
   const spots = useSelector(state => state.spot.spots);
   const straboUserId = useSelector(state => state.user?.straboUserId);
   const {getDatasetIdFromSpotId, getTargetDatasetFromId} = useProject();
+  const {getSignedInWebUrl} = useServerRequests();
   const {deleteSpot, getRootSpotGeoCoords, isSpotReadOnly} = useSpots();
   const {deleteFeatureTags} = useTags();
   const {getStraboUserId} = useUserProfile();
@@ -240,15 +242,18 @@ const useSamples = () => {
       return;
     }
     const userId = await getStraboUserId();
-    if (userId) openUploadedSamplePage(sampleId, userId);
+    if (userId) await openUploadedSamplePage(sampleId, userId);
     else {
       alert('Sample Page Unavailable',
         'Your StraboSpot account details could not be loaded. Check your connection and try again.');
     }
   };
 
-  const openUploadedSamplePage = (sampleId, userId = straboUserId) => (
-    Linking.openURL(`${SAMPLES_PATHS.WEB_SAMPLE}${userId}/${sampleId}`));
+  // Opened signed in, so the user isn't asked to sign in to the website again
+  const openUploadedSamplePage = async (sampleId, userId = straboUserId) => {
+    const samplePath = `${SAMPLES_PATHS.WEB_SAMPLE_PATH}${encodeURIComponent(userId)}/${encodeURIComponent(sampleId)}`;
+    Linking.openURL(await getSignedInWebUrl(samplePath));
+  };
 
   const unlinkSample = () => {
     saveSelectedSample(getUnlinkedSample(getSelectedSample()));
