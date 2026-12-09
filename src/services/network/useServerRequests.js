@@ -124,6 +124,23 @@ const useServerRequests = () => {
   const getMySamples = () => getRequest(
     `${getSamplesBaseUrl()}${SAMPLES_PATHS.MY_SAMPLES}?omit=field&include_subsystem_flags=1`, basicAuth());
 
+  // A page on the website, given as a path such as /samples/1/2, opened signed in to the user's account. The
+  // server swaps a one-time token, good for about a minute, for a session and then goes on to next, which it only
+  // follows to a path on the site. Without a token (signed out, offline, or none given back) it is the page itself,
+  // which asks the user to sign in. A 401 still brings up the sign-in-again modal, as any request does.
+  const getSignedInWebUrl = async (path) => {
+    // The website sits beside /db, as the samples API does
+    const webUrl = getSamplesBaseUrl();
+    try {
+      const {token} = await postRequest(`${baseUrl}/webLoginToken`, {}, basicAuth()) ?? {};
+      if (token) return `${webUrl}/auto_login?token=${encodeURIComponent(token)}&next=${encodeURIComponent(path)}`;
+    }
+    catch (err) {
+      console.warn('Could not get a web login token, so the page will ask the user to sign in', err);
+    }
+    return webUrl + path;
+  };
+
   const getMyProjects = () => getRequest(`${baseUrl}/myProjects`, basicAuth());
 
   const getProfile = encodedLogin => getRequest(`${baseUrl}/profile`, basicAuth(encodedLogin));
@@ -260,6 +277,7 @@ const useServerRequests = () => {
     getProfileImageURL,
     getProject,
     getProjectImages,
+    getSignedInWebUrl,
     getStraboSample,
     getTileBaseUrl,
     getTilesFromHost,
