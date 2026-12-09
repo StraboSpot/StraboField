@@ -1,5 +1,13 @@
-FIXES
-• Recently viewed Spots: keeps recording the Spots you open once the list is full
-• Leftover pop-ups: a pop-up that was waiting to open when the app closed no longer reappears at the next launch
+IMAGES
+• Project Memos on the Images page: memo images now appear on the Images page, split into Spots and Project Memos with a count for each, and Samples listed under their parent Spot
+• Memo order: memos on the Images page sort by the order you choose
+
+MAPS
+• Stacked Spots: when you tap where several Spots overlap, the picker shows each Spot over its part of the map
+
+SPOTS & SAMPLES
+• Recent Views: opening a sample counts as viewing its parent Spot
+• Sample filters: the IGSN and On MySESAR filters find every sample
+• Rockd: editing a Spot updates its Rockd check-in
 
 Thanks for using StraboSpot!

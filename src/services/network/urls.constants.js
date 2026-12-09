@@ -57,6 +57,8 @@ export const SAMPLES_PATHS = {
   MY_SAMPLES: samplesDB + '/mysamples/',
   SAMPLE: samplesDB + '/sample/',
   WEB_SAMPLE: straboSpotAPI + '/samples/',
+  // The same page as a path on the website, for opening it signed in
+  WEB_SAMPLE_PATH: '/samples/',
 };
 
 export const MACROSTRAT_PATHS = {
