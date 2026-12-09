@@ -95,6 +95,8 @@ dev-test-logins.js
 CHANGELOG.md
 env.json
 secrets.json
+# Form backups and reports written by scripts/kobo/
+/kobo-downloads/
 /android/keystore.properties
 /android/app/src/main/assets/modules.json
 /.claude/settings.local.json
