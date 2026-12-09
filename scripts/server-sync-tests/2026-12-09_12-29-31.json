@@ -1,0 +1,297 @@
+{
+  "ranAt": "2026-12-09T19:29:31.000Z",
+  "testsRun": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19"],
+  "results": {
+    "1": {
+      "result": {
+        "leftOutSpotStillInDataset": false,
+        "leftOutSpotStillExists": false
+      },
+      "title": "/datasetspots (mobile upload) with one Spot left out"
+    },
+    "2": {
+      "result": {
+        "changedSpotUpdated": true,
+        "otherSpotKept": true
+      },
+      "title": "/projectdatasetsspots (web save) with only the changed Spot"
+    },
+    "3": {
+      "result": {
+        "datasetsinglespot": {
+          "status": 200,
+          "kept": "newer"
+        },
+        "datasetspots": {
+          "status": 200,
+          "kept": "older"
+        },
+        "projectdatasetsspots": {
+          "status": 201,
+          "kept": "newer"
+        }
+      },
+      "title": "An older copy of a Spot after a newer one, by endpoint"
+    },
+    "4": {
+      "result": [
+        {
+          "label": "older",
+          "modifiedOnServer": false,
+          "storedTimestamp": "original",
+          "taken": false
+        },
+        {
+          "label": "equal",
+          "modifiedOnServer": false,
+          "storedTimestamp": "original",
+          "taken": false
+        },
+        {
+          "label": "newer",
+          "modifiedOnServer": true,
+          "storedTimestamp": "newer",
+          "taken": true
+        },
+        {
+          "label": "future (+7 days)",
+          "modifiedOnServer": true,
+          "storedTimestamp": "future",
+          "taken": true
+        },
+        {
+          "label": "now, after future",
+          "modifiedOnServer": false,
+          "storedTimestamp": "future",
+          "taken": false
+        }
+      ],
+      "title": "POST /dataset (mobile) with older, equal, newer and future timestamps"
+    },
+    "5": {
+      "result": {
+        "mobile": {
+          "daily_setup": "missing",
+          "other_features": "overwritten",
+          "preferences": "overwritten",
+          "reports": "combined",
+          "rock_units": "overwritten",
+          "tags": "combined",
+          "templates": "overwritten",
+          "storedTimestamp": "sent"
+        },
+        "web": {
+          "daily_setup": "missing",
+          "other_features": "overwritten",
+          "preferences": "overwritten",
+          "reports": "combined",
+          "rock_units": "overwritten",
+          "tags": "combined",
+          "templates": "overwritten",
+          "storedTimestamp": "sent"
+        }
+      },
+      "title": "Project fields combined or overwritten, by URL"
+    },
+    "6": {
+      "result": {
+        "descriptionKept": false,
+        "preferencesKept": false,
+        "tagsKept": true
+      },
+      "title": "A project sent without some fields, through /projectdatasetsspots"
+    },
+    "7": {
+      "result": {
+        "mobile": {
+          "olderCopyTaken": true,
+          "storedTimestamp": "older"
+        },
+        "web": {
+          "olderCopyTaken": true,
+          "storedTimestamp": "older"
+        }
+      },
+      "title": "An older copy of the project, by URL"
+    },
+    "8": {
+      "result": {
+        "afterFeatureDelete": {
+          "datasetTimestamp": "original",
+          "projectTimestamp": "original"
+        },
+        "afterProjectDatasetDeleteSpot": {
+          "datasetTimestamp": "sent",
+          "projectTimestamp": "sent",
+          "spotsLeft": 0
+        }
+      },
+      "title": "Deleting a Spot and the dataset and project timestamps"
+    },
+    "9": {
+      "result": {
+        "datasetTimestamp": "original",
+        "projectTimestamp": "original"
+      },
+      "title": "/datasetsinglespot and the dataset and project timestamps"
+    },
+    "10": {
+      "result": {
+        "fromDatasetTimestamp": "sent",
+        "projectTimestamp": "sent",
+        "spotMoved": true,
+        "spotTimestamp": "sent",
+        "toDatasetTimestamp": "sent"
+      },
+      "title": "moveSpotToDataset and timestamps"
+    },
+    "11": {
+      "result": {
+        "mobile": {
+          "memosInResponse": {
+            "deletedNumericCameBack": true,
+            "deletedUuidCameBack": true,
+            "keptOneStillThere": true
+          },
+          "memosStored": {
+            "deletedNumericCameBack": true,
+            "deletedUuidCameBack": true,
+            "keptOneStillThere": true
+          },
+          "tagsInResponse": {
+            "deletedNumericCameBack": true,
+            "deletedUuidCameBack": true,
+            "keptOneStillThere": true
+          },
+          "tagsStored": {
+            "deletedNumericCameBack": true,
+            "deletedUuidCameBack": true,
+            "keptOneStillThere": true
+          },
+          "startedWith": {
+            "memos": 3,
+            "tags": 3
+          }
+        },
+        "web": {
+          "memosInResponse": {
+            "deletedNumericCameBack": true,
+            "deletedUuidCameBack": true,
+            "keptOneStillThere": true
+          },
+          "memosStored": {
+            "deletedNumericCameBack": true,
+            "deletedUuidCameBack": true,
+            "keptOneStillThere": true
+          },
+          "tagsInResponse": {
+            "deletedNumericCameBack": true,
+            "deletedUuidCameBack": true,
+            "keptOneStillThere": true
+          },
+          "tagsStored": {
+            "deletedNumericCameBack": true,
+            "deletedUuidCameBack": true,
+            "keptOneStillThere": true
+          },
+          "startedWith": {
+            "memos": 3,
+            "tags": 3
+          }
+        }
+      },
+      "title": "Deleting a tag or memo the way the app does (sending the list without it), by URL"
+    },
+    "12": {
+      "result": {
+        "refusedSpot": {
+          "projectdatasetsspotsStatus": 201,
+          "projectdatasetsspotsResponseShows": "the refused copy, as if taken",
+          "datasetsinglespotStatus": 200,
+          "datasetsinglespotResponseShows": "the refused copy, as if taken",
+          "stored": "newer"
+        },
+        "equalTimestampWithOtherNotesTaken": true,
+        "sameSaveTwice": {
+          "firstStatus": 201,
+          "secondStatus": 201,
+          "spotsInDataset": 1
+        }
+      },
+      "title": "Whether a refused Spot is reported, an equal timestamp, and sending the same save twice"
+    },
+    "13": {
+      "result": {
+        "sentPropertyUpdated": true,
+        "omittedPropertyKept": false
+      },
+      "title": "A newer Spot sent without one of its properties"
+    },
+    "14": {
+      "result": {
+        "olderCopyCameBackThrough": {
+          "datasetsinglespot": false,
+          "datasetspots": true,
+          "projectdatasetsspots": false
+        },
+        "newerCopyCameBackThrough": {
+          "datasetsinglespot": true,
+          "projectdatasetsspots": true
+        }
+      },
+      "title": "A deleted Spot sent again from a device that has an older copy"
+    },
+    "15": {
+      "result": {
+        "modifiedOnServer": true,
+        "datasetExistsAgain": true,
+        "stillInProject": false
+      },
+      "title": "A deleted dataset sent again from a device that has an older copy"
+    },
+    "16": {
+      "result": {
+        "listedTimestampMatchesDataset": true,
+        "types": {
+          "datasetIdInDataset": "number",
+          "datasetIdInList": "number",
+          "datasetTimestampInList": "number",
+          "projectId": "number",
+          "projectTimestamp": "number",
+          "spotId": "number",
+          "spotTimestamp": "number"
+        }
+      },
+      "title": "What the dataset list and Spot list give back: timestamps and id types"
+    },
+    "17": {
+      "result": {
+        "statuses": [
+          201,
+          201
+        ],
+        "bothSpotsSaved": true
+      },
+      "title": "Two web saves at once, each with a different Spot of the same dataset"
+    },
+    "18": {
+      "result": {
+        "uploadStatuses": {
+          "newer": 201,
+          "older": 201
+        },
+        "storedFile": "older",
+        "listedTimestamp": "other"
+      },
+      "title": "An older image uploaded after a newer one"
+    },
+    "19": {
+      "result": {
+        "correctCopyTaken": false,
+        "datasetTimestamp": "future",
+        "projectTimestamp": "now"
+      },
+      "title": "A Spot stamped in the future, then a correct one"
+    }
+  }
+}

@@ -1,0 +1,563 @@
+#!/usr/bin/env node
+
+// Measures how the StraboSpot server handles writes that matter for sync: which endpoints overwrite or combine, which
+// refuse an older copy, which delete what they are not sent, and which move dataset and project timestamps. Each test
+// runs on its own throwaway project in the dev test account (dev-test-logins.js) and deletes it afterwards.
+//
+// Usage: node scripts/server-sync-tests/server-sync-tests.js [--verbose] [test numbers...]
+//   Every run writes its results beside this script as a new YYYY-MM-DD_HH-MM-SS.json, to compare with later runs
+//   --verbose  log every request
+//   e.g. node scripts/server-sync-tests/server-sync-tests.js 1 11    runs only tests 1 and 11
+//
+// Results name timestamps by what they match ('sent', 'original', 'future', ...) rather than giving the numbers, so
+// two runs can be compared directly.
+
+const {Buffer} = require('buffer');
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..', '..');
+const resultsDir = __dirname;
+const DB = 'https://strabospot.org/db';
+
+const args = process.argv.slice(2);
+const isVerbose = args.includes('--verbose');
+const onlyTests = args.filter(arg => /^\d+$/.test(arg));
+
+const loginsFile = fs.readFileSync(path.join(root, 'dev-test-logins.js'), 'utf8');
+const readLogin = name => loginsFile.match(new RegExp(`^export const ${name}\\s*=\\s*['"]([^'"]+)['"]`, 'm'))[1];
+const auth = 'Basic ' + Buffer.from(`${readLogin('USERNAME_TEST')}:${readLogin('PASSWORD_TEST')}`).toString('base64');
+
+const request = async (method, urlPath, body) => {
+  const res = await fetch(DB + urlPath, {
+    method,
+    headers: {Authorization: auth, ...(body ? {'Content-Type': 'application/json'} : {})},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json;
+  try {
+    json = text ? JSON.parse(text) : undefined;
+  }
+  catch {
+    json = text;
+  }
+  if (isVerbose) console.log(`  ${method} ${urlPath} -> ${res.status}`);
+  return {json, status: res.status};
+};
+
+let idCount = 0;
+const getNewId = () => Date.now() * 10 + (idCount++ % 10);
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// Which of the named timestamps a value is, so a result reads the same from one run to the next
+const nameTimestamp = (timestamp, named) => (
+  Object.entries(named).find(([, value]) => value === timestamp)?.[0] ?? (timestamp == null ? 'missing' : 'other'));
+
+const makeSpot = (id, timestamp, notes) => ({
+  type: 'Feature',
+  geometry: {type: 'Point', coordinates: [-95.25, 38.95]},
+  properties: {id, name: `spot ${id % 1000}`, date: new Date(timestamp).toISOString(), modified_timestamp: timestamp,
+    notes},
+});
+const makeFeatureCollection = features => ({type: 'FeatureCollection', features});
+const makeProject = (id, timestamp, extra = {}) => ({
+  id,
+  date: new Date(timestamp).toISOString(),
+  modified_timestamp: timestamp,
+  description: {project_name: 'ZZ temp sync test - delete me'},
+  ...extra,
+});
+const makeDataset = (id, timestamp, name = 'temp dataset') => ({
+  id, name, modified_timestamp: timestamp, date: new Date(timestamp).toISOString(),
+});
+
+const getProject = async id => (await request('GET', `/project/${id}`)).json;
+const getDataset = async id => (await request('GET', `/dataset/${id}`)).json;
+const getDatasetSpots = async id => (await request('GET', `/datasetSpots/${id}`)).json?.features ?? [];
+const getSpotNotes = (spots, id) => spots.find(spot => String(spot.properties.id) === String(id))?.properties.notes;
+const sendProject = (urlPath, project) => request('POST', urlPath.replace('{id}', project.id), project);
+
+// A web save: the whole project as the server has it, with the dataset and the given Spots
+const sendWebSave = async (projectId, datasetId, timestamp, spots) => request('POST', '/projectdatasetsspots', {
+  project: {...await getProject(projectId), modified_timestamp: timestamp,
+    datasets: [{...makeDataset(datasetId, timestamp), spots: makeFeatureCollection(spots)}]},
+});
+
+const uploadImage = async (imageId, timestamp, file) => {
+  const form = new FormData();
+  form.append('image_file', new Blob([fs.readFileSync(path.join(root, file))], {type: 'image/jpeg'}), 'image.jpg');
+  form.append('id', String(imageId));
+  form.append('modified_timestamp', String(timestamp));
+  const res = await fetch(`${DB}/image`, {body: form, headers: {Authorization: auth}, method: 'POST'});
+  if (isVerbose) console.log(`  POST /image -> ${res.status}`);
+  return res.status;
+};
+const IMAGE_FILES = {newer: 'src/assets/images/noimage.jpg', older: 'src/assets/images/logos/IGSN_Logo_200.jpg'};
+
+// Makes a project with datasetCount datasets, runs the test, then deletes the project and anything left over
+const runOnThrowawayProject = async (datasetCount, test, projectExtra = {}) => {
+  const projectId = getNewId();
+  const datasetIds = [];
+  const spotIds = [];
+  const original = Date.now() - 600000;
+  const makeSpotIds = count => Array.from({length: count}, () => {
+    const id = getNewId();
+    spotIds.push(id);
+    return id;
+  });
+  try {
+    await request('POST', '/project', makeProject(projectId, original, projectExtra));
+    for (let i = 0; i < datasetCount; i++) {
+      await sleep(2);
+      const datasetId = getNewId();
+      datasetIds.push(datasetId);
+      await request('POST', '/dataset', makeDataset(datasetId, original, `temp dataset ${i}`));
+      await request('POST', `/projectDatasets/${projectId}`, {id: datasetId});
+    }
+    return await test({datasetIds, makeSpotIds, original, projectId});
+  }
+  catch (err) {
+    return {error: err.message};
+  }
+  finally {
+    await request('DELETE', `/project/${projectId}`);
+    for (const datasetId of datasetIds) {
+      if ((await request('GET', `/dataset/${datasetId}`)).status === 200) {
+        await request('DELETE', `/dataset/${datasetId}`);
+      }
+    }
+    for (const spotId of spotIds) {
+      if ((await request('GET', `/feature/${spotId}`)).status === 200) await request('DELETE', `/feature/${spotId}`);
+    }
+  }
+};
+
+const PROJECT_URLS = {mobile: '/project', web: '/project/{id}'};
+
+const tests = {
+  1: ['/datasetspots (mobile upload) with one Spot left out', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, original}) => {
+      const [a, b] = makeSpotIds(2);
+      await request('POST', `/datasetspots/${datasetId}`,
+        makeFeatureCollection([makeSpot(a, original, 'A1'), makeSpot(b, original, 'B1')]));
+      await request('POST', `/datasetspots/${datasetId}`, makeFeatureCollection([makeSpot(a, Date.now(), 'A2')]));
+      return {
+        leftOutSpotStillInDataset: getSpotNotes(await getDatasetSpots(datasetId), b) !== undefined,
+        leftOutSpotStillExists: (await request('GET', `/feature/${b}`)).status === 200,
+      };
+    })],
+
+  2: ['/projectdatasetsspots (web save) with only the changed Spot', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, original, projectId}) => {
+      const [a, b] = makeSpotIds(2);
+      await request('POST', `/datasetspots/${datasetId}`,
+        makeFeatureCollection([makeSpot(a, original, 'A1'), makeSpot(b, original, 'B1')]));
+      const sent = Date.now();
+      await request('POST', '/projectdatasetsspots', {project: {...await getProject(projectId), modified_timestamp: sent,
+        datasets: [{...makeDataset(datasetId, sent), spots: makeFeatureCollection([makeSpot(a, sent, 'A2')])}]}});
+      const spots = await getDatasetSpots(datasetId);
+      return {changedSpotUpdated: getSpotNotes(spots, a) === 'A2', otherSpotKept: getSpotNotes(spots, b) === 'B1'};
+    })],
+
+  3: ['An older copy of a Spot after a newer one, by endpoint', async () => {
+    const tryEndpoint = send => runOnThrowawayProject(1, async ({datasetIds: [datasetId], makeSpotIds, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      const newer = Date.now();
+      const older = newer - 300000;
+      await request('POST', `/datasetsinglespot/${datasetId}`, makeSpot(spotId, newer, 'newer'));
+      const res = await send({datasetId, older, projectId, spot: makeSpot(spotId, older, 'older')});
+      return {status: res.status, kept: getSpotNotes(await getDatasetSpots(datasetId), spotId)};
+    });
+    return {
+      datasetsinglespot: await tryEndpoint(({datasetId, spot}) => request('POST', `/datasetsinglespot/${datasetId}`, spot)),
+      datasetspots: await tryEndpoint(({datasetId, spot}) => request('POST', `/datasetspots/${datasetId}`,
+        makeFeatureCollection([spot]))),
+      // The dataset is sent with a newer timestamp, so only the Spot is older
+      projectdatasetsspots: await tryEndpoint(async ({datasetId, projectId, spot}) => {
+        const sent = Date.now();
+        return request('POST', '/projectdatasetsspots', {project: {...await getProject(projectId), modified_timestamp: sent,
+          datasets: [{...makeDataset(datasetId, sent), spots: makeFeatureCollection([spot])}]}});
+      }),
+    };
+  }],
+
+  4: ['POST /dataset (mobile) with older, equal, newer and future timestamps', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], original}) => {
+      const future = Date.now() + 7 * 24 * 3600 * 1000;
+      const now = Date.now();
+      const named = {future, newer: original + 1000, now, original};
+      const send = async (label, timestamp) => {
+        const res = await request('POST', '/dataset', makeDataset(datasetId, timestamp, label));
+        const dataset = await getDataset(datasetId);
+        return {label, modifiedOnServer: res.json?.modified_on_server, storedTimestamp: nameTimestamp(
+          dataset?.modified_timestamp, named), taken: dataset?.name === label};
+      };
+      return [
+        await send('older', original - 1000),
+        await send('equal', original),
+        await send('newer', original + 1000),
+        await send('future (+7 days)', future),
+        await send('now, after future', now),
+      ];
+    })],
+
+  5: ['Project fields combined or overwritten, by URL', async () => {
+    const results = {};
+    for (const [platform, urlPath] of Object.entries(PROJECT_URLS)) {
+      results[platform] = await runOnThrowawayProject(0, async ({projectId}) => {
+        const sent = Date.now();
+        await sendProject(urlPath, makeProject(projectId, sent, {
+          daily_setup: {keep: 'new'},
+          other_features: ['X'],
+          preferences: {keep: 'new'},
+          reports: [{id: 'memo-X', subject: 'X'}],
+          rock_units: [{id: 'ru-X', name: 'X'}],
+          tags: [{id: 'tag-X', name: 'X'}],
+          templates: {measurementTemplates: {templates: [{id: 'tpl-X', name: 'X'}]}},
+        }));
+        const project = await getProject(projectId);
+        // Each started with X and Y and was sent with X only: 'combined' if Y is still there, 'overwritten' if not
+        const describe = (hasY, hasX) => (hasY ? 'combined' : hasX ? 'overwritten' : 'missing');
+        return {
+          daily_setup: describe(!!project?.daily_setup?.other, !!project?.daily_setup),
+          other_features: describe(!!project?.other_features?.includes('Y'), !!project?.other_features),
+          preferences: describe(!!project?.preferences?.other, !!project?.preferences),
+          reports: describe(!!project?.reports?.some(memo => memo.id === 'memo-Y'), !!project?.reports),
+          rock_units: describe(!!project?.rock_units?.some(unit => unit.id === 'ru-Y'), !!project?.rock_units),
+          tags: describe(!!project?.tags?.some(tag => tag.id === 'tag-Y'), !!project?.tags),
+          templates: describe(!!project?.templates?.measurementTemplates?.templates?.some(t => t.id === 'tpl-Y'),
+            !!project?.templates),
+          storedTimestamp: nameTimestamp(project?.modified_timestamp, {sent}),
+        };
+      }, {
+        daily_setup: {keep: 'old', other: 'old'},
+        other_features: ['X', 'Y'],
+        preferences: {keep: 'old', other: 'old'},
+        reports: [{id: 'memo-X', subject: 'X'}, {id: 'memo-Y', subject: 'Y'}],
+        rock_units: [{id: 'ru-X', name: 'X'}, {id: 'ru-Y', name: 'Y'}],
+        tags: [{id: 'tag-X', name: 'X'}, {id: 'tag-Y', name: 'Y'}],
+        templates: {measurementTemplates: {templates: [{id: 'tpl-X', name: 'X'}, {id: 'tpl-Y', name: 'Y'}]}},
+      });
+    }
+    return results;
+  }],
+
+  6: ['A project sent without some fields, through /projectdatasetsspots', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      const sent = Date.now();
+      await request('POST', '/projectdatasetsspots', {project: {id: projectId, modified_timestamp: sent,
+        datasets: [{...makeDataset(datasetId, sent), spots: makeFeatureCollection([makeSpot(spotId, sent, 'v')])}]}});
+      const project = await getProject(projectId);
+      return {descriptionKept: !!project?.description, preferencesKept: !!project?.preferences,
+        tagsKept: !!project?.tags?.length};
+    }, {preferences: {keep: true}, tags: [{id: 'tag-X', name: 'X'}]})],
+
+  7: ['An older copy of the project, by URL', async () => {
+    const results = {};
+    for (const [platform, urlPath] of Object.entries(PROJECT_URLS)) {
+      results[platform] = await runOnThrowawayProject(0, async ({original, projectId}) => {
+        const older = original - 60000;
+        const res = await sendProject(urlPath, {...makeProject(projectId, older),
+          description: {project_name: 'older copy'}});
+        const project = await getProject(projectId);
+        return {modifiedOnServer: res.json?.modified_on_server, olderCopyTaken: project?.description?.project_name
+          === 'older copy', storedTimestamp: nameTimestamp(project?.modified_timestamp, {older, original})};
+      });
+    }
+    return results;
+  }],
+
+  8: ['Deleting a Spot and the dataset and project timestamps', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, original, projectId}) => {
+      const [a, b] = makeSpotIds(2);
+      await request('POST', `/datasetspots/${datasetId}`,
+        makeFeatureCollection([makeSpot(a, original, 'A'), makeSpot(b, original, 'B')]));
+      await request('POST', '/dataset', makeDataset(datasetId, original));
+      await request('DELETE', `/feature/${a}`);
+      const afterFeatureDelete = {
+        datasetTimestamp: nameTimestamp((await getDataset(datasetId))?.modified_timestamp, {original}),
+        projectTimestamp: nameTimestamp((await getProject(projectId))?.modified_timestamp, {original}),
+      };
+      const sent = Date.now();
+      await request('POST', '/projectdatasetdeletespot', {
+        datasets: [makeDataset(datasetId, sent)],
+        project: {...await getProject(projectId), modified_timestamp: sent},
+        spotId: b,
+      });
+      return {
+        afterFeatureDelete,
+        afterProjectDatasetDeleteSpot: {
+          datasetTimestamp: nameTimestamp((await getDataset(datasetId))?.modified_timestamp, {original, sent}),
+          projectTimestamp: nameTimestamp((await getProject(projectId))?.modified_timestamp, {original, sent}),
+          spotsLeft: (await getDatasetSpots(datasetId)).length,
+        },
+      };
+    })],
+
+  9: ['/datasetsinglespot and the dataset and project timestamps', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, original, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      const sent = Date.now();
+      await request('POST', `/datasetsinglespot/${datasetId}`, makeSpot(spotId, sent, 'v'));
+      return {
+        datasetTimestamp: nameTimestamp((await getDataset(datasetId))?.modified_timestamp, {original, sent}),
+        projectTimestamp: nameTimestamp((await getProject(projectId))?.modified_timestamp, {original, sent}),
+      };
+    })],
+
+  10: ['moveSpotToDataset and timestamps', () => runOnThrowawayProject(2,
+    async ({datasetIds: [fromId, toId], makeSpotIds, original, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      await request('POST', `/datasetspots/${fromId}`, makeFeatureCollection([makeSpot(spotId, original, 'v')]));
+      await request('POST', '/dataset', makeDataset(fromId, original, 'temp dataset 0'));
+      const sent = Date.now();
+      await request('POST', '/moveSpotToDataset', {dataset_id: toId, modified_timestamp: sent, spot_id: spotId});
+      const moved = (await getDatasetSpots(toId)).find(spot => String(spot.properties.id) === String(spotId));
+      const named = {original, sent};
+      return {
+        fromDatasetTimestamp: nameTimestamp((await getDataset(fromId))?.modified_timestamp, named),
+        projectTimestamp: nameTimestamp((await getProject(projectId))?.modified_timestamp, named),
+        spotMoved: !!moved && (await getDatasetSpots(fromId)).length === 0,
+        spotTimestamp: nameTimestamp(moved?.properties.modified_timestamp, named),
+        toDatasetTimestamp: nameTimestamp((await getDataset(toId))?.modified_timestamp, named),
+      };
+    })],
+
+  11: ['Deleting a tag or memo the way the app does (sending the list without it), by URL', async () => {
+    const results = {};
+    for (const [platform, urlPath] of Object.entries(PROJECT_URLS)) {
+      const created = Date.now() - 3600000;
+      const legacyId = created * 10;  // An old numeric id, as records made before UUIDs carry
+      const tags = [
+        {id: 'a3f1c2de-0000-4000-8000-00000000000a', name: 'kept', type: 'geologic_unit', created_timestamp: created,
+          modified_timestamp: created},
+        {id: 'a3f1c2de-0000-4000-8000-00000000000b', name: 'deleted UUID', type: 'geologic_unit',
+          created_timestamp: created, modified_timestamp: created},
+        {id: legacyId, name: 'deleted numeric', type: 'geologic_unit'},
+      ];
+      const memos = [
+        {id: 'b3f1c2de-0000-4000-8000-00000000000a', subject: 'kept', created_timestamp: created,
+          modified_timestamp: created},
+        {id: 'b3f1c2de-0000-4000-8000-00000000000b', subject: 'deleted UUID', created_timestamp: created,
+          modified_timestamp: created},
+        {id: legacyId + 1, subject: 'deleted numeric'},
+      ];
+      results[platform] = await runOnThrowawayProject(0, async ({projectId}) => {
+        const project = await getProject(projectId);
+        const res = await sendProject(urlPath, {...project, modified_timestamp: Date.now(), reports: [memos[0]],
+          tags: [tags[0]]});
+        const stored = await getProject(projectId);
+        const describe = (list, kept) => ({
+          deletedNumericCameBack: !!list?.some(item => String(item.id) === String(kept[2].id)),
+          deletedUuidCameBack: !!list?.some(item => item.id === kept[1].id),
+          keptOneStillThere: !!list?.some(item => item.id === kept[0].id),
+        });
+        return {
+          memosInResponse: describe(res.json?.reports, memos),
+          memosStored: describe(stored?.reports, memos),
+          tagsInResponse: describe(res.json?.tags, tags),
+          tagsStored: describe(stored?.tags, tags),
+          startedWith: {memos: project?.reports?.length, tags: project?.tags?.length},
+        };
+      }, {reports: memos, tags});
+    }
+    return results;
+  }],
+
+  12: ['Whether a refused Spot is reported, an equal timestamp, and sending the same save twice', () =>
+    runOnThrowawayProject(1, async ({datasetIds: [datasetId], makeSpotIds, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      const newer = Date.now();
+      await sendWebSave(projectId, datasetId, newer, [makeSpot(spotId, newer, 'newer')]);
+      // The dataset newer still, so only the Spot is older
+      const olderRes = await sendWebSave(projectId, datasetId, newer + 1,
+        [makeSpot(spotId, newer - 300000, 'older')]);
+      const responseSpot = olderRes.json?.project?.datasets?.[0]?.spots?.features?.[0]?.properties;
+      const singleRes = await request('POST', `/datasetsinglespot/${datasetId}`, makeSpot(spotId, newer - 1, 'older'));
+      const afterOlder = getSpotNotes(await getDatasetSpots(datasetId), spotId);
+      await sendWebSave(projectId, datasetId, newer + 2, [makeSpot(spotId, newer, 'equal timestamp, other notes')]);
+      const afterEqual = getSpotNotes(await getDatasetSpots(datasetId), spotId);
+      const again = Date.now();
+      const firstRes = await sendWebSave(projectId, datasetId, again, [makeSpot(spotId, again, 'sent twice')]);
+      const secondRes = await sendWebSave(projectId, datasetId, again, [makeSpot(spotId, again, 'sent twice')]);
+      return {
+        refusedSpot: {
+          projectdatasetsspotsStatus: olderRes.status,
+          projectdatasetsspotsResponseShows: responseSpot?.notes === 'older' ? 'the refused copy, as if taken'
+            : responseSpot?.notes === 'newer' ? 'the stored copy' : 'something else',
+          datasetsinglespotStatus: singleRes.status,
+          datasetsinglespotResponseShows: singleRes.json?.properties?.notes === 'older' ? 'the refused copy, as if taken'
+            : singleRes.json?.properties?.notes === 'newer' ? 'the stored copy' : 'something else',
+          stored: afterOlder,
+        },
+        equalTimestampWithOtherNotesTaken: afterEqual === 'equal timestamp, other notes',
+        sameSaveTwice: {firstStatus: firstRes.status, secondStatus: secondRes.status,
+          spotsInDataset: (await getDatasetSpots(datasetId)).length},
+      };
+    })],
+
+  13: ['A newer Spot sent without one of its properties', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, original, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      const first = makeSpot(spotId, original, 'v1');
+      first.properties.extra_field = 'keep me?';
+      await sendWebSave(projectId, datasetId, original + 1, [first]);
+      const sent = Date.now();
+      await sendWebSave(projectId, datasetId, sent, [makeSpot(spotId, sent, 'v2')]);
+      const stored = (await getDatasetSpots(datasetId))[0]?.properties;
+      return {sentPropertyUpdated: stored?.notes === 'v2', omittedPropertyKept: stored?.extra_field === 'keep me?'};
+    })],
+
+  14: ['A deleted Spot sent again from a device that has an older copy', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, original, projectId}) => {
+      const [a, b, c] = makeSpotIds(3);
+      await request('POST', `/datasetspots/${datasetId}`, makeFeatureCollection(
+        [makeSpot(a, original, 'A'), makeSpot(b, original, 'B'), makeSpot(c, original, 'C')]));
+      for (const spotId of [a, b, c]) {
+        const deleted = Date.now();
+        await request('POST', '/projectdatasetdeletespot', {datasets: [makeDataset(datasetId, deleted)],
+          project: {...await getProject(projectId), modified_timestamp: deleted}, spotId});
+      }
+      // Each sent with an edit made before the delete, as a device offline at the time would have
+      const edited = original + 1000;
+      await sendWebSave(projectId, datasetId, Date.now(), [makeSpot(a, edited, 'A edited')]);
+      await request('POST', `/datasetsinglespot/${datasetId}`, makeSpot(b, edited, 'B edited'));
+      await request('POST', `/datasetspots/${datasetId}`, makeFeatureCollection([makeSpot(c, edited, 'C edited')]));
+      const spots = await getDatasetSpots(datasetId);
+      const olderCameBackThrough = {
+        datasetsinglespot: getSpotNotes(spots, b) !== undefined,
+        datasetspots: getSpotNotes(spots, c) !== undefined,
+        projectdatasetsspots: getSpotNotes(spots, a) !== undefined,
+      };
+      // Then with an edit made after the delete: refused too would mean a deleted id can never be used again
+      const later = Date.now();
+      await sendWebSave(projectId, datasetId, later, [makeSpot(a, later, 'A edited later')]);
+      await request('POST', `/datasetsinglespot/${datasetId}`, makeSpot(b, later, 'B edited later'));
+      const spotsAfterNewer = await getDatasetSpots(datasetId);
+      return {
+        olderCopyCameBackThrough: olderCameBackThrough,
+        newerCopyCameBackThrough: {
+          datasetsinglespot: getSpotNotes(spotsAfterNewer, b) === 'B edited later',
+          projectdatasetsspots: getSpotNotes(spotsAfterNewer, a) === 'A edited later',
+        },
+      };
+    })],
+
+  15: ['A deleted dataset sent again from a device that has an older copy', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], original, projectId}) => {
+      await request('DELETE', `/dataset/${datasetId}`);
+      const res = await request('POST', '/dataset', makeDataset(datasetId, original + 1000, 'came back'));
+      const linked = ((await request('GET', `/projectDatasets/${projectId}`)).json?.datasets ?? [])
+        .some(dataset => String(dataset.id) === String(datasetId));
+      return {modifiedOnServer: res.json?.modified_on_server,
+        datasetExistsAgain: (await request('GET', `/dataset/${datasetId}`)).status === 200, stillInProject: linked};
+    })],
+
+  16: ['What the dataset list and Spot list give back: timestamps and id types', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      const sent = Date.now();
+      await sendWebSave(projectId, datasetId, sent, [makeSpot(spotId, sent, 'v')]);
+      const listed = ((await request('GET', `/projectDatasets/${projectId}`)).json?.datasets ?? [])
+        .find(dataset => String(dataset.id) === String(datasetId));
+      const dataset = await getDataset(datasetId);
+      const spot = (await getDatasetSpots(datasetId))[0];
+      const project = await getProject(projectId);
+      return {
+        listedTimestampMatchesDataset: listed?.modified_timestamp === dataset?.modified_timestamp,
+        types: {
+          datasetIdInDataset: typeof dataset?.id,
+          datasetIdInList: typeof listed?.id,
+          datasetTimestampInList: typeof listed?.modified_timestamp,
+          projectId: typeof project?.id,
+          projectTimestamp: typeof project?.modified_timestamp,
+          spotId: typeof spot?.properties.id,
+          spotTimestamp: typeof spot?.properties.modified_timestamp,
+        },
+      };
+    })],
+
+  17: ['Two web saves at once, each with a different Spot of the same dataset', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, projectId}) => {
+      const [a, b] = makeSpotIds(2);
+      const sent = Date.now();
+      const statuses = (await Promise.all([
+        sendWebSave(projectId, datasetId, sent, [makeSpot(a, sent, 'A')]),
+        sendWebSave(projectId, datasetId, sent + 1, [makeSpot(b, sent + 1, 'B')]),
+      ])).map(res => res.status);
+      const spots = await getDatasetSpots(datasetId);
+      return {statuses, bothSpotsSaved: getSpotNotes(spots, a) === 'A' && getSpotNotes(spots, b) === 'B'};
+    })],
+
+  18: ['An older image uploaded after a newer one', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      const imageId = getNewId();
+      const newer = Date.now();
+      const older = newer - 300000;
+      const spot = makeSpot(spotId, newer, 'v');
+      spot.properties.images = [{id: imageId, image_type: 'photo'}];
+      try {
+        await sendWebSave(projectId, datasetId, newer, [spot]);
+        const newerStatus = await uploadImage(imageId, newer, IMAGE_FILES.newer);
+        const olderStatus = await uploadImage(imageId, older, IMAGE_FILES.older);
+        const stored = await fetch(`${DB}/image/${imageId}`, {headers: {Authorization: auth}});
+        const storedSize = (await stored.arrayBuffer()).byteLength;
+        const sizes = Object.fromEntries(Object.entries(IMAGE_FILES)
+          .map(([label, file]) => [label, fs.statSync(path.join(root, file)).size]));
+        const listed = ((await request('GET', `/projectImages/${projectId}`)).json?.images ?? [])
+          .find(image => String(image.id) === String(imageId));
+        return {
+          uploadStatuses: {newer: newerStatus, older: olderStatus},
+          storedFile: storedSize === sizes.newer ? 'newer' : storedSize === sizes.older ? 'older'
+            : 'other (resized or re-encoded)',
+          listedTimestamp: nameTimestamp(listed?.modified_timestamp, {newer, older}),
+        };
+      }
+      finally {
+        await request('DELETE', `/image/${imageId}`);
+      }
+    })],
+
+  19: ['A Spot stamped in the future, then a correct one', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      const future = Date.now() + 7 * 24 * 3600 * 1000;
+      await sendWebSave(projectId, datasetId, future, [makeSpot(spotId, future, 'future')]);
+      const now = Date.now();
+      await sendWebSave(projectId, datasetId, now, [makeSpot(spotId, now, 'now')]);
+      const project = await getProject(projectId);
+      return {
+        correctCopyTaken: getSpotNotes(await getDatasetSpots(datasetId), spotId) === 'now',
+        datasetTimestamp: nameTimestamp((await getDataset(datasetId))?.modified_timestamp, {future, now}),
+        projectTimestamp: nameTimestamp(project?.modified_timestamp, {future, now}),
+      };
+    })],
+};
+
+const main = async () => {
+  const results = {};
+  for (const [number, [title, run]] of Object.entries(tests)) {
+    if (onlyTests.length && !onlyTests.includes(number)) continue;
+    console.log(`\n=== ${number}. ${title} ===`);
+    const result = await run();
+    console.log(JSON.stringify(result, null, 2));
+    results[number] = {result, title};
+  }
+  // Named for the local time the run ended, so every run gets a file of its own
+  const ranAt = new Date();
+  const pad = number => String(number).padStart(2, '0');
+  const name = `${ranAt.getFullYear()}-${pad(ranAt.getMonth() + 1)}-${pad(ranAt.getDate())}_`
+    + `${pad(ranAt.getHours())}-${pad(ranAt.getMinutes())}-${pad(ranAt.getSeconds())}`;
+  const file = path.join(resultsDir, `${name}.json`);
+  fs.writeFileSync(file, JSON.stringify({ranAt: ranAt.toISOString(), testsRun: Object.keys(results), results}, null, 2)
+    + '\n');
+  console.log(`\nSaved to ${path.relative(root, file)}`);
+};
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
