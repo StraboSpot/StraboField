@@ -3,15 +3,15 @@ import {useState} from 'react';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {APP_DIRECTORIES} from './directories.constants';
-import {getImageIds} from './files.helpers';
+import {getImageIds, getImageIdsToUpload} from './files.helpers';
 import {updatedProjectTransferProgress} from '../../modules/connections/connections.slice';
 import {addedStatusMessage, clearedStatusMessages, setIsProgressModalVisible} from '../../modules/home/home.slice';
 import {getLocalImageURI} from '../../modules/images/imageURIs.helpers';
 import useImages from '../../modules/images/useImages';
 import useImageSize from '../../modules/images/useImageSize';
 import {getSpotsInWritableDatasets} from '../../modules/project/projects.helpers';
-import {removedChangedImageIds, setIsImageTransferring} from '../../modules/project/projects.slice';
-import {isEmpty, toError} from '../../shared/helpers';
+import {setIsImageTransferring} from '../../modules/project/projects.slice';
+import {getTimestampFromId, isEmpty, toError} from '../../shared/helpers';
 import {store} from '../../store/ConfigureStore';
 import useDevice from '../device/useDevice';
 import useServerRequests from '../network/useServerRequests';
@@ -20,13 +20,13 @@ const useUploadImages = () => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const changedImageIds = useSelector(state => state.project.changedImageIds);
+  const projectId = useSelector(state => state.project.project.id);
   const user = useSelector(state => state.user);
 
   const {deleteTempImagesFolder, doesDeviceDirExist} = useDevice();
   const {getAllImages} = useImages();
   const {resizeImageForUpload} = useImageSize();
-  const {uploadImage, verifyImagesExistence} = useServerRequests();
+  const {getProjectImages, uploadImage, verifyImagesExistence} = useServerRequests();
 
   /* Local State */
 
@@ -37,16 +37,42 @@ const useUploadImages = () => {
 
   /* Internal Functions */
 
-  // Upload the image to server
-  const doUploadImage = async (imageId, imageUri, isProfileImage) => {
-    setCurrentImage(imageId);
-    console.log('[Image Upload] Uploading', imageId, 'from', imageUri);
-    let formdata = new FormData();
-    formdata.append('image_file', {uri: imageUri, name: 'image.jpg', type: 'image/jpeg'});
-    formdata.append('id', imageId);
-    formdata.append('modified_timestamp', Date.now());
-    await uploadImage(formdata, isProfileImage);
-    dispatch(updatedProjectTransferProgress(0));
+  // The server keeps modified_timestamp as sent, so it is when the image last changed, not when it was uploaded
+  const doUploadImage = async (imageId, imageUri, modifiedTimestamp, isProfileImage) => {
+    try {
+      setCurrentImage(imageId);
+
+      console.log('[Image Upload] Uploading', imageId, 'from', imageUri);
+
+      let formdata = new FormData();
+      formdata.append('image_file', {uri: imageUri, name: 'image.jpg', type: 'image/jpeg'});
+      formdata.append('id', imageId);
+      formdata.append('modified_timestamp', modifiedTimestamp);
+      const res = await uploadImage(formdata, isProfileImage);
+      console.log('[Image Upload] Finished', imageId, res);
+      dispatch(updatedProjectTransferProgress(0));
+    }
+    catch (err) {
+      throw new Error(`Error uploading image ${imageId}: ${toError(err).message}`);
+    }
+  };
+
+  // A redrawn image keeps its id, so only the timestamps projectImages gives can tell its new file from the old one.
+  // verifyImages answers by id alone: it checks the images projectImages does not list, and all of them on a server
+  // without projectImages, as a custom endpoint may be, where a redrawn image already uploaded is not sent again.
+  const getImageIdsNeededOnServer = async (images) => {
+    let serverImages;
+    try {
+      serverImages = await getProjectImages(projectId);
+    }
+    catch (err) {
+      console.warn('Could not get the project\'s images from the server, so checking them by id', err);
+      return verifyImagesExistence(getImageIds(images), user.encoded_login);
+    }
+    const {imageIdsToUpload, unlistedImageIds} = getImageIdsToUpload(images, serverImages);
+    if (isEmpty(unlistedImageIds)) return imageIdsToUpload;
+    const missingImageIds = await verifyImagesExistence(unlistedImageIds, user.encoded_login);
+    return [...imageIdsToUpload, ...missingImageIds];
   };
 
   /* Exported Functions */
@@ -63,16 +89,9 @@ const useUploadImages = () => {
         `${Object.keys(spots).length} Spots`);
       setImageUploadStatusMessage('Looking for images to upload in spots...');
       const images = getAllImages(spotsToUpload);
-      const imageIds = getImageIds(images);
       setImageUploadStatusMessage('Checking to see if image files are on server...');
-      console.log(`[Image Upload] Asking the server which of ${imageIds.length} images it is missing`, imageIds);
-      const neededImages = await verifyImagesExistence(imageIds, user.encoded_login);
-      console.log('[Image Upload] Server is missing', neededImages);
-      // A sketch update keeps the image's id, so the server reports it as already there
-      const changedImages = changedImageIds.filter(id => imageIds.some(i => i.toString() === id.toString()))
-        .map(id => id.toString());
-      console.log('[Image Upload] Edited sketches to send again', changedImages);
-      const imagesToSend = [...new Set([...neededImages, ...changedImages])];
+      const imagesToSend = [...new Set(await getImageIdsNeededOnServer(images))];
+      console.log('[Image Upload] Server needs', imagesToSend);
       setImageUploadStatusMessage(`Checking to see if ${imagesToSend.length} image files are on device...`);
       const {imagesToUpload, imagesNotFoundOnDevice} = await verifyImageExistsOnDevice(imagesToSend, images);
       if (!isEmpty(imagesToUpload)) {
@@ -108,12 +127,13 @@ const useUploadImages = () => {
       try {
         // const imageURI = await getImageFile(imageProps.id);
         const resizedImage = await resizeImageForUpload(imageProps);
-        await doUploadImage(imageProps.id, resizedImage.uri);
-        dispatch(removedChangedImageIds([imageProps.id]));  // Cleared per image, so a failure retries
+        // An image never redrawn has no modified_timestamp, and its id says when it was made
+        const modifiedTimestamp = imageProps.modified_timestamp ?? getTimestampFromId(imageProps.id);
+        await doUploadImage(imageProps.id, resizedImage.uri, modifiedTimestamp);
         imagesUploadedCount++;
       }
       catch (err) {
-        console.error('[Image Upload] Failed to upload', imageProps.id, err);
+        console.error(`[Image Upload] Failed to upload image ${imageProps.id}`, err);
         imagesUploadFailedCount++;
       }
 
@@ -145,7 +165,8 @@ const useUploadImages = () => {
 
   const uploadProfileImage = async () => {
     try {
-      await doUploadImage('profileImage', 'file://' + APP_DIRECTORIES.PROFILE_IMAGE, true);
+      // Uploaded as soon as it is set, so now is when it last changed
+      await doUploadImage('profileImage', 'file://' + APP_DIRECTORIES.PROFILE_IMAGE, Date.now(), true);
       console.log('Profile Image Uploaded');
       dispatch(clearedStatusMessages());
       dispatch(addedStatusMessage('Profile Image Uploaded'));

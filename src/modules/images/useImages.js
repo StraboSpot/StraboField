@@ -16,7 +16,6 @@ import {SMALL_SCREEN} from '../../shared/styles.constants';
 import alert from '../../shared/ui/alert';
 import {openedMessageModal, setLoadingStatus} from '../home/home.slice';
 import {setCurrentImageBasemap} from '../maps/maps.slice';
-import {addedChangedImageId, removedChangedImageIds} from '../project/projects.slice';
 import {clearedSelectedSpots, editedSpotProperties, setSelectedSpot} from '../spots/spots.slice';
 
 let imageCount = 0;
@@ -113,8 +112,6 @@ const useImages = () => {
   /* Exported Functions */
 
   const deleteImageFile = async (imageId) => {
-    // Nothing left to re-upload once the file is gone; updateImage re-adds the id straight afterwards
-    dispatch(removedChangedImageIds([imageId]));
     if (Platform.OS !== 'web') {
       const localImageFile = getLocalImageURI(imageId);
       const fileExists = await doesDeviceDirExist(localImageFile);
@@ -342,16 +339,15 @@ const useImages = () => {
   };
 
   // Replaces an image's file but keeps its id, so nothing referring to the image has to be re-pointed;
-  // the new modified_timestamp is what gets past the URI-keyed caches (see getLocalImageURI). The id is
-  // queued as changed because the server reports an id it already has as present. Staged under a temp
-  // id first, so a copy that fails partway leaves the original file intact.
+  // the new modified_timestamp is what gets past the URI-keyed caches (see getLocalImageURI), and what tells the
+  // next upload that the server's copy is older. Staged under a temp id first, so a copy that fails partway leaves
+  // the original file intact.
   const updateImage = async (image, path) => {
     const stagedId = getNewId();
     const {height, width} = await saveFile({...image, 'path': path}, stagedId);
     await deleteImageFile(image.id);
     await moveFile(APP_DIRECTORIES.IMAGES + stagedId + '.jpg', APP_DIRECTORIES.IMAGES + image.id + '.jpg');
     const updatedImage = {...image, height: height, width: width, modified_timestamp: Date.now()};
-    dispatch(addedChangedImageId(image.id));
     if (currentImageBasemap?.id === image.id) dispatch(setCurrentImageBasemap(updatedImage));
     return updatedImage;
   };

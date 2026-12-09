@@ -109,6 +109,11 @@ npm run bump-patch | bump-minor | bump-major
 npm run commit-and-push    # commits bump, stamps version, pushes to master
 npm run deploy-beta        # Fastlane beta
 
+# KoboToolbox forms (accounts in secrets.json; details in scripts/kobo/kobo-lib.js)
+npm run kobo:status        # which forms changed locally, on Kobo, or both since the last sync
+npm run kobo:pull          # bring Kobo edits into src/assets/forms (lists them, then asks)
+npm run kobo:push          # send local form edits to Kobo (lists them, then asks)
+
 # Misc
 npm start                  # Metro
 npm run remove:packages    # clean node_modules + iOS Pods
@@ -120,7 +125,8 @@ npm run remove:packages    # clean node_modules + iOS Pods
   `{"mapbox_access_token": "...", "Error_reporting_DSN": "..."}`. Anything imported under
   `src/` gets inlined into the web/Metro bundles, so never put secrets here.
 - `secrets.json` — **build-time** secrets, read only by `scripts/` (never imported under `src/`, so never bundled):
-  `sentry_organization_auth_token`, `android_keystore`, `rockd_access_token`, `ota_publish_token`.
+  `sentry_organization_auth_token`, `android_keystore`, `rockd_access_token`, `ota_publish_token`, and
+  `kobo_accounts` (an API token per KoboToolbox account, for `scripts/kobo/`).
 - `dev-test-logins.js` — `export const USERNAME_TEST / PASSWORD_TEST`
 
 **Two helper scripts to know:**

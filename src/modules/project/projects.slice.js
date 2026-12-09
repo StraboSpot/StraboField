@@ -76,7 +76,6 @@ const initialProjectState = {
   activeDatasetsIds: [],
   addTagToSelectedSpot: false,
   backupFileName: '',
-  changedImageIds: [],
   datasets: {},
   deviceBackUpDirectoryExists: false,
   downloadsDirectory: false, //Android Only
@@ -92,6 +91,9 @@ const initialProjectState = {
   targetDatasetId: undefined,
 };
 
+// Opening a save from the device restores these. projects.slice.test.js lists the fields it leaves out, and why.
+export const PROJECT_STATE_RESTORED_ON_OPEN = ['sampleSpotIdsToUpload'];
+
 // Every action type of the slice starts with it
 export const PROJECT_SLICE_NAME = 'project';
 
@@ -101,11 +103,6 @@ const projectSlice = createSlice({
   name: PROJECT_SLICE_NAME,
   initialState: initialProjectState,
   reducers: {
-    // Images replaced locally but keeping their id; the server reports those as present, so they
-    // have to be forced into the next upload.
-    addedChangedImageId(state, action) {
-      if (!state.changedImageIds.includes(action.payload)) state.changedImageIds.push(action.payload);
-    },
     addedCustomFeatureTypes(state, action) {
       state.project.other_features = action.payload;
     },
@@ -141,6 +138,12 @@ const projectSlice = createSlice({
       if (!isEmpty(state.selectedTag)) {
         state.selectedTag = state.project.tags?.find(tag => tag.id === state.selectedTag.id) || {};
       }
+    },
+    // An older save without a field leaves it empty
+    addedProjectStateFromDevice(state, action) {
+      PROJECT_STATE_RESTORED_ON_OPEN.forEach((field) => {
+        state[field] = action.payload[field] ?? initialProjectState[field];
+      });
     },
     // A memo holds its own tag ids, so tagging one from the tag's own page writes to the memo. Mapped in place,
     // since an edited memo has to stay where it is in the list
@@ -250,9 +253,6 @@ const projectSlice = createSlice({
         if (!isEqual(currentSpotIds, updatedSpotIds)) dataset.spotIds = updatedSpotIds;
       });
     },
-    removedChangedImageIds(state, action) {
-      state.changedImageIds = state.changedImageIds.filter(id => !action.payload.includes(id));
-    },
     removedSampleSpotIdsToUpload(state, action) {
       state.sampleSpotIdsToUpload = state.sampleSpotIdsToUpload.filter(id => !action.payload.includes(id));
     },
@@ -344,7 +344,6 @@ const projectSlice = createSlice({
 });
 
 export const {
-  addedChangedImageId,
   addedCustomFeatureTypes,
   addedDataset,
   addedDatasetFromServer,
@@ -354,6 +353,7 @@ export const {
   addedProject,
   addedProjectDescription,
   addedProjectFromServer,
+  addedProjectStateFromDevice,
   addedRemovedTagIdOnMemo,
   addedSampleSpotIdToUpload,
   addedSpotToTags,
@@ -366,7 +366,6 @@ export const {
   doesBackupDirectoryExist,
   doesDownloadsDirectoryExist,
   movedSpotIdBetweenDatasets,
-  removedChangedImageIds,
   removedSampleSpotIdsToUpload,
   resetProjectState,
   restoredSpotReferences,

@@ -16,6 +16,11 @@ import userReducer from '../user/userProfile.slice';
 // A real toast keeps a timer running past the end of the test, and what matters here is only whether one was shown
 const mockToastShow = jest.fn();
 jest.mock('react-native-toast-notifications', () => ({useToast: () => ({show: mockToastShow})}));
+// Signed in to the website without a request, so the sample page opens under the path it is given
+jest.mock('../../services/network/useServerRequests', () => {
+  const useServerRequests = jest.requireActual('../../services/network/useServerRequests').default;
+  return () => ({...useServerRequests(), getSignedInWebUrl: async path => `https://strabospot.org${path}`});
+});
 
 const parentId = 1756000000001;
 const sampleId = 1756000000002;
@@ -273,11 +278,13 @@ describe('openSamplePage', () => {
     expect(Linking.openURL).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/5/${sampleId}$`)));
   });
 
-  it('opens the page after an upload under the dataset owner', () => {
+  it('opens the page after an upload under the dataset owner', async () => {
     const {samplesApi} = renderSamplesApi({
       datasets: {12: {id: 12, owner_straboUserId: 9, spotIds: [parentId]}}, spots: {}, user: viewer,
     });
-    samplesApi.openUploadedSamplePage(sampleId, parentId);
+    await ReactTestRenderer.act(async () => {
+      await samplesApi.openUploadedSamplePage(sampleId, parentId);
+    });
     expect(Linking.openURL).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/9/${sampleId}$`)));
   });
 });

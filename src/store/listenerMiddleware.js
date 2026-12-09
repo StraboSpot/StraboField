@@ -3,6 +3,8 @@ import {REHYDRATE} from 'redux-persist';
 
 import {isProjectLoad} from './propagateModifiedTimestamps';
 import {setLocalSaveNeeded} from '../modules/connections/connections.slice';
+import {PROJECT_STATE_RESTORED_ON_OPEN} from '../modules/project/projects.slice';
+import {isEqual} from '../shared/helpers';
 
 const listenerMiddleware = createListenerMiddleware();
 
@@ -26,6 +28,16 @@ listenerMiddleware.startListening({
     const c = curr.project.datasets, p = prev.project.datasets;
     return Object.keys(c).some(id => c[id]?.modified_timestamp !== p[id]?.modified_timestamp);
   },
+  effect: (action, {dispatch}) => {
+    dispatch(setLocalSaveNeeded());
+  },
+});
+
+// Listener 3 — state a save restores changed (a dataset lock, an upload clearing a list) → flag local save needed.
+// By value, as a filter that removes nothing still makes a new array.
+listenerMiddleware.startListening({
+  predicate: (action, curr, prev) => !isLoad(action)
+    && PROJECT_STATE_RESTORED_ON_OPEN.some(field => !isEqual(curr.project[field], prev.project[field])),
   effect: (action, {dispatch}) => {
     dispatch(setLocalSaveNeeded());
   },

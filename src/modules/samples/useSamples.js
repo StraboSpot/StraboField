@@ -15,6 +15,7 @@ import {
   isSampleStub,
 } from './samples.helpers';
 import {SAMPLES_PATHS} from '../../services/network/urls.constants';
+import useServerRequests from '../../services/network/useServerRequests';
 import {isEmpty} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {hasValidCoords} from '../maps/maps.helpers';
@@ -48,6 +49,7 @@ const useSamples = () => {
   const spots = useSelector(state => state.spot.spots);
   const straboUserId = useSelector(state => state.user?.straboUserId);
   const {getDatasetIdFromSpotId, getTargetDatasetFromId} = useProject();
+  const {getSignedInWebUrl} = useServerRequests();
   const {deleteSpot, getRootSpotGeoCoords, isSpotReadOnly} = useSpots();
   const {deleteFeatureTags} = useTags();
   const {getStraboUserId} = useUserProfile();
@@ -237,7 +239,11 @@ const useSamples = () => {
   // neither known it is the user's own.
   const getSampleOwnerId = spotId => getDatasetOwnerId(datasets?.[getDatasetIdFromSpotId(spotId)], projectOwnerId);
 
-  const openSampleUrl = (sampleId, ownerId) => Linking.openURL(`${SAMPLES_PATHS.WEB_SAMPLE}${ownerId}/${sampleId}`);
+  // Opened signed in, so the user isn't asked to sign in to the website again
+  const openSampleUrl = async (sampleId, ownerId) => {
+    const samplePath = `${SAMPLES_PATHS.WEB_SAMPLE_PATH}${encodeURIComponent(ownerId)}/${encodeURIComponent(sampleId)}`;
+    Linking.openURL(await getSignedInWebUrl(samplePath));
+  };
 
   // IGSNs are minted and sent to SESAR on strabospot.org, which can only work from what has been uploaded there.
   // A guest has no account to upload to. A legacy sample is saved, and so uploaded, as part of its parent Spot, so
@@ -252,7 +258,7 @@ const useSamples = () => {
     }
     const datasetOwnerId = getSampleOwnerId(uploadSpotId);
     const ownerId = isEmpty(datasetOwnerId) ? await getStraboUserId() : datasetOwnerId;
-    if (ownerId) openSampleUrl(sampleId, ownerId);
+    if (ownerId) await openSampleUrl(sampleId, ownerId);
     else {
       alert('Sample Page Unavailable',
         'Your StraboSpot account details could not be loaded. Check your connection and try again.');
@@ -260,9 +266,9 @@ const useSamples = () => {
   };
 
   // After an upload, so the user's id is already loaded for when the dataset's owner isn't known
-  const openUploadedSamplePage = (sampleId, uploadSpotId = sampleId) => {
+  const openUploadedSamplePage = async (sampleId, uploadSpotId = sampleId) => {
     const datasetOwnerId = getSampleOwnerId(uploadSpotId);
-    openSampleUrl(sampleId, isEmpty(datasetOwnerId) ? straboUserId : datasetOwnerId);
+    await openSampleUrl(sampleId, isEmpty(datasetOwnerId) ? straboUserId : datasetOwnerId);
   };
 
   const unlinkSample = () => {

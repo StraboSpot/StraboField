@@ -66,7 +66,9 @@ const NotebookMenu = ({
     {key: 'geography', title: 'Show Geography'},
     {key: 'metadata', title: 'Show Metadata'},
     {key: 'nesting', title: 'Show Nesting'},
-    ...(!isSample ? [{key: 'rockd', title: 'Send Spot to Rockd'}] : []),
+    ...(!isSample
+      ? [{key: 'rockd', title: spot.properties?.rockd_checkin_id ? 'Update Spot in Rockd' : 'Send Spot to Rockd'}]
+      : []),
     ...(!SMALL_SCREEN ? [{key: 'close', title: 'Close Notebook'}] : []),
   ];
   // A legacy sample is a record on its Spot rather than a Spot of its own, so Delete takes out only the record

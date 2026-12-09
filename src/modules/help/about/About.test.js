@@ -33,7 +33,7 @@ it('shows the newest notes and says the features match for a test build', () => 
   const root = renderAbout('100.0.0');
   expect(root.findByProps({name: 'information-circle-outline'})).toBeTruthy();
   const modalText = getModalText(root);
-  expect(modalText).toContain('All new features are the same as the 2.33.0 build.');
+  expect(modalText).toContain('All new features are the same as the 2.33.2 build.');
   expect(modalText).toContain('2.33.0');
   expect(modalText).not.toContain('2.32.1');
 });

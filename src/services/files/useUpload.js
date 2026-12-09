@@ -17,7 +17,7 @@ import {
   setIsImageTransferring,
 } from '../../modules/project/projects.slice';
 import useProject from '../../modules/project/useProject';
-import {isEmpty, toError} from '../../shared/helpers';
+import {getTimestampFromId, isEmpty, toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {store} from '../../store/ConfigureStore';
 import useServerRequests from '../network/useServerRequests';
@@ -184,7 +184,7 @@ const useUpload = () => {
       formData.append('name', imageFile.name);
       formData.append('image_file', imageFile);
       formData.append('id', imageId);
-      formData.append('modified_timestamp', Date.now());
+      formData.append('modified_timestamp', getTimestampFromId(imageId));  // A new image, made when its id was
 
       const res = await uploadWebImage(formData, user.encoded_login);
       console.log('Image Upload Res', res);

@@ -10,8 +10,10 @@ import projectReducer, {
   addedProject,
   addedProjectDescription,
   addedProjectFromServer,
+  addedProjectStateFromDevice,
   addedTagToSelectedSpot,
   deletedDataset,
+  removedSampleSpotIdsToUpload,
   restoredSpotReferences,
   updatedDatasetProperties,
   updatedProject,
@@ -235,12 +237,15 @@ describe('a load', () => {
 // Why this is done in the reducer rather than in a listener: the dirty-flag listeners compare timestamps before and
 // after each action, so they have to be updated in the same dispatch as the change
 describe('with the dirty-flag listeners', () => {
-  const getStore = () => configureStore({
-    middleware: getDefaultMiddleware => getDefaultMiddleware().prepend(listenerMiddleware.middleware),
-    preloadedState: getState(),
-    reducer: propagateModifiedTimestamps(
-      combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer})),
-  });
+  const getStore = (projectFields) => {
+    const state = getState();
+    return configureStore({
+      middleware: getDefaultMiddleware => getDefaultMiddleware().prepend(listenerMiddleware.middleware),
+      preloadedState: {...state, project: {...state.project, ...projectFields}},
+      reducer: propagateModifiedTimestamps(
+        combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer})),
+    });
+  };
 
   it('marks a local save needed for a Spot edit', () => {
     const store = getStore();
@@ -260,6 +265,24 @@ describe('with the dirty-flag listeners', () => {
     const store = getStore();
     store.dispatch(addedProjectFromServer({id: 1, modified_timestamp: OLD + 1, description: {}}));
     store.dispatch(addedDatasetFromServer({id: 12, modified_timestamp: OLD + 1, name: 'From server'}));
+    expect(store.getState().connections.isLocalSaveNeeded).toBe(false);
+  });
+
+  it('marks a local save needed for an upload taking a sample off the list waiting for one', () => {
+    const store = getStore({sampleSpotIdsToUpload: [spotId]});
+    store.dispatch(removedSampleSpotIdsToUpload([spotId]));
+    expect(store.getState().connections.isLocalSaveNeeded).toBe(true);
+  });
+
+  it('does not mark a local save needed for an upload that takes nothing off the list', () => {
+    const store = getStore({sampleSpotIdsToUpload: []});
+    store.dispatch(removedSampleSpotIdsToUpload([spotId]));
+    expect(store.getState().connections.isLocalSaveNeeded).toBe(false);
+  });
+
+  it('does not mark a local save needed for opening a save', () => {
+    const store = getStore({sampleSpotIdsToUpload: []});
+    store.dispatch(addedProjectStateFromDevice({sampleSpotIdsToUpload: [spotId]}));
     expect(store.getState().connections.isLocalSaveNeeded).toBe(false);
   });
 });

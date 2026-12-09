@@ -16,6 +16,7 @@ import ReauthModal from '../sign-in/ReauthModal';
 
 // Web auto-logs in to a fixed project and cannot switch projects, so there is nothing to choose. The
 // isProjectLoadSelectionModalVisible flag still runs on web — MapContainer uses it to arm the initial map zoom.
+// Nor can web log in again: an expired login signs out instead (serverRequests.helpers).
 const isWeb = Platform.OS === 'web';
 
 const ModalsContainer = forwardRef(({
@@ -54,7 +55,7 @@ const ModalsContainer = forwardRef(({
       {!isWeb && <PreparedProjectOffer/>}
       <MessageModal/>
       <StatusModal/>
-      <ReauthModal/>
+      {!isWeb && <ReauthModal/>}
       {/*------------------------*/}
       <Loading isLoading={isHomeLoading}/>
       {activeModal && (
