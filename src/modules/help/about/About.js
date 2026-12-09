@@ -14,8 +14,9 @@ import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 // The "x.y" a version belongs to; the What's New modal lists only releases in the running one
 const getMinorVersion = version => version.split('.').slice(0, 2).join('.');
 
-// A special test build carries a placeholder version of 100.0.0 or above, which is never pushed. It has the same
-// new features as the newest release in the notes (the first entry), so the What's New modal shows that one's
+// A special test build carries a placeholder version of 100.0.0 or above, which is never pushed. Unless the notes
+// have an entry for that version of its own, it has the same new features as the newest release in the notes (the
+// first entry), so the What's New modal shows that one's
 const isTestBuildVersion = version => Number(version.split('.')[0]) >= 100;
 
 // Compare two "x.y.z" version strings; returns true if a <= b.
@@ -35,7 +36,8 @@ const About = () => {
   // below the running build (guards against the bundled file getting ahead of the app during an rc). In dev
   // builds, also show the not-yet-shipped release (flagged "unreleased") so we can preview the next version's
   // highlights. Earlier minor versions are on the GitHub releases page.
-  const isTestBuild = isTestBuildVersion(VERSION_NUMBER) && RELEASE_NOTES.length > 0;
+  const hasOwnNotes = RELEASE_NOTES.some(entry => entry.version === VERSION_NUMBER);
+  const isTestBuild = isTestBuildVersion(VERSION_NUMBER) && !hasOwnNotes && RELEASE_NOTES.length > 0;
   const notesVersion = isTestBuild ? RELEASE_NOTES[0].version : VERSION_NUMBER;
   const releases = RELEASE_NOTES
     .map(entry => ({...entry, isUnreleased: !isVersionAtMost(entry.version, notesVersion)}))
@@ -43,7 +45,17 @@ const About = () => {
       ? __DEV__
       : getMinorVersion(entry.version) === getMinorVersion(notesVersion));
 
-  const hasReleaseNotes = releases.length > 0;
+  // A test build with notes of its own is built on top of the rc branch, so it also has every change in the newest
+  // release in the notes, the RC beta: list that release's minor version after the test build's own notes
+  const rcVersion = isTestBuildVersion(VERSION_NUMBER) && hasOwnNotes
+    ? RELEASE_NOTES.find(entry => !isTestBuildVersion(entry.version))?.version
+    : undefined;
+  const rcReleases = rcVersion
+    ? RELEASE_NOTES.filter(entry => !isTestBuildVersion(entry.version)
+      && getMinorVersion(entry.version) === getMinorVersion(rcVersion))
+    : [];
+
+  const hasReleaseNotes = releases.length > 0 || rcReleases.length > 0;
 
   // Give each bullet's lead-in (the text before the first colon) a medium weight so it stands out
   // without competing with the version headers. Bullets with no colon render as plain text.
@@ -57,6 +69,38 @@ const About = () => {
       </>
     );
   };
+
+  const renderRelease = release => (
+    <View key={release.version} style={styles.releaseVersionSection}>
+      <Text style={styles.releaseSeriesHeading}>
+        {release.version}
+        {release.isUnreleased && <Text style={styles.releaseUnreleasedTag}>{'  · unreleased'}</Text>}
+      </Text>
+      {release.groups.length === 0
+        ? <Text style={styles.releaseNoteEmpty}>No user-facing highlights</Text>
+        : release.groups.map(group => (
+          <View key={group.title} style={styles.releaseGroup}>
+            <Text style={styles.releaseGroupHeading}>{group.title}</Text>
+            {group.items.map((highlight, index) => (
+              <View key={index} style={styles.releaseNoteRow}>
+                <Text style={styles.releaseNoteBullet}>{'•'}</Text>
+                <Text style={styles.releaseNoteText}>{renderHighlight(highlight.text)}</Text>
+                {highlight.commit && (
+                  <TouchableOpacity
+                    hitSlop={{bottom: 8, left: 8, right: 8, top: 8}}
+                    onPress={() => openUrl(`${COMMIT_BASE_URL}${highlight.commit}`).catch(() => {
+                    })}
+                    style={styles.commitLink}
+                  >
+                    <Icon color={PRIMARY_ACCENT_COLOR} name={'logo-github'} size={16} type={'ionicon'}/>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ))}
+          </View>
+        ))}
+    </View>
+  );
 
   return (
     <View style={styles.container}>
@@ -126,37 +170,13 @@ const About = () => {
               All new features are the same as the {notesVersion} build.
             </Text>
           )}
-          {releases.map(release => (
-            <View key={release.version} style={styles.releaseVersionSection}>
-              <Text style={styles.releaseSeriesHeading}>
-                {release.version}
-                {release.isUnreleased && <Text style={styles.releaseUnreleasedTag}>{'  · unreleased'}</Text>}
-              </Text>
-              {release.groups.length === 0
-                ? <Text style={styles.releaseNoteEmpty}>No user-facing highlights</Text>
-                : release.groups.map(group => (
-                  <View key={group.title} style={styles.releaseGroup}>
-                    <Text style={styles.releaseGroupHeading}>{group.title}</Text>
-                    {group.items.map((highlight, index) => (
-                      <View key={index} style={styles.releaseNoteRow}>
-                        <Text style={styles.releaseNoteBullet}>{'•'}</Text>
-                        <Text style={styles.releaseNoteText}>{renderHighlight(highlight.text)}</Text>
-                        {highlight.commit && (
-                          <TouchableOpacity
-                            hitSlop={{bottom: 8, left: 8, right: 8, top: 8}}
-                            onPress={() => openUrl(`${COMMIT_BASE_URL}${highlight.commit}`).catch(() => {
-                            })}
-                            style={styles.commitLink}
-                          >
-                            <Icon color={PRIMARY_ACCENT_COLOR} name={'logo-github'} size={16} type={'ionicon'}/>
-                          </TouchableOpacity>
-                        )}
-                      </View>
-                    ))}
-                  </View>
-                ))}
-            </View>
-          ))}
+          {releases.map(renderRelease)}
+          {rcReleases.length > 0 && (
+            <Text style={styles.testBuildNote}>
+              The changes also in the {rcVersion} beta are reflected here too.
+            </Text>
+          )}
+          {rcReleases.map(renderRelease)}
           <TouchableOpacity
             onPress={() => openUrl(RELEASES_URL).catch(() => {
             })}

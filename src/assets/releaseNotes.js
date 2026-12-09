@@ -28,6 +28,86 @@ export const RELEASES_URL = 'https://github.com/StraboSpot/StraboField/releases'
 
 const RELEASE_NOTES = [
   {
+    version: '100.0.0',
+    groups: [
+      {
+        title: 'Collaboration',
+        items: [
+          {
+            text: 'Projects are grouped by sharing: the project list is now split into Unshared, Shared by Me and Shared with Me',
+            commit: '24b844af4',
+            play: 'Projects are grouped into Unshared, Shared by Me and Shared with Me',
+          },
+          {
+            text: 'Read-only collaborators can look but not change: Spots, datasets, tags, memos and other project data are locked, and editing and drawing tools are hidden. Read-only data is never uploaded',
+            commit: 'b2bad4b43',
+            play: 'Read-only collaborators can view a shared project without changing it',
+          },
+          {
+            text: 'Only the owner can change privacy: project privacy and governance settings are limited to the project owner, and links to strabospot.org now open in the browser',
+            commit: '561d7d930',
+          },
+          {
+            text: 'Memos are more collaborative: you can comment on a memo, see who wrote it and when, and keep a memo private. Only a memo\'s author can edit it',
+            commit: '4f62c81bc',
+            play: 'Comment on memos, see who wrote them, and keep them private',
+          },
+          {
+            text: 'Samples: only the project owner can get or change an IGSN, and collaborators can\'t link samples',
+            commit: '33d4fb895',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: '2.34.0',
+    groups: [
+      {
+        title: 'Images',
+        items: [
+          {
+            text: 'Project Memos on the Images page: memo images now appear on the Images page, split into Spots and Project Memos with a count for each, and Samples listed under their parent Spot',
+            commit: '0c579c017',
+            play: 'Images page shows Project Memos alongside Spots, with counts',
+          },
+          {
+            text: 'Memo order: memos on the Images page sort by the order you choose',
+            commit: 'd9ff1f94d',
+          },
+        ],
+      },
+      {
+        title: 'Maps',
+        items: [
+          {
+            text: 'Stacked Spots: when you tap where several Spots overlap, the picker shows each Spot over its part of the map',
+            commit: 'b345e45bb',
+            play: 'Picking from stacked Spots shows each Spot over its part of the map',
+          },
+        ],
+      },
+      {
+        title: 'Spots & samples',
+        items: [
+          {
+            text: 'Recent Views: opening a sample counts as viewing its parent Spot',
+            commit: '71d601959',
+          },
+          {
+            text: 'Sample filters: the IGSN and On MySESAR filters find every sample',
+            commit: 'fafb89deb',
+          },
+          {
+            text: 'Rockd: editing a Spot updates its Rockd check-in',
+            commit: 'd23973e15',
+            play: 'Editing a Spot updates its Rockd check-in',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.33.2',
     groups: [
       {
