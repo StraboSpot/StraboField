@@ -67,7 +67,7 @@ const useStereonet = () => {
         const planeDetailField = SECOND_ORDER_CLASS_FIELDS.find(secondOrderClassField => od[secondOrderClassField]);
         const featureType = toTitleCase(getMeasurementChoiceLabel(od[featureTypeField]));
         const notes = od.notes || '';
-        const quality = od.quality || 5;
+        const quality = od.quality || ''; // Unrated stays blank rather than passing as excellent
         const planeThickness = od.thickness || 0;
         const planeLength = od.length || 0;
         const planeDetail = getMeasurementChoiceLabel(od[planeDetailField]);
