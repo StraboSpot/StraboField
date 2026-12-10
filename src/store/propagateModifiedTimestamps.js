@@ -1,4 +1,4 @@
-import {createNextState, isAnyOf} from '@reduxjs/toolkit';
+import {isAnyOf} from '@reduxjs/toolkit';
 
 import {
   addedDatasetFromServer,
@@ -27,25 +27,18 @@ const getChangedKeys = (before = {}, after = {}) => {
   return [...keys].filter(key => before[key] !== after[key]);
 };
 
-// Applied by the project slice's own reducer, in the same dispatch, so the project slice is saved with the change
-// (propagatedChanges)
-const applyToProject = (reducer, nextState, {datasetIds, timestamp}) => (
-  reducer(nextState, propagatedChanges({datasetIds: datasetIds, timestamp: timestamp})));
+// For each Spot changed here for the first time since the server last had it, the modified_timestamp it had before
+// (expectedServerTimestamps in the project slice), or null for a new Spot. A later change keeps the first one, as that
+// is still what the server has.
+const getSpotRecords = (state, nextState, spotIds) => Object.fromEntries(spotIds
+  .filter(spotId => !(spotId in nextState.project.expectedServerTimestamps.spots))
+  .map(spotId => [spotId, state.spot?.spots[spotId]?.properties.modified_timestamp ?? null]));
 
-// Keeps, for each Spot changed here for the first time since the server last had it, the modified_timestamp it had
-// before (expectedServerTimestamps in the project slice), or null for a new Spot. A later change keeps the first
-// one, as that is still what the server has.
-const recordSpotChanges = (state, nextState, spotIds) => {
-  const newlyChangedIds = spotIds.filter(spotId => !(spotId in nextState.project.expectedServerTimestamps.spots));
-  if (isEmpty(newlyChangedIds)) return nextState;
-  const project = createNextState(nextState.project, (projectState) => {
-    newlyChangedIds.forEach((spotId) => {
-      const timestampBefore = state.spot?.spots[spotId]?.properties.modified_timestamp;
-      projectState.expectedServerTimestamps.spots[spotId] = timestampBefore ?? null;
-    });
-  });
-  return {...nextState, project: project};
-};
+// Applied by the project slice's own reducer, in the same dispatch, so the project slice is saved with the change
+// (propagatedChanges). Nothing is applied when there is nothing to record or stamp.
+const applyToProject = (reducer, nextState, {datasetIds = [], records = {}, timestamp}) => (
+  isEmpty(records) && !timestamp ? nextState
+    : reducer(nextState, propagatedChanges({datasetIds: datasetIds, records: records, timestamp: timestamp})));
 
 // Spot changes carry the time they were made (withModifiedTimestamp in spots.slice). It compares the Spots before
 // and after rather than reading the payload, because several actions find their Spot from the selected one. A Spot
@@ -57,16 +50,17 @@ const updateAfterSpotAction = (reducer, state, nextState, action) => {
   const {shouldPropagateTimestamps, timestamp} = action.meta || {};
   if (!timestamp) return nextState;
   const changedSpotIds = getChangedKeys(state.spot.spots, nextState.spot.spots);
-  const recordedState = recordSpotChanges(state, nextState, changedSpotIds);
-  if (!shouldPropagateTimestamps) return recordedState;
+  const records = getSpotRecords(state, nextState, changedSpotIds);
   const changedDatasetIds = getChangedKeys(state.project.datasets, nextState.project.datasets);
   const isProjectChanged = state.project.project !== nextState.project.project;
-  if (isEmpty(changedSpotIds) && isEmpty(changedDatasetIds) && !isProjectChanged) return recordedState;
+  const isChanged = !isEmpty(changedSpotIds) || !isEmpty(changedDatasetIds) || isProjectChanged;
+  if (!shouldPropagateTimestamps || !isChanged) return applyToProject(reducer, nextState, {records: records});
   const datasetIdsHoldingSpots = Object.keys(nextState.project.datasets).filter(datasetId => (
     nextState.project.datasets[datasetId].spotIds?.some(id => changedSpotIds.some(spotId => isSameId(id, spotId)))
   ));
-  return applyToProject(reducer, recordedState, {
+  return applyToProject(reducer, nextState, {
     datasetIds: [...new Set([...datasetIdsHoldingSpots, ...changedDatasetIds])],
+    records: records,
     timestamp: timestamp,
   });
 };
@@ -81,13 +75,13 @@ const getMovedSpotIds = (state, nextState, {spotIds, toDatasetId}) => {
 // deleted or a change to the project's own content, such as its tags and memos, updates the project alone. A Spot
 // moved to another dataset is changed too, though the Spot itself is the same.
 const updateAfterProjectAction = (reducer, state, nextState, action) => {
-  const recordedState = movedSpotIdBetweenDatasets.match(action)
-    ? recordSpotChanges(state, nextState, getMovedSpotIds(state, nextState, action.payload))
-    : nextState;
+  const records = movedSpotIdBetweenDatasets.match(action)
+    ? getSpotRecords(state, nextState, getMovedSpotIds(state, nextState, action.payload))
+    : {};
   const changedDatasetIds = getChangedKeys(state.project.datasets, nextState.project.datasets);
   const isProjectChanged = state.project.project !== nextState.project.project;
-  if (isEmpty(changedDatasetIds) && !isProjectChanged) return recordedState;
-  return applyToProject(reducer, recordedState, {datasetIds: changedDatasetIds, timestamp: Date.now()});
+  if (isEmpty(changedDatasetIds) && !isProjectChanged) return applyToProject(reducer, nextState, {records: records});
+  return applyToProject(reducer, nextState, {datasetIds: changedDatasetIds, records: records, timestamp: Date.now()});
 };
 
 // Updates the timestamps above whatever an action changed, so no reducer has to: a Spot change updates the datasets

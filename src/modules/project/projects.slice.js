@@ -362,10 +362,12 @@ const projectSlice = createSlice({
     },
     // What propagateModifiedTimestamps found an action changed, which it applies here rather than to the state itself:
     // redux-persist saves a slice only when the slice's own reducer changes it, so a change made around it is lost on a
-    // reload or restart. Sets the time given on the datasets given that still exist and on the project.
-    // {datasetIds, timestamp}
+    // reload or restart. Records the Spots changed for the first time since the server had them, and sets the time
+    // given on the datasets given that still exist and on the project. {datasetIds, records, timestamp}
     propagatedChanges(state, action) {
-      const {datasetIds, timestamp} = action.payload;
+      const {datasetIds = [], records = {}, timestamp} = action.payload;
+      Object.assign(state.expectedServerTimestamps.spots, records);
+      if (!timestamp) return;
       datasetIds.forEach((datasetId) => {
         if (state.datasets[datasetId]) state.datasets[datasetId].modified_timestamp = timestamp;
       });

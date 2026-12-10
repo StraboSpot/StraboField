@@ -427,12 +427,21 @@ describe('saving to storage', () => {
     return {getSaved, store};
   };
 
-  it('saves the timestamps above a Spot change with the Spot', async () => {
+  it('saves the record and the timestamps above a Spot change with the Spot', async () => {
     const {getSaved, store} = await getPersistedStore();
     store.dispatch(editedSpotProperties({field: 'notes', spotId: spotId, value: 'Sunny'}));
     expect((await getSaved('spot', 'spots'))[spotId].properties.notes).toBe('Sunny');
+    expect(await getSaved('project', 'expectedServerTimestamps')).toEqual({spots: {[spotId]: OLD}});
     expect((await getSaved('project', 'datasets'))[12].modified_timestamp).toBe(NOW);
     expect((await getSaved('project', 'project')).modified_timestamp).toBe(NOW);
+  });
+
+  // A drag holds back the timestamps until it is saved, so no timestamp change saves the project with the record
+  it('saves the record of a Spot changed during an interval drag', async () => {
+    const {getSaved, store} = await getPersistedStore();
+    store.dispatch(editedOrCreatedSpots([makeSpot(spotId, {notes: 'Dragged'})], {shouldPropagateTimestamps: false}));
+    expect(await getSaved('project', 'expectedServerTimestamps')).toEqual({spots: {[spotId]: OLD}});
+    expect((await getSaved('project', 'datasets'))[12].modified_timestamp).toBe(OLD);
   });
 
   it('saves the timestamps above a project change', async () => {
