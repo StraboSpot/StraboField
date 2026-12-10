@@ -74,7 +74,7 @@ const ImageSlider = ({route, navigation}) => {
 
   const setSource = async (image) => {
     try {
-      if (Platform.OS === 'web') setImageURI(getResizedImageURI(image.id, width, height));
+      if (Platform.OS === 'web') setImageURI(getResizedImageURI(image.id, width, height, image.modified_timestamp));
       else {
         const res = await doesImageExistOnDevice(image.id);
         if (res) setImageURI(getLocalImageURI(image.id, image.modified_timestamp));

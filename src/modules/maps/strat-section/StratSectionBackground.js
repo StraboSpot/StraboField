@@ -1,4 +1,5 @@
 import React from 'react';
+import {Platform} from 'react-native';
 
 import {useSelector} from 'react-redux';
 
@@ -39,8 +40,9 @@ const StratSectionBackground = () => {
       // coordQuad = [topLeft, topRight, bottomRight, bottomLeft];
       const coordQuad = getCoordQuad(imageCopy, {x: oI.image_origin_x, y: oI.image_origin_y});
       console.log('Image Overlay coordQuad', coordQuad);
-      // Versioned through the key, not the url — Mapbox reads a file:// url as a path, query and all
-      const url = getLocalImageURI(image.id);
+      // Versioned through the key on native, not the url — Mapbox reads a file:// url as a path, query and all. Web's
+      // url is the server's, and the browser would reuse the old file for it, so the version goes there too.
+      const url = getLocalImageURI(image.id, Platform.OS === 'web' ? image.modified_timestamp : undefined);
       return (
         <StratSectionImageOverlay
           belowLayerId={index === 0 ? 'yAxisLayer' : 'imageOverlayLayer' + stratSectionImagesSorted[index - 1].id}

@@ -23,7 +23,7 @@ const ImageBasemapLayer = () => {
         coordinates={coordQuad}
         id={IMAGE_BASEMAP_SOURCE_ID}
         type={'image'}
-        url={getResizedImageURI(currentImageBasemap.id, width, height)}
+        url={getResizedImageURI(currentImageBasemap.id, width, height, currentImageBasemap.modified_timestamp)}
       >
         <Layer
           // beforeId={'pointLayerColorHalo'}

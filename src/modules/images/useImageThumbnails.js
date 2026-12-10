@@ -33,7 +33,7 @@ const useImageThumbnails = ({images = []} = {}) => {
       let thumbnailURIs = {};
       await Promise.all(imagesToProcess.map(async (image) => {
         if (Platform.OS === 'web') {
-          thumbnailURIs = {...thumbnailURIs, [image.id]: getImageThumbnailURI(image.id)};
+          thumbnailURIs = {...thumbnailURIs, [image.id]: getImageThumbnailURI(image.id, image.modified_timestamp)};
         }
         else {
           const imageUri = getLocalImageURI(image.id);
