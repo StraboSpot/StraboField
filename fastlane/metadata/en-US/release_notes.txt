@@ -1,7 +1,3 @@
-SAMPLES
-• Get IGSN: Get IGSN and IGSN Data open the sample on strabospot.org already signed in, instead of asking you to sign in again
-
-FIXES
-• Redrawn images: an image you draw on again is uploaded with its changes, and a failed image upload says why
+Stability and reliability improvements.
 
 Thanks for using StraboSpot!

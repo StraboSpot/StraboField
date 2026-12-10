@@ -28,6 +28,19 @@ export const RELEASES_URL = 'https://github.com/StraboSpot/StraboField/releases'
 
 const RELEASE_NOTES = [
   {
+    version: '2.33.3',
+    groups: [
+      {
+        title: 'Stability Improvements',
+        items: [
+          {
+            text: 'Stability Improvements. No user facing changes',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.33.2',
     groups: [
       {
