@@ -166,6 +166,16 @@ describe('Spots changed on both sides', () => {
     expect(onLastResolved).not.toHaveBeenCalled();  // Spot 5 is still to choose
   });
 
+  // Kept whole, one side or the other, the dataset takes its Spots with it
+  it('leaves out the Spots of a dataset in conflict whole, asking about it once', () => {
+    const {renderer} = renderChoices(jest.fn(), {conflictedDatasetIds: ['13'], conflictedSpots: SPOT_CONFLICTS});
+    const dividers = renderer.root.findAll(node => node.props.dividerText === 'Dataset: Second Dataset'
+      && typeof node.type === 'function');
+    expect(dividers).toHaveLength(1);
+    expect(findButtons(renderer, 'Keep Device for All Spots')).toEqual([]);
+    expect(findButtons(renderer, 'Keep Device')).toHaveLength(1);
+  });
+
   // The choice changes only this device, so whatever shows the choices finishes the sync
   it('says when a Spot\'s copy was chosen', async () => {
     const onSpotsChosen = jest.fn();

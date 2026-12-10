@@ -42,11 +42,14 @@ const SyncConflictChoices = ({onLastResolved, onSpotsChosen = () => {}}) => {
 
   /* Derived Variables */
 
+  // A dataset kept whole, one side or the other, takes its Spots in conflict with it, so they aren't asked about apart
+  const isDatasetInConflict = datasetId => conflictedDatasetIds.some(id => String(id) === String(datasetId));
+  const shownSpotConflicts = conflictedSpots.filter(conflict => !isDatasetInConflict(conflict.datasetId));
   // Every choice left, datasets and Spots, so we know when the last one is made. The project never conflicts (the
   // server merges project-level data).
-  const conflictCount = conflictedDatasetIds.length + conflictedSpots.length;
+  const conflictCount = conflictedDatasetIds.length + shownSpotConflicts.length;
   // The Spots in conflict by the dataset they are in, in the order found
-  const spotConflictsByDataset = conflictedSpots.reduce((groups, conflict) => {
+  const spotConflictsByDataset = shownSpotConflicts.reduce((groups, conflict) => {
     const group = groups.find(({datasetId}) => String(datasetId) === String(conflict.datasetId));
     if (group) group.conflicts.push(conflict);
     else groups.push({conflicts: [conflict], datasetId: conflict.datasetId});
@@ -209,10 +212,10 @@ const SyncConflictChoices = ({onLastResolved, onSpotsChosen = () => {}}) => {
         <Text style={[commonStyles.listItemTitle, styles.intro]}>Waiting for the sync to finish…</Text>
       )}
       {conflictedDatasetIds.map(renderDatasetConflict)}
-      {conflictedSpots.length > 1 && renderChoiceButtons({
+      {shownSpotConflicts.length > 1 && renderChoiceButtons({
         isDisabled: isChoiceBlocked,
-        onKeepDevice: () => handleResolveSpots(conflictedSpots, 'device'),
-        onKeepServer: () => handleResolveSpots(conflictedSpots, 'server'),
+        onKeepDevice: () => handleResolveSpots(shownSpotConflicts, 'device'),
+        onKeepServer: () => handleResolveSpots(shownSpotConflicts, 'server'),
         titleEnd: ' for All Spots',
       })}
       {spotConflictsByDataset.map(renderSpotConflicts)}

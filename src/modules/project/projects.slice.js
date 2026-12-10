@@ -1,5 +1,3 @@
-import {Platform} from 'react-native';
-
 import {createSlice} from '@reduxjs/toolkit';
 
 import {DEFAULT_GEOLOGIC_TYPES, DEFAULT_RELATIONSHIP_TYPES} from './project.constants';
@@ -50,9 +48,7 @@ const removeDeletedSpotIds = (state, spotIds, timestamp) => {
     const spotIdsDeletedHere = dataset.spotIds?.filter(isDeletedId) || [];
     if (isEmpty(spotIdsDeletedHere)) return;
     dataset.spotIds = dataset.spotIds.filter(id => !isDeletedId(id));
-    if (Platform.OS !== 'web') {
-      spotIdsDeletedHere.forEach(spotId => state.deletedSpotsToUpload.push({datasetId: dataset.id, spotId: spotId}));
-    }
+    spotIdsDeletedHere.forEach(spotId => state.deletedSpotsToUpload.push({datasetId: dataset.id, spotId: spotId}));
   });
   // A Spot deleted after it was moved has nothing left to move
   state.movedSpotsToUpload = state.movedSpotsToUpload.filter(({spotId}) => !isDeletedId(spotId));
@@ -85,16 +81,19 @@ const initialProjectState = {
   addTagToSelectedSpot: false,
   backupFileName: '',
   datasets: {},
+  // The ids of the datasets deleted since the last upload. The server deletes a dataset only when asked to, and an
+  // upload sends only the datasets there are.
+  deletedDatasetIdsToUpload: [],
   // Spots deleted since the last upload, each with the dataset it was in, and Spots moved to another dataset, each with
   // the dataset moved to. An upload sends only the Spots there are, so it would leave a deleted Spot on the server and a
-  // moved one in both datasets. Native only: the web sends deletes and moves as they happen.
+  // moved one in both datasets.
   deletedSpotsToUpload: [],
   deviceBackUpDirectoryExists: false,
   downloadsDirectory: false, //Android Only
   // Each record changed here since the server last had it, by kind and id, with the modified_timestamp it had before:
   // the copy the server is expected to still have, or null for one made here. A sync tells a record changed only on the
   // server, to take, from one changed on both sides, to ask about. So far only Spots, filled by
-  // propagateModifiedTimestamps. Native only, as the deletes and moves are.
+  // propagateModifiedTimestamps.
   expectedServerTimestamps: {spots: {}},
   isImageTransferring: false,
   isMultipleFeaturesTaggingEnabled: false,
@@ -104,7 +103,7 @@ const initialProjectState = {
   projectTransferProgress: 0,
   readOnlyDatasetsIds: [],
   // Sample Spots saved since the last upload, so strabospot.org does not have them as they are on the device yet.
-  // Native only: a web save is an upload.
+  // Native only: the web sends a change within seconds.
   sampleSpotIdsToUpload: [],
   selectedTag: {},
   targetDatasetId: undefined,
@@ -112,8 +111,8 @@ const initialProjectState = {
 
 // Opening a save from the device restores these. projects.slice.test.js lists the fields it leaves out, and why.
 export const PROJECT_STATE_RESTORED_ON_OPEN = [
-  'deletedSpotsToUpload', 'expectedServerTimestamps', 'movedSpotsToUpload', 'readOnlyDatasetsIds',
-  'sampleSpotIdsToUpload'];
+  'deletedDatasetIdsToUpload', 'deletedSpotsToUpload', 'expectedServerTimestamps', 'movedSpotsToUpload',
+  'readOnlyDatasetsIds', 'sampleSpotIdsToUpload'];
 
 // The changes waiting to upload, with the ones for the dataset given left out: its deletes and moves, and the Spots it
 // holds or held, given as they were before the action
@@ -146,6 +145,7 @@ const projectSlice = createSlice({
       const previousSpotIds = state.datasets[action.payload.id]?.spotIds;
       state.datasets = {...state.datasets, [action.payload.id]: action.payload};
       removeSpotChangesForDataset(state, action.payload.id, previousSpotIds);
+      state.deletedDatasetIdsToUpload = state.deletedDatasetIdsToUpload.filter(id => !isSameId(id, action.payload.id));
     },
     addedDatasets(state, action) {
       state.datasets = action.payload;
@@ -229,6 +229,9 @@ const projectSlice = createSlice({
       state.activeDatasetsIds = state.activeDatasetsIds.filter(
         activeDatasetId => !isSameId(activeDatasetId, action.payload));
       removeSpotChangesForDataset(state, action.payload, deletedDataset?.spotIds);
+      if (deletedDataset && !state.deletedDatasetIdsToUpload.some(id => isSameId(id, action.payload))) {
+        state.deletedDatasetIdsToUpload.push(deletedDataset.id);
+      }
     },
     deletedSpotIdFromDataset(state, action) {
       const {datasetId, spotId} = action.payload;
@@ -288,12 +291,10 @@ const projectSlice = createSlice({
         if (!isEqual(currentSpotIds, updatedSpotIds)) dataset.spotIds = updatedSpotIds;
       });
       // Only the last move of a Spot needs to go up
-      if (Platform.OS !== 'web') {
-        state.movedSpotsToUpload = [
-          ...state.movedSpotsToUpload.filter(({spotId}) => !movedSpotIds.some(movedId => isSameId(movedId, spotId))),
-          ...movedSpotIds.map(spotId => ({datasetId: toDatasetId, spotId: spotId})),
-        ];
-      }
+      state.movedSpotsToUpload = [
+        ...state.movedSpotsToUpload.filter(({spotId}) => !movedSpotIds.some(movedId => isSameId(movedId, spotId))),
+        ...movedSpotIds.map(spotId => ({datasetId: toDatasetId, spotId: spotId})),
+      ];
     },
     // Once sent, a delete or move is left out of the next upload. Matched on the dataset too, so a Spot moved again
     // while the first move was going up still has its second move to send.
@@ -350,6 +351,10 @@ const projectSlice = createSlice({
         state.deletedSpotsToUpload = state.deletedSpotsToUpload.filter(change => !isSameId(change.spotId, spotId));
         state.movedSpotsToUpload = state.movedSpotsToUpload.filter(change => !isSameId(change.spotId, spotId));
       });
+    },
+    // The server has deleted the dataset too
+    removedDatasetDeleteUploaded(state, action) {
+      state.deletedDatasetIdsToUpload = state.deletedDatasetIdsToUpload.filter(id => !isSameId(id, action.payload));
     },
     // The server has these Spots as they are here now
     removedExpectedServerSpotTimestamps(state, action) {
@@ -484,6 +489,7 @@ export const {
   keptServerSpots,
   mergedDatasetFromServer,
   movedSpotIdBetweenDatasets,
+  removedDatasetDeleteUploaded,
   removedExpectedServerSpotTimestamps,
   removedSampleSpotIdsToUpload,
   removedSpotChangeUploaded,

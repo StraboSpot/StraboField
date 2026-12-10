@@ -12,6 +12,7 @@ import projectSliceReducer, {
   migrateMemoTimestamps,
   movedSpotIdBetweenDatasets,
   PROJECT_STATE_RESTORED_ON_OPEN,
+  removedDatasetDeleteUploaded,
   removedExpectedServerSpotTimestamps,
   removedSpotChangeUploaded,
   restoredSpotReferences,
@@ -193,6 +194,22 @@ describe('Spot deletes and moves waiting to upload', () => {
     expect(deleteSent.expectedServerTimestamps.spots).toEqual({[otherSpotId]: 5});
     const spotSent = reduce(state, removedExpectedServerSpotTimestamps([otherSpotId]));
     expect(spotSent.expectedServerTimestamps.spots).toEqual({[spotId]: 5});
+  });
+});
+
+// The server deletes a dataset only when asked to
+describe('datasets deleted waiting to upload', () => {
+  it('keeps a deleted dataset until its delete is sent', () => {
+    const deleted = projectReducer(getDatasetsState(), deletedDataset(13));
+    expect(deleted.deletedDatasetIdsToUpload).toEqual([13]);
+    expect(projectReducer(deleted, removedDatasetDeleteUploaded(13)).deletedDatasetIdsToUpload).toEqual([]);
+  });
+
+  // The server's copy kept in its place has nothing left to delete
+  it('drops the delete of a dataset brought back from the server', () => {
+    const deleted = projectReducer(getDatasetsState(), deletedDataset(13));
+    const broughtBack = projectReducer(deleted, addedDatasetFromServer({id: 13, modified_timestamp: 2, spotIds: []}));
+    expect(broughtBack.deletedDatasetIdsToUpload).toEqual([]);
   });
 });
 

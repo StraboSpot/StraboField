@@ -39,6 +39,9 @@ const BackupStatusModal = ({isVisible, onClose}) => {
 
   /* Derived Variables */
 
+  // The web has no device to save to and no images waiting, and sends each change a moment after it is made rather than
+  // on a timer, so it shows only the sync and its conflicts
+  const isWeb = Platform.OS === 'web';
   const isImagesPending = isPendingImagesChanges || isTransferringImages;
   const isUploadPending = isProjectSyncNeeded || pendingUploadDatasetIds.length > 0;
   const isSyncPending = isUploadPending || isImagesPending;
@@ -47,9 +50,11 @@ const BackupStatusModal = ({isVisible, onClose}) => {
   const isImagesOnlyPending = isImagesPending && !isUploadPending && !isAutoSyncing;
   const isConflictPending = conflictedDatasetIds.length > 0 || conflictedSpots.length > 0;
   const pendingDatasetNames = pendingUploadDatasetIds.map(id => datasets[id]?.name).filter(Boolean);
-  // Each dataset in conflict whole, then each with Spots in conflict and how many
-  const spotConflictCounts = conflictedSpots.reduce((counts, {datasetId}) => (
-    {...counts, [datasetId]: (counts[datasetId] || 0) + 1}), {});
+  // Each dataset in conflict whole, then each with Spots in conflict and how many. A dataset in conflict whole is kept
+  // whole, its Spots with it, so it is listed once.
+  const isDatasetInConflict = datasetId => conflictedDatasetIds.some(id => String(id) === String(datasetId));
+  const spotConflictCounts = conflictedSpots.filter(({datasetId}) => !isDatasetInConflict(datasetId))
+    .reduce((counts, {datasetId}) => ({...counts, [datasetId]: (counts[datasetId] || 0) + 1}), {});
   const conflictDescriptions = [
     ...conflictedDatasetIds.map(id => datasets[id]?.name).filter(Boolean).map(name => 'Dataset: ' + name),
     ...Object.entries(spotConflictCounts).filter(([id]) => datasets[id])
@@ -97,45 +102,47 @@ const BackupStatusModal = ({isVisible, onClose}) => {
       showCloseButton
     >
       {/* Both sections always show, saying when auto save or auto sync is off or has nothing to do */}
-      <View>
-        <SectionDivider
-          dividerText={isAutoSaving ? 'Saving to Device…'
-            : isLocalSaveNeeded ? 'Pending Device Save'
-              : 'No Changes to Save'}
-          leftIcon={<Icon name={BACKUP_ICON_NAMES.SAVE} size={18} type={ICON_TYPE}/>}
-          subtitle={'All datasets · Excludes images & offline maps'}
-        />
-        <View style={{alignItems: 'center', flexDirection: 'row', paddingHorizontal: 10, paddingVertical: 5}}>
-          <Icon color={PRIMARY_ACCENT_COLOR} name={BACKUP_ICON_NAMES.CLOCK} size={20} type={ICON_TYPE}/>
-          <View style={{flex: 1, paddingLeft: 6}}>
-            <AutoSaveCountdown/>
+      {!isWeb && (
+        <View>
+          <SectionDivider
+            dividerText={isAutoSaving ? 'Saving to Device…'
+              : isLocalSaveNeeded ? 'Pending Device Save'
+                : 'No Changes to Save'}
+            leftIcon={<Icon name={BACKUP_ICON_NAMES.SAVE} size={18} type={ICON_TYPE}/>}
+            subtitle={'All datasets · Excludes images & offline maps'}
+          />
+          <View style={{alignItems: 'center', flexDirection: 'row', paddingHorizontal: 10, paddingVertical: 5}}>
+            <Icon color={PRIMARY_ACCENT_COLOR} name={BACKUP_ICON_NAMES.CLOCK} size={20} type={ICON_TYPE}/>
+            <View style={{flex: 1, paddingLeft: 6}}>
+              <AutoSaveCountdown/>
+            </View>
+            {/* Works with auto save off too: the auto save timer runs a time set for now, then schedules nothing */}
+            {!isAutoSaving && isLocalSaveNeeded && (
+              <Button
+                buttonStyle={{borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6}}
+                onPress={() => dispatch(setNextAutoSaveTime(Date.now()))}
+                title={'Save Now'}
+                titleStyle={{color: PRIMARY_ACCENT_COLOR, fontSize: SMALL_TEXT_SIZE}}
+                type={'outline'}
+              />
+            )}
           </View>
-          {/* Works with auto save off too: the auto save timer runs a time set for now, then schedules nothing */}
-          {!isAutoSaving && isLocalSaveNeeded && (
-            <Button
-              buttonStyle={{borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6}}
-              onPress={() => dispatch(setNextAutoSaveTime(Date.now()))}
-              title={'Save Now'}
-              titleStyle={{color: PRIMARY_ACCENT_COLOR, fontSize: SMALL_TEXT_SIZE}}
-              type={'outline'}
-            />
+          {isSavePending ? (
+            <>
+              <Text style={[commonStyles.listItemTitle, {paddingHorizontal: 10, paddingVertical: 8}]}>
+                {'Project: ' + projectName}
+              </Text>
+              <Text style={[commonStyles.listItemTitle, {paddingHorizontal: 10, paddingVertical: 8}]}>
+                {'Datasets: All will be saved'}
+              </Text>
+            </>
+          ) : (
+            <Text style={[commonStyles.listItemTitle, {paddingHorizontal: 10, paddingVertical: 8}]}>
+              {'No changes since the last save'}
+            </Text>
           )}
         </View>
-        {isSavePending ? (
-          <>
-            <Text style={[commonStyles.listItemTitle, {paddingHorizontal: 10, paddingVertical: 8}]}>
-              {'Project: ' + projectName}
-            </Text>
-            <Text style={[commonStyles.listItemTitle, {paddingHorizontal: 10, paddingVertical: 8}]}>
-              {'Datasets: All will be saved'}
-            </Text>
-          </>
-        ) : (
-          <Text style={[commonStyles.listItemTitle, {paddingHorizontal: 10, paddingVertical: 8}]}>
-            {'No changes since the last save'}
-          </Text>
-        )}
-      </View>
+      )}
       <View>
         <SectionDivider
           dividerText={isAutoSyncing ? 'Syncing with Server…'
@@ -149,13 +156,18 @@ const BackupStatusModal = ({isVisible, onClose}) => {
             />
           )}
           subtitle={isImagesOnlyPending ? 'Images only'
-            : isSyncPending ? 'Changed datasets only' : 'No local changes · Will check server for updates'}
+            : isSyncPending ? (isWeb ? 'Sent a moment after each change' : 'Changed datasets only')
+              : 'No local changes · Will check server for updates'}
         />
         <View style={{alignItems: 'center', flexDirection: 'row', paddingHorizontal: 10, paddingVertical: 5}}>
-          <Icon color={PRIMARY_ACCENT_COLOR} name={BACKUP_ICON_NAMES.CLOCK} size={20} type={ICON_TYPE}/>
-          <View style={{flex: 1, paddingLeft: 6}}>
-            <AutoSyncCountdown/>
-          </View>
+          {!isWeb && (
+            <>
+              <Icon color={PRIMARY_ACCENT_COLOR} name={BACKUP_ICON_NAMES.CLOCK} size={20} type={ICON_TYPE}/>
+              <View style={{flex: 1, paddingLeft: 6}}>
+                <AutoSyncCountdown/>
+              </View>
+            </>
+          )}
           {!isAutoSyncing && isOnline && (
             <Button
               buttonStyle={{borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6}}
@@ -176,12 +188,12 @@ const BackupStatusModal = ({isVisible, onClose}) => {
             {'Dataset: ' + name}
           </Text>
         ))}
-        {isSyncPending ? (
+        {isSyncPending ? (!isWeb && (
           <Text style={[commonStyles.listItemTitle, {paddingHorizontal: 10, paddingVertical: 8}]}>
             {'Images: ' + (isImagesPending ? 'Pending upload' + (isWifiOnlyForImages ? ' (Wi-Fi only)' : '')
               : 'None pending upload')}
           </Text>
-        ) : (
+        )) : (
           <Text style={[commonStyles.listItemTitle, {paddingHorizontal: 10, paddingVertical: 8}]}>
             {'No local changes to upload'}
           </Text>
@@ -217,9 +229,11 @@ const BackupStatusModal = ({isVisible, onClose}) => {
           </View>
         </View>
       )}
-      <Text style={[commonStyles.noValueText, {fontSize: SMALL_TEXT_SIZE, paddingHorizontal: 10, paddingTop: 10}]}>
-        {'Auto-saves are stored locally on this device and are not uploaded to the server.'}
-      </Text>
+      {!isWeb && (
+        <Text style={[commonStyles.noValueText, {fontSize: SMALL_TEXT_SIZE, paddingHorizontal: 10, paddingTop: 10}]}>
+          {'Auto-saves are stored locally on this device and are not uploaded to the server.'}
+        </Text>
+      )}
     </ModalWrapper>
   );
 };

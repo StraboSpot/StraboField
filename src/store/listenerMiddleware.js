@@ -1,3 +1,5 @@
+import {Platform} from 'react-native';
+
 import {createListenerMiddleware} from '@reduxjs/toolkit';
 import {REHYDRATE} from 'redux-persist';
 
@@ -43,11 +45,11 @@ listenerMiddleware.startListening({
 
 // Listener 3 — images added to a spot → flag images as pending upload to the server.
 // The dataset + project timestamps are updated in the same dispatch by propagateModifiedTimestamps,
-// so listeners 1 & 2 flag the sync.
+// so listeners 1 & 2 flag the sync. The web uploads an image as it is added, so nothing waits there.
 listenerMiddleware.startListening({
   actionCreator: editedSpotImages,
   effect: (_action, {dispatch}) => {
-    dispatch(setPendingImagesChanges(true));
+    if (Platform.OS !== 'web') dispatch(setPendingImagesChanges(true));
   },
 });
 
@@ -56,7 +58,7 @@ listenerMiddleware.startListening({
 listenerMiddleware.startListening({
   actionCreator: updatedProject,
   effect: (action, {dispatch, getState, getOriginalState}) => {
-    if (action.payload?.field !== 'reports') return;
+    if (action.payload?.field !== 'reports' || Platform.OS === 'web') return;
     const prevIds = getMemoImageIds(getOriginalState().project.project?.reports);
     const currIds = getMemoImageIds(getState().project.project?.reports);
     const hasNewImage = [...currIds].some(id => !prevIds.has(id));
@@ -73,9 +75,5 @@ listenerMiddleware.startListening({
     dispatch(setLocalSaveNeeded());
   },
 });
-
-// Native moves only change the device, and go to the server with the next upload, so there is nothing to wait for.
-// The web version waits for the server.
-export const waitForMovesOutOf = async () => true;
 
 export default listenerMiddleware;

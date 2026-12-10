@@ -87,14 +87,15 @@ const renderColumnTitles = () => renderRow({
 });
 
 // A Spot under a band with its name, then when either copy last changed, the newer marked, and each field that
-// differs. A copy deleted on one side is said to be, with nothing to compare it with.
-const renderSpotRows = (deviceSpot, serverSpot) => {
+// differs. A copy deleted on one side is said to be, with nothing to compare it with. Straight under the column titles,
+// whose line is the band's, the band draws none of its own (isUnderTitles).
+const renderSpotRows = (deviceSpot, serverSpot, {isUnderTitles = false} = {}) => {
   const deviceTimestamp = deviceSpot?.properties.modified_timestamp;
   const serverTimestamp = serverSpot?.properties.modified_timestamp;
   const isBothSides = !!deviceSpot && !!serverSpot;
   return (
     <>
-      <View style={syncConflictStyles.spotBand}>
+      <View style={[syncConflictStyles.spotBand, isUnderTitles && styles.bandUnderTitles]}>
         <Text style={[styles.detailText, styles.boldText]}>{getSpotName(deviceSpot || serverSpot)}</Text>
       </View>
       {renderRow({
@@ -124,7 +125,7 @@ const renderSpotRows = (deviceSpot, serverSpot) => {
 export const SpotConflictComparison = ({deviceSpot, serverSpot}) => (
   <View style={styles.container}>
     {renderColumnTitles()}
-    {renderSpotRows(deviceSpot, serverSpot)}
+    {renderSpotRows(deviceSpot, serverSpot, {isUnderTitles: true})}
   </View>
 );
 
@@ -247,6 +248,10 @@ const SyncConflictComparison = ({datasetId}) => {
 };
 
 const styles = StyleSheet.create({
+  bandUnderTitles: {
+    borderTopWidth: 0,
+    marginTop: 0,
+  },
   boldText: {
     fontWeight: 'bold',
   },

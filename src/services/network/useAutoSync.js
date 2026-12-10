@@ -1,22 +1,41 @@
 import {useContext, useEffect, useRef} from 'react';
 import {AppState, Platform} from 'react-native';
 
+import {Toast} from 'react-native-toast-notifications';
 import {useDispatch, useSelector} from 'react-redux';
 
+import {isAuthenticationError} from './serverRequests.helpers';
+import {PROJECT_SAVE_STATUS} from '../../modules/connections/connections.constants';
 import {
   setAutoSyncing,
   setConflictedDatasetIds,
   setManualSyncRequested,
   setNextAutoSyncTime,
   setPendingImagesChanges,
+  setProjectSaveStatus,
 } from '../../modules/connections/connections.slice';
 import {MapEditContext} from '../../modules/maps/MapEditContext';
 import {setIsImageTransferring} from '../../modules/project/projects.slice';
+import {toError} from '../../shared/helpers';
 import {store} from '../../store/ConfigureStore';
 import {selectPendingUploadDatasetIds} from '../files/syncConflicts.helpers';
 import useDownload, {isDownloadRunning} from '../files/useDownload';
 import useUpload, {isManualUploadRunning} from '../files/useUpload';
 import useUploadImages from '../files/useUploadImages';
+
+// The web has no device to keep changes on for long, so each goes up a moment after it is made, those made together
+// going up as one, and one that fails is tried again later and later, then every minute
+const WEB_SYNC_DELAY_MS = 1500;
+const WEB_RETRY_DELAYS_MS = [5000, 15000, 60000];
+
+// Whether the project has changes still to go up that a sync can send: not those of a dataset in conflict, which wait
+// for the user
+const hasChangesToSend = (state) => {
+  const {conflictedDatasetIds, isProjectSyncNeeded} = state.connections;
+  const isConflicted = id => conflictedDatasetIds.some(conflictedId => String(conflictedId) === String(id));
+  return isProjectSyncNeeded || state.project.deletedDatasetIdsToUpload.length > 0
+    || selectPendingUploadDatasetIds(state).some(id => !isConflicted(id));
+};
 
 const useAutoSync = () => {
   /* Data Hooks */
@@ -29,13 +48,19 @@ const useAutoSync = () => {
   const isWifiOnlyForImages = useSelector(state => state.connections.isWifiOnlyForImages);
   const nextAutoSyncTime = useSelector(state => state.connections.nextAutoSyncTime);
   const projectId = useSelector(state => state.project.project?.id);
+  const projectTimestamp = useSelector(state => state.project.project?.modified_timestamp);
   const syncFrequency = useSelector(state => state.connections.backupFrequency?.sync);
 
   const {isMapEditing} = useContext(MapEditContext);
   const {applyServerDownloads} = useDownload();
-  const {classifyServerDatasets, uploadDatasetsByIds, uploadProject} = useUpload();
+  const {classifyServerDatasets, uploadDatasetDeletes, uploadDatasetsByIds, uploadProject} = useUpload();
   const {initializeImageUpload} = useUploadImages();
 
+  // Web only: how many syncs in a row have failed, which sets how long until the next try, and the timer for it
+  const failedSyncCountRef = useRef(0);
+  // Web only: how many syncs in a row left a dataset unsent, which sets how long until the next
+  const unsentSyncCountRef = useRef(0);
+  const webSyncTimerRef = useRef(null);
   const isSyncingRef = useRef(false);
   // A Sync Now asked for while a sync runs, kept to run once that one ends
   const isSyncNowWaitingRef = useRef(false);
@@ -44,9 +69,28 @@ const useAutoSync = () => {
   // the listener and the timer call the latest trySync rather than the one they started with
   const trySyncRef = useRef(null);
 
+  /* Derived Variables */
+
+  const isWeb = Platform.OS === 'web';
+
   /* Internal Functions */
 
   const SYNC_INTERVAL_MS = syncFrequency * 60 * 1000;
+
+  // Web only: the next sync, in place of any already waiting
+  const scheduleWebSync = (delay) => {
+    clearTimeout(webSyncTimerRef.current);
+    webSyncTimerRef.current = setTimeout(() => trySyncRef.current(), delay);
+  };
+
+  // Web only: a failed save is kept and tried again, so it says so once, when saving first fails, rather than on each
+  // try. A refused login has already signed out to the screen that links back to strabospot.org.
+  const reportWebSyncFailure = (err) => {
+    if (failedSyncCountRef.current > 1) return;
+    const reason = isAuthenticationError(err) ? 'Your login has expired.' : toError(err).message;
+    Toast.show(`Changes not saved yet. ${reason} They will be saved when the server can be reached.`,
+      {duration: 6000, placement: 'bottom', type: 'danger'});
+  };
 
   const trySync = async () => {
     // Capture live: this cycle may have been triggered by the user pressing "Sync Now", which works with auto sync off
@@ -62,12 +106,17 @@ const useAutoSync = () => {
     // pulled meanwhile would be written over on Save. A drag moves its Spots live but holds back their dataset
     // timestamps until Save, and Cancel puts them back unrecorded, so a push mid-drag could send canceled positions.
     const isBusy = isSyncingRef.current || isDownloadRunning() || isManualUploadRunning() || isMapEditing();
-    if (!isOnline || !projectId || (!syncFrequency && !isManualSync) || isBusy) {
+    // The web syncs whenever it has changes, as its only way to save them to the server
+    if (!isOnline || !projectId || (!isWeb && !syncFrequency && !isManualSync) || isBusy) {
       // A skipped Sync Now is dropped rather than left to make a later automatic sync act as a manual one
       if (isManualSync) dispatch(setManualSyncRequested(false));
+      // Waiting on the web for whatever is busy to end; offline, coming back online syncs
+      if (isWeb && isOnline && isBusy) scheduleWebSync(WEB_SYNC_DELAY_MS);
       return;
     }
     isSyncingRef.current = true;
+    let isSynced = false;
+    let hasUnsentDatasets = false;
     const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
     try {
       dispatch(setAutoSyncing(true));
@@ -79,7 +128,9 @@ const useAutoSync = () => {
       // A project opened, imported or deleted meanwhile ends the cycle, since what was checked belongs to the old one
       if (!isSameProjectOpen()) return;
       // What the server was just checked against is the whole of what is in conflict now. A conflict recorded before
-      // stays only if found again, as a later upload the server took can have settled it.
+      // stays only if found again, as a later upload the server took can have settled it. Conflicts show in the status
+      // bar and in Backup & Sync Status, whose Resolve Conflicts opens them. Sync Now is pressed there, so opening them
+      // here as well would cover the button with what it opens.
       dispatch(setConflictedDatasetIds(conflictIds));
       const pushableIds = selectPendingUploadDatasetIds(store.getState()).filter(id => !conflictIds.includes(id));
 
@@ -90,10 +141,15 @@ const useAutoSync = () => {
       // Each upload records its base or clears its sync-needed flag on success, and flags a conflict on rejection.
       // If the project upload fails, datasets and images are intentionally skipped (one shared try).
       if (shouldPushProject) await uploadProject();
+      // A web dialog that changed the project waits to hear the save is done, as it can't see the toasts
+      if (shouldPushProject && isWeb) dispatch(setProjectSaveStatus(PROJECT_SAVE_STATUS.SAVED));
       if (pushableIds.length) await uploadDatasetsByIds(pushableIds);
+      // Turned down, as the server's copy changed since it was checked, or edited again while it went up
+      hasUnsentDatasets = selectPendingUploadDatasetIds(store.getState()).some(id => pushableIds.includes(id));
+      await uploadDatasetDeletes();
       // Upload images when something pushed or a prior attempt left some pending (retries
       // transient failures). Respect wifi-only since images are large/numerous.
-      if ((shouldPushProject || isPendingImagesChanges) && Platform.OS !== 'web'
+      if ((shouldPushProject || isPendingImagesChanges) && !isWeb
         && (connectionType === 'wifi' || !isWifiOnlyForImages)) {
         try {
           const imagesStatus = await initializeImageUpload();
@@ -114,16 +170,18 @@ const useAutoSync = () => {
       // pending.
       await applyServerDownloads(toPull, {applyProject: !shouldPushProject, hasMergedSpots: mergedIds.length > 0});
       if (!isSameProjectOpen()) return;
-      // Merge in any dataset conflicts a mid-cycle push rejection flagged (uploadDataset).
-      const liveConflictIds = store.getState().connections.conflictedDatasetIds.map(String);
-      const allConflictIds = [...new Set([...conflictIds, ...liveConflictIds])];
-      // Conflicts show in the status bar and in Backup & Sync Status, whose Resolve Conflicts opens them. Sync Now is
-      // pressed there, so opening them here as well would cover the button with what it opens.
-      dispatch(setConflictedDatasetIds(allConflictIds));
+      isSynced = true;
       console.log('Auto sync complete.');
     }
     catch (err) {
       console.error('Auto sync failed:', err);
+      if (isWeb) {
+        failedSyncCountRef.current += 1;
+        if (store.getState().connections.projectSaveStatus === PROJECT_SAVE_STATUS.SAVING) {
+          dispatch(setProjectSaveStatus(PROJECT_SAVE_STATUS.ERROR));
+        }
+        reportWebSyncFailure(err);
+      }
     }
     finally {
       if (isManualSync) dispatch(setManualSyncRequested(false));
@@ -134,11 +192,37 @@ const useAutoSync = () => {
         dispatch(setManualSyncRequested(true));
         trySyncRef.current();
       }
+      if (isSynced) failedSyncCountRef.current = 0;
+      // What failed on the web is tried again later and later. A change made while it ran has a sync waiting already.
+      else if (isWeb && failedSyncCountRef.current && hasChangesToSend(store.getState())) {
+        const retryCount = Math.min(failedSyncCountRef.current, WEB_RETRY_DELAYS_MS.length);
+        scheduleWebSync(WEB_RETRY_DELAYS_MS[retryCount - 1]);
+      }
+      // A dataset left unsent on the web goes up with a sync of its own soon after, which merges it with the server's
+      // copy first. Each time in a row waits longer, in case the server's copy keeps changing.
+      unsentSyncCountRef.current = isWeb && isSynced && hasUnsentDatasets ? unsentSyncCountRef.current + 1 : 0;
+      if (unsentSyncCountRef.current) {
+        scheduleWebSync(unsentSyncCountRef.current === 1 ? WEB_SYNC_DELAY_MS
+          : WEB_RETRY_DELAYS_MS[Math.min(unsentSyncCountRef.current - 1, WEB_RETRY_DELAYS_MS.length) - 1]);
+      }
     }
   };
   trySyncRef.current = trySync;
 
   /* Side Effects */
+
+  // Web only: each change goes up a moment after it is made, those made together going up as one. A change counts as
+  // the project's timestamp moving with something to sync, which a load doesn't flag. An interval drag holds the
+  // timestamp back until it is saved.
+  useEffect(() => {
+    if (!isWeb || !isProjectSyncNeeded) return;
+    if (store.getState().connections.projectSaveStatus !== PROJECT_SAVE_STATUS.SAVING) {
+      dispatch(setProjectSaveStatus(PROJECT_SAVE_STATUS.SAVING));
+    }
+    scheduleWebSync(WEB_SYNC_DELAY_MS);
+  }, [isProjectSyncNeeded, projectTimestamp]);
+
+  useEffect(() => () => clearTimeout(webSyncTimerRef.current), []);
 
   // Sync on reconnect
   useEffect(() => {

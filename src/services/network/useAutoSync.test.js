@@ -1,23 +1,35 @@
 import React from 'react';
-import {AppState} from 'react-native';
+import {AppState, Platform} from 'react-native';
 
 import {combineReducers, configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
 import useAutoSync from './useAutoSync';
-import connectionsReducer, {setManualSyncRequested} from '../../modules/connections/connections.slice';
+import {PROJECT_SAVE_STATUS} from '../../modules/connections/connections.constants';
+import connectionsReducer, {
+  setManualSyncRequested,
+  setProjectSyncNeeded,
+} from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import {MapEditContext} from '../../modules/maps/MapEditContext';
 import mapReducer from '../../modules/maps/maps.slice';
-import projectReducer, {addedProjectFromServer} from '../../modules/project/projects.slice';
+import projectReducer, {addedDataset, addedProjectFromServer} from '../../modules/project/projects.slice';
 import userReducer, {setUserData} from '../../modules/user/userProfile.slice';
 
 const mockDownload = {applyServerDownloads: jest.fn()};
-const mockUpload = {classifyServerDatasets: jest.fn(), uploadDatasetsByIds: jest.fn(), uploadProject: jest.fn()};
+const mockUpload = {
+  classifyServerDatasets: jest.fn(),
+  uploadDatasetDeletes: jest.fn(),
+  uploadDatasetsByIds: jest.fn(),
+  uploadProject: jest.fn(),
+};
 let mockIsManualUploadRunning;
 let mockStore;
 let renderer;
+const mockToastShow = jest.fn();
+
+jest.mock('react-native-toast-notifications', () => ({Toast: {show: (...args) => mockToastShow(...args)}}));
 
 // Each render's functions carry the login of that render, as the real ones do, so each call records the login it went
 // out with ahead of its own arguments
@@ -39,12 +51,14 @@ jest.mock('../../store/ConfigureStore', () => ({store: {getState: () => mockStor
 
 // Online with auto sync on, so the hook syncs as soon as it mounts (it counts that as coming online). Map editing
 // covers an interval drag too.
-const renderHook = ({conflictedDatasetIds = [], isMapEditing = false, isProjectSyncNeeded = false} = {}) => {
+const renderHook = ({
+  conflictedDatasetIds = [], isMapEditing = false, isProjectSyncNeeded = false, syncFrequency = 5,
+} = {}) => {
   const store = configureStore({
     preloadedState: {
       connections: {
         ...connectionsReducer(undefined, {type: 'init'}),
-        backupFrequency: {save: 0, sync: 5},
+        backupFrequency: {save: 0, sync: syncFrequency},
         conflictedDatasetIds: conflictedDatasetIds,
         isOnline: {isConnected: true, type: 'wifi'},
         isProjectSyncNeeded: isProjectSyncNeeded,
@@ -156,6 +170,95 @@ it('runs a Sync Now asked for during a sync once that sync ends', async () => {
   await ReactTestRenderer.act(async () => endFirstSync());
   expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);
   expect(mockStore.getState().connections.isManualSyncRequested).toBe(false);
+});
+
+// The web has no other way to save a change to the server, so it syncs on its own after each, auto sync on or off
+describe('on the web', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.replaceProperty(Platform, 'OS', 'web');
+    mockToastShow.mockClear();
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  const advance = ms => ReactTestRenderer.act(async () => {
+    await jest.advanceTimersByTimeAsync(ms);
+  });
+  const change = () => ReactTestRenderer.act(async () => {
+    mockStore.dispatch(setProjectSyncNeeded());
+  });
+
+  it('sends a change a moment after it is made', async () => {
+    await renderHook({syncFrequency: 0});
+    mockUpload.classifyServerDatasets.mockClear();
+    await change();
+    expect(mockStore.getState().connections.projectSaveStatus).toBe(PROJECT_SAVE_STATUS.SAVING);
+    await advance(1000);
+    expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+    await advance(500);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+    expect(mockUpload.uploadProject).toHaveBeenCalled();
+    expect(mockStore.getState().connections.projectSaveStatus).toBe(PROJECT_SAVE_STATUS.SAVED);
+  });
+
+  // The change stays recorded, so nothing is lost while the server can't be reached
+  it('tries a failed save again later and later, saying so once', async () => {
+    await renderHook({syncFrequency: 0});
+    mockUpload.classifyServerDatasets.mockClear().mockRejectedValue('Network request failed');
+    await change();
+    await advance(1500);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+    expect(mockStore.getState().connections.projectSaveStatus).toBe(PROJECT_SAVE_STATUS.ERROR);
+    await advance(5000);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);
+    await advance(14000);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);
+    await advance(1000);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(3);
+    expect(mockToastShow).toHaveBeenCalledTimes(1);
+    expect(mockToastShow.mock.calls[0][0]).toContain('Changes not saved yet.');
+  });
+
+  // The server turned its copy down, as another device synced since the check, so the next sync merges it and sends it
+  it('syncs again soon when a dataset was left unsent', async () => {
+    await renderHook({syncFrequency: 0});
+    mockUpload.classifyServerDatasets.mockClear();
+    await ReactTestRenderer.act(async () => {
+      mockStore.dispatch(addedDataset({id: 12, modified_timestamp: 5, name: 'Dataset', spotIds: []}));
+      mockStore.dispatch(setProjectSyncNeeded());
+    });
+    await advance(1500);
+    expect(mockUpload.uploadDatasetsByIds).toHaveBeenCalledWith(['12']);
+    await advance(1500);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);
+    await advance(4000);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);  // Longer each time in a row
+    await advance(1000);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(3);
+  });
+
+  // A map edit saves whole copies of its Spots taken when it began
+  it('waits for a map edit to end', async () => {
+    await renderHook({isMapEditing: true, syncFrequency: 0});
+    await change();
+    await advance(1500);
+    expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+  });
+});
+
+// Native leaves a change for the next sync, which auto sync off never starts
+it('doesn\'t sync after a change on its own with auto sync off', async () => {
+  jest.useFakeTimers();
+  await renderHook({syncFrequency: 0});
+  await ReactTestRenderer.act(async () => {
+    mockStore.dispatch(setProjectSyncNeeded());
+    await jest.advanceTimersByTimeAsync(2000);
+  });
+  expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+  jest.useRealTimers();
 });
 
 // What the server was checked against belongs to the project that was open, so none of it may land on the new one

@@ -2,7 +2,6 @@ import {useToast} from 'react-native-toast-notifications';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {isEmpty, isSameId} from '../../../shared/helpers';
-import {waitForMovesOutOf} from '../../../store/listenerMiddleware';
 import {setConflictedSpotsOfDataset} from '../../connections/connections.slice';
 import {clearedStratSection, setCurrentImageBasemap} from '../../maps/maps.slice';
 import {getSamplesSplitByDataset} from '../../samples/samples.helpers';
@@ -86,26 +85,18 @@ const useDeleteDataset = () => {
     const movedSpotIds = new Set(samplesToMove.flatMap(move => move.spotIds.map(String)));
     const spotIdsToDelete = (getCurrentDataset(dataset).spotIds || []).filter(id => !movedSpotIds.has(String(id)));
     const datasetSpots = spotIdsToDelete.map(id => spots[id]).filter(Boolean);
-    // Ahead of the delete, one move for each dataset they go to, and on web nothing is deleted until the server has
-    // moved every Spot out of the dataset that the device has: one still in it there would be deleted with it. That
-    // covers this delete's own moves and any failed earlier, such as by a delete tried before, as a failed move is
-    // left as made on the device.
+    // Ahead of the delete, one move for each dataset they go to. The sync sends the moves before the dataset's delete,
+    // as one still in the dataset on the server would be deleted with it.
     // A Map, as an object's keys would turn the dataset ids into strings
     const spotIdsByDatasetId = new Map();
     samplesToMove.forEach(({spotIds, toDatasetId}) => spotIdsByDatasetId.set(toDatasetId,
       [...(spotIdsByDatasetId.get(toDatasetId) || []), ...spotIds]));
     spotIdsByDatasetId.forEach((spotIds, toDatasetId) => dispatch(
       movedSpotIdBetweenDatasets({spotIds: spotIds, toDatasetId: toDatasetId})));
-    if (!await waitForMovesOutOf(dataset.id)) {
-      toast.show(`Unable to delete ${dataset.name}, as Spots moved out of it could not all be moved on the server.`
-        + ' Reload to see the project as the server has it.', {placement: 'top', type: 'warning'});
-      return false;
-    }
     closeMapsHeldBySpots([...datasetSpots, ...samplesToDelete]);
     if (!isEmpty(spotIdsToDelete)) {
       console.log(spotIdsToDelete.length, 'Spot(s) in Dataset to Delete.');
-      // Ahead of the dataset itself, since on web deleting it sends the project to the server as it then is, and the
-      // Spots take their ids out of the tags and memos holding them as they go.
+      // Ahead of the dataset itself, as the Spots take their ids out of the tags and memos holding them as they go.
       // The Spots' image files are kept on purpose. Auto saves, and saves made without images, hold no image
       // files and take them from the shared images folder when restored, so deleting them here would lose any
       // never uploaded from a restore of the project as it was before this delete.

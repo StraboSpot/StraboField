@@ -33,17 +33,8 @@ const otherSpotId = 1756000000099;    // A Spot filed in neither dataset
 const memo = {id: 'r1', name: 'Memo 1', spots: [parentId, otherSpotId]};
 const tag = {id: 't1', name: 'Tag 1', spots: [parentId, otherSpotId]};
 
-// Native has nothing to wait for; a test can make the server's moves fail, as only web can
-const mockWaitForMovesOutOf = jest.fn();
-jest.mock('../../../store/listenerMiddleware', () => ({
-  __esModule: true,
-  ...jest.requireActual('../../../store/listenerMiddleware'),
-  waitForMovesOutOf: (...args) => mockWaitForMovesOutOf(...args),
-}));
-
 beforeEach(() => {
   mockToastShow.mockClear();
-  mockWaitForMovesOutOf.mockReset().mockResolvedValue(true);
 });
 
 const renderDeleteDatasetApi = (readOnlyDatasetsIds, {map = {}, spots = familySpots} = {}) => {
@@ -143,29 +134,16 @@ it('takes the dataset\'s Spots out of the tags and memos holding them', async ()
 it('deletes a dataset after moving its samples to the dataset of their parent filed elsewhere', async () => {
   const {isDeleted, state} = await deleteDataset(13, []);
   expect(isDeleted).toBe(true);
-  expect(mockWaitForMovesOutOf).toHaveBeenCalledWith(13);
   expect(state.project.datasets[13]).toBeUndefined();
   expect(state.spot.spots).toEqual(familySpots);
   expect(state.project.datasets[12].spotIds).toEqual([parentId, sampleId]);
 });
 
-// On web the server still has the sample in the dataset, so deleting it there would delete the sample too
-it('deletes nothing when the server failed to move the samples out', async () => {
-  mockWaitForMovesOutOf.mockResolvedValue(false);
-  const {isDeleted, state} = await deleteDataset(13, []);
-  expect(isDeleted).toBe(false);
-  expect(state.project.datasets[13]).toBeDefined();
-  expect(state.spot.spots).toEqual(familySpots);
-  expect(mockToastShow).toHaveBeenCalledWith(expect.stringContaining('could not all be moved'), expect.anything());
-});
-
-// A delete tried before moved them on the device but not on the server, so this one has nothing of its own to move
-it('deletes nothing, with nothing to move, while an earlier move out of it failed', async () => {
-  mockWaitForMovesOutOf.mockResolvedValue(false);
-  const {isDeleted, state} = await deleteDataset(12, []);
-  expect(isDeleted).toBe(false);
-  expect(mockWaitForMovesOutOf).toHaveBeenCalledWith(12);
-  expect(state.project.datasets[12]).toBeDefined();
+// The server deletes the dataset only when asked, and the sync asks once its moves out of it have gone up
+it('keeps the dataset\'s delete to go up', async () => {
+  const {state} = await deleteDataset(13, []);
+  expect(state.project.deletedDatasetIdsToUpload).toEqual([13]);
+  expect(state.project.movedSpotsToUpload.map(move => move.datasetId)).toEqual([12]);
 });
 
 it('leaves a read only dataset, the samples split from it, and its tags and memos alone', async () => {

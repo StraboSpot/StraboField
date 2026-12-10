@@ -381,9 +381,10 @@ describe('recording the Spots changed here', () => {
     expect(state.project.expectedServerTimestamps.spots).toEqual({});
   });
 
-  it('keeps nothing on the web, which saves each change as it is made', () => {
+  // The web sends its changes through the same sync
+  it('keeps the Spots changed on the web too', () => {
     jest.replaceProperty(Platform, 'OS', 'web');
     const state = reducer(getState(), editedSpotProperties({field: 'notes', spotId: spotId, value: 'Sunny'}));
-    expect(state.project.expectedServerTimestamps.spots).toEqual({});
+    expect(state.project.expectedServerTimestamps.spots).toEqual({[spotId]: OLD});
   });
 });

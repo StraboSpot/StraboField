@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, Easing, TouchableOpacity, View} from 'react-native';
+import {Animated, Easing, Platform, TouchableOpacity, View} from 'react-native';
 
 import {Icon} from '@rn-vui/base';
 import {useSelector} from 'react-redux';
@@ -71,8 +71,9 @@ const BackupStatusIcons = () => {
 
   /* Derived Variables */
 
-  // Uploads and downloads save first even with auto save off, so a running save always shows
-  const isSaveVisible = isAutoSaving || (!!saveFrequency && isLocalSaveNeeded);
+  // Uploads and downloads save first even with auto save off, so a running save always shows. The web has no device to
+  // save to.
+  const isSaveVisible = Platform.OS !== 'web' && (isAutoSaving || (!!saveFrequency && isLocalSaveNeeded));
   const isUploadPending = isProjectSyncNeeded || pendingUploadDatasetIds.length > 0;
   const isImagesActive = isPendingImagesChanges || isTransferringImages;
   // Shown with auto sync off too: the changes still need syncing, just with Sync Now
@@ -144,7 +145,8 @@ const BackupStatusIcons = () => {
           )}
         </View>
       </TouchableOpacity>
-      {(isSaveVisible || isSyncVisible || isImagesOnlyVisible || isConflictVisible)
+      {/* Parts them from the connection and battery icons after them, which the web doesn't have */}
+      {Platform.OS !== 'web' && (isSaveVisible || isSyncVisible || isImagesOnlyVisible || isConflictVisible)
         && <View style={homeStyles.statusBarDivider}/>}
     </>
   );

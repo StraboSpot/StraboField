@@ -24,6 +24,7 @@ import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps
 
 const mockServer = {
   addDatasetToProject: jest.fn(),
+  deleteDataset: jest.fn(),
   deleteDatasetSpot: jest.fn(),
   getDatasets: jest.fn(),
   getDatasetSpots: jest.fn(),
@@ -94,6 +95,7 @@ const uploadDataset12 = async (getHook) => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockServer.addDatasetToProject.mockResolvedValue({});
+  mockServer.deleteDataset.mockResolvedValue({});
   mockServer.updateDataset.mockResolvedValue({modified_on_server: true});
   mockServer.deleteDatasetSpot.mockResolvedValue({});
   mockServer.moveSpotToDataset.mockResolvedValue({});
@@ -207,6 +209,48 @@ it('keeps a Spot in conflict when the server changes it again', async () => {
   expect(store.getState().spot.spots[1].properties.modified_timestamp).toBe(5);
 });
 
+// The server deletes a dataset only when asked to, so a dataset deleted here would otherwise come back with the next
+// change there
+describe('a dataset deleted here', () => {
+  const checkThenSendDeletes = async (getHook) => {
+    await ReactTestRenderer.act(async () => {
+      await getHook().checkServerDatasets();
+      await getHook().uploadDatasetDeletes();
+    });
+  };
+
+  it('is deleted on the server, and not brought back down', async () => {
+    changedOnServer(13);
+    const {getHook, store} = renderHook();
+    store.dispatch(deletedDataset(13));
+    await checkThenSendDeletes(getHook);
+    expect(mockServer.deleteDataset).toHaveBeenCalledWith(13);
+    expect(store.getState().project.deletedDatasetIdsToUpload).toEqual([]);
+    expect(store.getState().project.datasets[13]).toBeUndefined();
+  });
+
+  // Never uploaded, or deleted there too
+  it('asks nothing of the server when the server doesn\'t have it', async () => {
+    serverHas({12: 4});
+    const {getHook, store} = renderHook();
+    store.dispatch(deletedDataset(13));
+    await checkThenSendDeletes(getHook);
+    expect(mockServer.deleteDataset).not.toHaveBeenCalled();
+    expect(store.getState().project.deletedDatasetIdsToUpload).toEqual([]);
+  });
+
+  it('keeps the delete to send again when the server can\'t be reached', async () => {
+    mockServer.deleteDataset.mockRejectedValue('Network request failed');
+    const {getHook, store} = renderHook();
+    store.dispatch(deletedDataset(13));
+    await ReactTestRenderer.act(async () => {
+      await getHook().checkServerDatasets();
+      await expect(getHook().uploadDatasetDeletes()).rejects.toBeDefined();
+    });
+    expect(store.getState().project.deletedDatasetIdsToUpload).toEqual([13]);
+  });
+});
+
 // A project not yet uploaded is one the server has never heard of, and the upload is what puts it there
 it('uploads a project the server does not have yet', async () => {
   mockServer.getDatasets.mockRejectedValue('Project not found');
@@ -285,12 +329,13 @@ describe('a dataset opened from the device and not yet checked', () => {
     expect(store.getState().connections.uncheckedDatasetTimestamps).toEqual({});
   });
 
-  // With no copy here to keep, a conflict could never be resolved
+  // With no copy here to keep, a conflict could never be resolved. Its delete goes up instead of it coming back down.
   it('is not a conflict once deleted here', async () => {
     changedOnServer(13, OPENED_TIMESTAMPS);
-    const {conflictIds, pullIds} = await checkOpened(store => store.dispatch(deletedDataset(13)));
+    const {conflictIds, pullIds, store} = await checkOpened(openedStore => openedStore.dispatch(deletedDataset(13)));
     expect(conflictIds).toEqual([]);
-    expect(pullIds).toEqual(['13']);
+    expect(pullIds).toEqual([]);
+    expect(store.getState().project.deletedDatasetIdsToUpload).toEqual([13]);
   });
 });
 
@@ -420,6 +465,15 @@ it('leaves the conflict when the server turns down the device copy kept over it'
   });
   expect(store.getState().connections.conflictedDatasetIds.map(String)).toEqual(['12']);
   expect(isManualUploadRunning()).toBe(false);
+});
+
+// Saved from elsewhere since the sync checked it, as when another device synced meanwhile: the next sync merges it
+it('leaves a dataset the server turned down to go up with the next sync, not as a conflict', async () => {
+  mockServer.updateDataset.mockResolvedValue({modified_on_server: false});
+  const {getHook, store} = renderHook();
+  await uploadDataset12(getHook);
+  expect(store.getState().connections.conflictedDatasetIds).toEqual([]);
+  expect(getPendingIds(store)).toEqual(['12']);
 });
 
 it('has nothing left to upload of a dataset once uploaded', async () => {

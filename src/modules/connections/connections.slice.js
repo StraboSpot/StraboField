@@ -54,11 +54,6 @@ const connectionsSlice = createSlice({
     setAutoSyncing(state, action) {
       state.isAutoSyncing = action.payload;
     },
-    addConflictedDatasetId(state, action) {
-      if (!state.conflictedDatasetIds.some(id => String(id) === String(action.payload))) {
-        state.conflictedDatasetIds.push(action.payload);
-      }
-    },
     clearConflictedDatasetId(state, action) {
       // String-coerce: ids arrive as strings (from the server check) or numbers (dataset.id).
       state.conflictedDatasetIds = state.conflictedDatasetIds.filter(
@@ -183,7 +178,6 @@ const connectionsSlice = createSlice({
 });
 
 export const {
-  addConflictedDatasetId,
   clearConflictedDatasetId,
   clearLocalSaveNeeded,
   clearProfileUploadNeeded,

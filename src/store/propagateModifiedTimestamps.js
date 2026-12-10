@@ -1,5 +1,3 @@
-import {Platform} from 'react-native';
-
 import {createNextState, isAnyOf} from '@reduxjs/toolkit';
 
 import {
@@ -41,9 +39,8 @@ const updateTimestamps = (nextState, datasetIds, timestamp) => {
 
 // Keeps, for each Spot changed here for the first time since the server last had it, the modified_timestamp it had
 // before (expectedServerTimestamps in the project slice), or null for a new Spot. A later change keeps the first
-// one, as that is still what the server has. Native only: the web saves each change as it is made.
+// one, as that is still what the server has.
 const recordSpotChanges = (state, nextState, spotIds) => {
-  if (Platform.OS === 'web') return nextState;
   const newlyChangedIds = spotIds.filter(spotId => !(spotId in nextState.project.expectedServerTimestamps.spots));
   if (isEmpty(newlyChangedIds)) return nextState;
   const project = createNextState(nextState.project, (projectState) => {
