@@ -15,6 +15,7 @@ import {
   setProjectSaveStatus,
 } from '../../modules/connections/connections.slice';
 import {MapEditContext} from '../../modules/maps/MapEditContext';
+import {LeavePageContext} from '../../modules/notebook-panel/LeavePageContext';
 import {setIsImageTransferring} from '../../modules/project/projects.slice';
 import {toError} from '../../shared/helpers';
 import {store} from '../../store/ConfigureStore';
@@ -27,6 +28,8 @@ import useUploadImages from '../files/useUploadImages';
 // going up as one, and one that fails is tried again later and later, then every minute
 const WEB_SYNC_DELAY_MS = 1500;
 const WEB_RETRY_DELAYS_MS = [5000, 15000, 60000];
+// The web also asks the server for what other devices have sent, this long after each sync, while the page is seen
+const WEB_PULL_INTERVAL_MS = 30000;
 
 const useAutoSync = () => {
   /* Data Hooks */
@@ -42,6 +45,7 @@ const useAutoSync = () => {
   const projectTimestamp = useSelector(state => state.project.project?.modified_timestamp);
   const syncFrequency = useSelector(state => state.connections.backupFrequency?.sync);
 
+  const leavePage = useContext(LeavePageContext);
   const {isMapEditing} = useContext(MapEditContext);
   const {applyServerDownloads} = useDownload();
   const {classifyServerDatasets, uploadDatasetDeletes, uploadDatasetsByIds, uploadProject} = useUpload();
@@ -51,6 +55,9 @@ const useAutoSync = () => {
   const failedSyncCountRef = useRef(0);
   // Web only: how many syncs in a row left a dataset unsent, which sets how long until the next
   const unsentSyncCountRef = useRef(0);
+  // Web only: whether the save failing now has been reported, so it is said once however many tries it takes
+  const isFailureReportedRef = useRef(false);
+  const webPullTimerRef = useRef(null);
   const webSyncTimerRef = useRef(null);
   const isSyncingRef = useRef(false);
   // A Sync Now asked for while a sync runs, kept to run once that one ends
@@ -59,6 +66,7 @@ const useAutoSync = () => {
   // The functions trySync calls carry the login they were made with, which signing in again changes on its own, so
   // the listener and the timer call the latest trySync rather than the one they started with
   const trySyncRef = useRef(null);
+  const pullFromServerRef = useRef(null);
 
   /* Derived Variables */
 
@@ -74,10 +82,27 @@ const useAutoSync = () => {
     webSyncTimerRef.current = setTimeout(() => trySyncRef.current(), delay);
   };
 
+  // Web only: the next pull, in place of any already waiting
+  const scheduleWebPull = () => {
+    clearTimeout(webPullTimerRef.current);
+    webPullTimerRef.current = setTimeout(() => pullFromServerRef.current(), WEB_PULL_INTERVAL_MS);
+  };
+
+  // Web only: a hidden page waits until it is seen again, which syncs as it is. A notebook page with changes not yet
+  // saved waits too: saved after a pull, they would go up as the newer copy over what the pull brought to the Spot,
+  // where saved first, the sync merges them with the server's copy and a Spot changed on both waits for the user.
+  const pullFromServer = () => {
+    if (AppState.currentState !== 'active') return;
+    if (leavePage?.hasUnsavedPageChanges()) scheduleWebPull();
+    else trySync();
+  };
+
   // Web only: a failed save is kept and tried again, so it says so once, when saving first fails, rather than on each
-  // try. A refused login has already signed out to the screen that links back to strabospot.org.
+  // try. A pull with nothing to save fails quietly and is tried at the next. A refused login has already signed out to
+  // the screen that links back to strabospot.org.
   const reportWebSyncFailure = (err) => {
-    if (failedSyncCountRef.current > 1) return;
+    if (isFailureReportedRef.current || !hasChangesToSend(store.getState())) return;
+    isFailureReportedRef.current = true;
     const reason = isAuthenticationError(err) ? 'Your login has expired.' : toError(err).message;
     Toast.show(`Changes not saved yet. ${reason} They will be saved when the server can be reached.`,
       {duration: 6000, placement: 'bottom', type: 'danger'});
@@ -106,6 +131,8 @@ const useAutoSync = () => {
       return;
     }
     isSyncingRef.current = true;
+    // This sync pulls, and the next pull is counted from when it ends
+    clearTimeout(webPullTimerRef.current);
     let isSynced = false;
     let hasUnsentDatasets = false;
     const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
@@ -183,7 +210,10 @@ const useAutoSync = () => {
         dispatch(setManualSyncRequested(true));
         trySyncRef.current();
       }
-      if (isSynced) failedSyncCountRef.current = 0;
+      if (isSynced) {
+        failedSyncCountRef.current = 0;
+        isFailureReportedRef.current = false;
+      }
       // What failed on the web is tried again later and later. A change made while it ran has a sync waiting already.
       else if (isWeb && failedSyncCountRef.current && hasChangesToSend(store.getState())) {
         const retryCount = Math.min(failedSyncCountRef.current, WEB_RETRY_DELAYS_MS.length);
@@ -196,9 +226,11 @@ const useAutoSync = () => {
         scheduleWebSync(unsentSyncCountRef.current === 1 ? WEB_SYNC_DELAY_MS
           : WEB_RETRY_DELAYS_MS[Math.min(unsentSyncCountRef.current - 1, WEB_RETRY_DELAYS_MS.length) - 1]);
       }
+      if (isWeb) scheduleWebPull();
     }
   };
   trySyncRef.current = trySync;
+  pullFromServerRef.current = pullFromServer;
 
   /* Side Effects */
 
@@ -213,7 +245,15 @@ const useAutoSync = () => {
     scheduleWebSync(WEB_SYNC_DELAY_MS);
   }, [isProjectSyncNeeded, projectTimestamp]);
 
-  useEffect(() => () => clearTimeout(webSyncTimerRef.current), []);
+  // Web only: a project downloaded as the page opens was synced by the download, so its first pull waits a full interval
+  useEffect(() => {
+    if (isWeb && projectId) scheduleWebPull();
+  }, [projectId]);
+
+  useEffect(() => () => {
+    clearTimeout(webPullTimerRef.current);
+    clearTimeout(webSyncTimerRef.current);
+  }, []);
 
   // Web only: closing the tab or leaving the page while changes are still to go up asks first, as they may not be found
   // again: the next page opened can be another project, which downloads over them. The browser words the question.

@@ -15,6 +15,7 @@ import connectionsReducer, {
 import homeReducer from '../../modules/home/home.slice';
 import {MapEditContext} from '../../modules/maps/MapEditContext';
 import mapReducer from '../../modules/maps/maps.slice';
+import {LeavePageContext} from '../../modules/notebook-panel/LeavePageContext';
 import projectReducer, {addedDataset, addedProjectFromServer} from '../../modules/project/projects.slice';
 import userReducer, {setUserData} from '../../modules/user/userProfile.slice';
 
@@ -51,9 +52,14 @@ jest.mock('../files/useUploadImages', () => () => ({initializeImageUpload: jest.
 jest.mock('../../store/ConfigureStore', () => ({store: {getState: () => mockStore.getState()}}));
 
 // Online with auto sync on, so the hook syncs as soon as it mounts (it counts that as coming online). Map editing
-// covers an interval drag too.
+// covers an interval drag too. A notebook page's unsaved changes are read as each sync is due, so the test can change
+// them through getHasUnsavedPageChanges.
 const renderHook = ({
-  conflictedDatasetIds = [], isMapEditing = false, isProjectSyncNeeded = false, syncFrequency = 5,
+  conflictedDatasetIds = [],
+  getHasUnsavedPageChanges = () => false,
+  isMapEditing = false,
+  isProjectSyncNeeded = false,
+  syncFrequency = 5,
 } = {}) => {
   const store = configureStore({
     preloadedState: {
@@ -84,7 +90,9 @@ const renderHook = ({
   return ReactTestRenderer.act(async () => {
     renderer = ReactTestRenderer.create(
       <Provider store={store}>
-        <MapEditContext.Provider value={{isMapEditing: () => isMapEditing}}><Probe/></MapEditContext.Provider>
+        <LeavePageContext.Provider value={{hasUnsavedPageChanges: getHasUnsavedPageChanges}}>
+          <MapEditContext.Provider value={{isMapEditing: () => isMapEditing}}><Probe/></MapEditContext.Provider>
+        </LeavePageContext.Provider>
       </Provider>,
     );
   });
@@ -177,9 +185,16 @@ it('runs a Sync Now asked for during a sync once that sync ends', async () => {
 describe('on the web', () => {
   // The tests run without a DOM, so the page's listeners are kept here
   let pageListeners;
+  // Whether the page is seen, which the browser reports as the app's state. The mock's own is a function, which
+  // replaceProperty won't swap for a value.
+  const mockedCurrentState = AppState.currentState;
+  const setAppState = (state) => {
+    AppState.currentState = state;
+  };
   beforeEach(() => {
     jest.useFakeTimers();
     jest.replaceProperty(Platform, 'OS', 'web');
+    setAppState('active');
     mockToastShow.mockClear();
     pageListeners = {};
     global.window.addEventListener = (type, listener) => {
@@ -195,6 +210,7 @@ describe('on the web', () => {
   });
   // Only once every test has unmounted, which the afterEach at the top does after this block's own
   afterAll(() => {
+    setAppState(mockedCurrentState);
     delete global.window.addEventListener;
     delete global.window.removeEventListener;
   });
@@ -262,6 +278,75 @@ describe('on the web', () => {
     expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(3);
   });
 
+  // What other devices send reaches a page that is only being looked at
+  it('asks the server again 30 seconds after each sync', async () => {
+    await renderHook({syncFrequency: 0});
+    mockUpload.classifyServerDatasets.mockClear();
+    mockDownload.applyServerDownloads.mockClear();
+    await advance(29999);
+    expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+    await advance(1);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+    expect(mockDownload.applyServerDownloads).toHaveBeenCalledTimes(1);
+    await advance(30000);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts the 30 seconds again from the sync of a change', async () => {
+    await renderHook({syncFrequency: 0});
+    mockUpload.classifyServerDatasets.mockClear();
+    await advance(20000);
+    await change();
+    await advance(1500);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+    await advance(29999);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);
+  });
+
+  it('doesn\'t ask while the page is hidden, and syncs once it is seen again', async () => {
+    await renderHook({syncFrequency: 0});
+    mockUpload.classifyServerDatasets.mockClear();
+    setAppState('background');
+    await advance(90000);
+    expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+    setAppState('active');
+    const onAppStateChange = AppState.addEventListener.mock.calls.filter(([type]) => type === 'change').at(-1)[1];
+    await ReactTestRenderer.act(async () => {
+      await onAppStateChange('active');
+    });
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+    await advance(30000);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);
+  });
+
+  // Saved after a pull, the changes would go up over what it brought; saved first, the sync finds a Spot changed on both
+  it('waits while a notebook page has changes not yet saved', async () => {
+    let hasUnsavedPageChanges = true;
+    await renderHook({getHasUnsavedPageChanges: () => hasUnsavedPageChanges, syncFrequency: 0});
+    mockUpload.classifyServerDatasets.mockClear();
+    await advance(60000);
+    expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+    hasUnsavedPageChanges = false;
+    await advance(30000);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+  });
+
+  // Nothing is lost, so there is nothing to say, but a change made while the server still can't be reached is reported
+  it('fails a pull with nothing to save quietly, and tries again at the next', async () => {
+    await renderHook({syncFrequency: 0});
+    mockUpload.classifyServerDatasets.mockClear().mockRejectedValue('Network request failed');
+    await advance(30000);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+    await advance(30000);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);
+    expect(mockToastShow).not.toHaveBeenCalled();
+    await change();
+    await advance(1500);
+    expect(mockToastShow).toHaveBeenCalledTimes(1);
+  });
+
   // A map edit saves whole copies of its Spots taken when it began
   it('waits for a map edit to end', async () => {
     await renderHook({isMapEditing: true, syncFrequency: 0});
@@ -307,6 +392,17 @@ it('doesn\'t sync after a change on its own with auto sync off', async () => {
   await ReactTestRenderer.act(async () => {
     mockStore.dispatch(setProjectSyncNeeded());
     await jest.advanceTimersByTimeAsync(2000);
+  });
+  expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+  jest.useRealTimers();
+});
+
+// A device asks the server on the schedule its user chose, and with auto sync off not at all
+it('doesn\'t ask the server every 30 seconds on a device', async () => {
+  jest.useFakeTimers();
+  await renderHook({syncFrequency: 0});
+  await ReactTestRenderer.act(async () => {
+    await jest.advanceTimersByTimeAsync(90000);
   });
   expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
   jest.useRealTimers();
