@@ -251,6 +251,17 @@ const projectSlice = createSlice({
         if (!isEqual(currentSpotIds, updatedSpotIds)) dataset.spotIds = updatedSpotIds;
       });
     },
+    // What propagateModifiedTimestamps found an action changed, which it applies here rather than to the state itself:
+    // redux-persist saves a slice only when the slice's own reducer changes it, so a change made around it is lost on a
+    // reload or restart. Sets the time given on the datasets given that still exist and on the project.
+    // {datasetIds, timestamp}
+    propagatedChanges(state, action) {
+      const {datasetIds, timestamp} = action.payload;
+      datasetIds.forEach((datasetId) => {
+        if (state.datasets[datasetId]) state.datasets[datasetId].modified_timestamp = timestamp;
+      });
+      state.project.modified_timestamp = timestamp;
+    },
     removedSampleSpotIdsToUpload(state, action) {
       state.sampleSpotIdsToUpload = state.sampleSpotIdsToUpload.filter(id => !action.payload.includes(id));
     },
@@ -374,6 +385,7 @@ export const {
   doesBackupDirectoryExist,
   doesDownloadsDirectoryExist,
   movedSpotIdBetweenDatasets,
+  propagatedChanges,
   removedSampleSpotIdsToUpload,
   resetProjectState,
   restoredSpotReferences,

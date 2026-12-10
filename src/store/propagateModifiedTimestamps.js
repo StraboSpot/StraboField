@@ -1,4 +1,4 @@
-import {createNextState, isAnyOf} from '@reduxjs/toolkit';
+import {isAnyOf} from '@reduxjs/toolkit';
 
 import {
   addedDatasetFromServer,
@@ -7,6 +7,7 @@ import {
   addedProjectFromServer,
   addedProjectStateFromDevice,
   PROJECT_SLICE_NAME,
+  propagatedChanges,
 } from '../modules/project/projects.slice';
 import {SPOT_SLICE_NAME} from '../modules/spots/spots.slice';
 import {isEmpty, isSameId} from '../shared/helpers';
@@ -23,23 +24,17 @@ const getChangedKeys = (before = {}, after = {}) => {
   return [...keys].filter(key => before[key] !== after[key]);
 };
 
-// Sets the time on the datasets given that still exist, and on the project
-const updateTimestamps = (nextState, datasetIds, timestamp) => {
-  const project = createNextState(nextState.project, (projectState) => {
-    datasetIds.forEach((datasetId) => {
-      if (projectState.datasets[datasetId]) projectState.datasets[datasetId].modified_timestamp = timestamp;
-    });
-    projectState.project.modified_timestamp = timestamp;
-  });
-  return {...nextState, project: project};
-};
+// Applied by the project slice's own reducer, in the same dispatch, so the project slice is saved with the change
+// (propagatedChanges)
+const applyToProject = (reducer, nextState, {datasetIds, timestamp}) => (
+  reducer(nextState, propagatedChanges({datasetIds: datasetIds, timestamp: timestamp})));
 
 // Spot changes carry the time they were made (withModifiedTimestamp in spots.slice). It compares the Spots before
 // and after rather than reading the payload, because several actions find their Spot from the selected one. A Spot
 // in no dataset yet, such as the new half of a line split during map editing, updates the project alone. A deleted
 // Spot has already left its datasets by then (the project slice takes it out in the same dispatch), so the datasets
 // that changed are updated too, even when the id deleted was one with no Spot left to delete.
-const updateAfterSpotAction = (state, nextState, action) => {
+const updateAfterSpotAction = (reducer, state, nextState, action) => {
   const {shouldPropagateTimestamps, timestamp} = action.meta || {};
   if (!timestamp || !shouldPropagateTimestamps) return nextState;
   const changedSpotIds = getChangedKeys(state.spot.spots, nextState.spot.spots);
@@ -49,28 +44,32 @@ const updateAfterSpotAction = (state, nextState, action) => {
   const datasetIdsHoldingSpots = Object.keys(nextState.project.datasets).filter(datasetId => (
     nextState.project.datasets[datasetId].spotIds?.some(id => changedSpotIds.some(spotId => isSameId(id, spotId)))
   ));
-  return updateTimestamps(nextState, [...new Set([...datasetIdsHoldingSpots, ...changedDatasetIds])], timestamp);
+  return applyToProject(reducer, nextState, {
+    datasetIds: [...new Set([...datasetIdsHoldingSpots, ...changedDatasetIds])],
+    timestamp: timestamp,
+  });
 };
 
 // Datasets live in the project slice, so this covers both: a dataset changed updates it and the project, and a dataset
 // deleted or a change to the project's own content, such as its tags and memos, updates the project alone
-const updateAfterProjectAction = (state, nextState) => {
+const updateAfterProjectAction = (reducer, state, nextState) => {
   const changedDatasetIds = getChangedKeys(state.project.datasets, nextState.project.datasets);
   const isProjectChanged = state.project.project !== nextState.project.project;
   if (isEmpty(changedDatasetIds) && !isProjectChanged) return nextState;
-  return updateTimestamps(nextState, changedDatasetIds, Date.now());
+  return applyToProject(reducer, nextState, {datasetIds: changedDatasetIds, timestamp: Date.now()});
 };
 
 // Updates the timestamps above whatever an action changed, so no reducer has to: a Spot change updates the datasets
 // holding it and the project, and a dataset change updates the project. Spots and datasets live in different slices,
-// so only a wrapper around them both can do this in the same dispatch as the change.
+// so only a wrapper around them both can do this in the same dispatch as the change. It works out what to update and
+// has the project slice apply it (applyToProject), as redux-persist doesn't save a change made from out here.
 const propagateModifiedTimestamps = reducer => (state, action) => {
   const nextState = reducer(state, action);
   // With no project open there is nothing to update, and a timestamp alone would make an empty project look like one
   if (isEmpty(nextState.project.project)) return nextState;
-  if (action.type.startsWith(SPOT_SLICE_NAME + '/')) return updateAfterSpotAction(state, nextState, action);
+  if (action.type.startsWith(SPOT_SLICE_NAME + '/')) return updateAfterSpotAction(reducer, state, nextState, action);
   if (action.type.startsWith(PROJECT_SLICE_NAME + '/') && !isProjectLoad(action)) {
-    return updateAfterProjectAction(state, nextState);
+    return updateAfterProjectAction(reducer, state, nextState);
   }
   return nextState;
 };
