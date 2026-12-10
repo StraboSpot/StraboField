@@ -91,6 +91,11 @@ const initialProjectState = {
   deletedSpotsToUpload: [],
   deviceBackUpDirectoryExists: false,
   downloadsDirectory: false, //Android Only
+  // Each record changed here since the server last had it, by kind and id, with the modified_timestamp it had before:
+  // the copy the server is expected to still have, or null for one made here. A sync tells a record changed only on the
+  // server, to take, from one changed on both sides, to ask about. So far only Spots, filled by
+  // propagateModifiedTimestamps. Native only, as the deletes and moves are.
+  expectedServerTimestamps: {spots: {}},
   isImageTransferring: false,
   isMultipleFeaturesTaggingEnabled: false,
   isTestingMode: false,
@@ -107,10 +112,16 @@ const initialProjectState = {
 
 // Opening a save from the device restores these. projects.slice.test.js lists the fields it leaves out, and why.
 export const PROJECT_STATE_RESTORED_ON_OPEN = [
-  'deletedSpotsToUpload', 'movedSpotsToUpload', 'readOnlyDatasetsIds', 'sampleSpotIdsToUpload'];
+  'deletedSpotsToUpload', 'expectedServerTimestamps', 'movedSpotsToUpload', 'readOnlyDatasetsIds',
+  'sampleSpotIdsToUpload'];
 
-// The deletes and moves waiting to upload, with the ones for the dataset given left out
-const removeSpotChangesForDataset = (state, datasetId) => {
+// The changes waiting to upload, with the ones for the dataset given left out: its deletes and moves, and the Spots it
+// holds or held, given as they were before the action
+const removeSpotChangesForDataset = (state, datasetId, previousSpotIds = []) => {
+  const deletedSpotIds = state.deletedSpotsToUpload.filter(change => isSameId(change.datasetId, datasetId))
+    .map(change => change.spotId);
+  const spotIds = [...previousSpotIds, ...deletedSpotIds, ...(state.datasets[datasetId]?.spotIds || [])];
+  spotIds.forEach(spotId => delete state.expectedServerTimestamps.spots[spotId]);
   state.deletedSpotsToUpload = state.deletedSpotsToUpload.filter(change => !isSameId(change.datasetId, datasetId));
   state.movedSpotsToUpload = state.movedSpotsToUpload.filter(change => !isSameId(change.datasetId, datasetId));
 };
@@ -130,10 +141,11 @@ const projectSlice = createSlice({
     addedDataset(state, action) {
       state.datasets = {...state.datasets, [action.payload.id]: action.payload};
     },
-    // The server's copy replaces the device's, so the deletes and moves made to the device's copy go with it
+    // The server's copy replaces the device's, so the changes made to the device's copy go with it
     addedDatasetFromServer(state, action) {
+      const previousSpotIds = state.datasets[action.payload.id]?.spotIds;
       state.datasets = {...state.datasets, [action.payload.id]: action.payload};
-      removeSpotChangesForDataset(state, action.payload.id);
+      removeSpotChangesForDataset(state, action.payload.id, previousSpotIds);
     },
     addedDatasets(state, action) {
       state.datasets = action.payload;
@@ -216,7 +228,7 @@ const projectSlice = createSlice({
       // Compared with isSameId, as a dataset id can be held as a string
       state.activeDatasetsIds = state.activeDatasetsIds.filter(
         activeDatasetId => !isSameId(activeDatasetId, action.payload));
-      removeSpotChangesForDataset(state, action.payload);
+      removeSpotChangesForDataset(state, action.payload, deletedDataset?.spotIds);
     },
     deletedSpotIdFromDataset(state, action) {
       const {datasetId, spotId} = action.payload;
@@ -288,8 +300,15 @@ const projectSlice = createSlice({
     removedSpotChangeUploaded(state, action) {
       const {datasetId, isDelete, spotId} = action.payload;
       const isSent = change => isSameId(change.spotId, spotId) && isSameId(change.datasetId, datasetId);
-      if (isDelete) state.deletedSpotsToUpload = state.deletedSpotsToUpload.filter(change => !isSent(change));
+      if (isDelete) {
+        state.deletedSpotsToUpload = state.deletedSpotsToUpload.filter(change => !isSent(change));
+        delete state.expectedServerTimestamps.spots[spotId];
+      }
       else state.movedSpotsToUpload = state.movedSpotsToUpload.filter(change => !isSent(change));
+    },
+    // The server has these Spots as they are here now
+    removedExpectedServerSpotTimestamps(state, action) {
+      action.payload.forEach(spotId => delete state.expectedServerTimestamps.spots[spotId]);
     },
     removedSampleSpotIdsToUpload(state, action) {
       state.sampleSpotIdsToUpload = state.sampleSpotIdsToUpload.filter(id => !action.payload.includes(id));
@@ -417,6 +436,7 @@ export const {
   doesBackupDirectoryExist,
   doesDownloadsDirectoryExist,
   movedSpotIdBetweenDatasets,
+  removedExpectedServerSpotTimestamps,
   removedSampleSpotIdsToUpload,
   removedSpotChangeUploaded,
   resetProjectState,

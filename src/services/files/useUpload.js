@@ -29,6 +29,7 @@ import {
   addedDataset,
   addedProjectFromServer,
   deletedSpotIdFromDataset,
+  removedExpectedServerSpotTimestamps,
   removedSampleSpotIdsToUpload,
   removedSpotChangeUploaded,
   setIsImageTransferring,
@@ -195,6 +196,7 @@ const useUpload = () => {
             === spot.properties.modified_timestamp)
           .map(spot => spot.properties.id);
         dispatch(removedSampleSpotIdsToUpload(uploadedSpotIds));
+        dispatch(removedExpectedServerSpotTimestamps(uploadedSpotIds));
         dispatch(setSpotsUploadedTimestamp(Date.now()));
         setUploadStatusMessage(`Finished uploading ${dataset.name} spots.`);
       }

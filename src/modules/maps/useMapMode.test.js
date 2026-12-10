@@ -24,7 +24,11 @@ const reducer = propagateModifiedTimestamps(
 
 // Loaded rather than dispatched, so the interval starts out saved and only what the test does marks anything modified
 const getPreloadedState = () => ({
-  project: {datasets: {12: {id: 12, modified_timestamp: 1, spotIds: [1]}}, project: {id: 1, modified_timestamp: 1}},
+  project: {
+    ...projectReducer(undefined, {type: 'init'}),
+    datasets: {12: {id: 12, modified_timestamp: 1, spotIds: [1]}},
+    project: {id: 1, modified_timestamp: 1},
+  },
   spot: {selectedSpot: {}, spots: {1: intervalBefore}},
 });
 

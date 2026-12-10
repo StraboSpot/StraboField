@@ -369,6 +369,30 @@ describe('sending Spots', () => {
     expect(mockServer.deleteDatasetSpot).not.toHaveBeenCalled();
   });
 
+  it('forgets what the server was expected to have of a Spot once it is sent, but not of one edited meanwhile',
+    async () => {
+      const {getHook, store} = renderHook();
+      // Rendered again before uploading, as the app is, so the upload sends the Spot as edited
+      const edit = value => ReactTestRenderer.act(() => {
+        store.dispatch(editedSpotProperties({field: 'notes', spotId: 1, value: value}));
+      });
+      await edit('Edited');
+      expect(Object.keys(store.getState().project.expectedServerTimestamps.spots)).toEqual(['1']);
+      await uploadDataset12(getHook);
+      expect(store.getState().project.expectedServerTimestamps.spots).toEqual({});
+
+      await edit('Edited again');
+      const nowSpy = jest.spyOn(Date, 'now');
+      mockServer.updateProjectDatasetsSpots.mockImplementation(async () => {
+        nowSpy.mockReturnValue(store.getState().spot.spots[1].properties.modified_timestamp + 1000);  // Later than sent
+        store.dispatch(editedSpotProperties({field: 'notes', spotId: 1, value: 'Edited mid-upload'}));
+        return {};
+      });
+      await uploadDataset12(getHook);
+      nowSpy.mockRestore();
+      expect(Object.keys(store.getState().project.expectedServerTimestamps.spots)).toEqual(['1']);
+    });
+
   // Emptied here, it still has the Spots other devices added there
   it('deletes nothing on the server for a dataset with no Spots here', async () => {
     const {getHook} = renderHook({});

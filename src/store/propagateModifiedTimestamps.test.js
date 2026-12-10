@@ -1,3 +1,5 @@
+import {Platform} from 'react-native';
+
 import {combineReducers, configureStore} from '@reduxjs/toolkit';
 
 import listenerMiddleware from './listenerMiddleware';
@@ -13,6 +15,7 @@ import projectReducer, {
   addedProjectStateFromDevice,
   addedTagToSelectedSpot,
   deletedDataset,
+  movedSpotIdBetweenDatasets,
   removedSampleSpotIdsToUpload,
   restoredSpotReferences,
   setReadOnlyDatasetsIds,
@@ -339,4 +342,48 @@ it('has every Spot action that is not a change made here listed', () => {
     .filter(([name, actionCreator]) => !actionCreator({}).meta?.timestamp && !actionsWithoutTimestamp.includes(name))
     .map(([name]) => name);
   expect(unlisted).toEqual([]);
+});
+
+// A sync tells a Spot changed only on the server from one changed on both sides by what the server is expected to have
+describe('recording the Spots changed here', () => {
+  it('keeps the timestamp a Spot had before its first change, through later ones', () => {
+    const edited = reducer(getState(), editedSpotProperties({field: 'notes', spotId: spotId, value: 'Sunny'}));
+    Date.now.mockReturnValue(NOW + 1000);
+    const editedAgain = reducer(edited, editedSpotProperties({field: 'notes', spotId: spotId, value: 'Windy'}));
+    expect(editedAgain.project.expectedServerTimestamps.spots).toEqual({[spotId]: OLD});
+  });
+
+  it('keeps null for a Spot made here', () => {
+    const newSpotId = 1756000000009;
+    const state = reducer(getState(), editedOrCreatedSpot(makeSpot(newSpotId)));
+    expect(state.project.expectedServerTimestamps.spots).toEqual({[newSpotId]: null});
+  });
+
+  it('keeps a deleted Spot', () => {
+    expect(reducer(getState(), deletedSpot(spotId)).project.expectedServerTimestamps.spots).toEqual({[spotId]: OLD});
+  });
+
+  it('keeps a Spot moved to another dataset, and none already in it', () => {
+    const state = reducer(getState(), movedSpotIdBetweenDatasets({spotIds: [spotId, spotInOtherDatasetId],
+      toDatasetId: 13}));
+    expect(state.project.expectedServerTimestamps.spots).toEqual({[spotId]: OLD});
+  });
+
+  // A drag holds back the dataset timestamps until it is saved, but its Spots have still changed
+  it('keeps a Spot changed during an interval drag', () => {
+    const state = reducer(getState(), editedOrCreatedSpots([makeSpot(spotId, {notes: 'Dragged'})],
+      {shouldPropagateTimestamps: false}));
+    expect(state.project.expectedServerTimestamps.spots).toEqual({[spotId]: OLD});
+  });
+
+  it('keeps nothing for Spots from the server', () => {
+    const state = reducer(getState(), addedSpotsFromServer([makeSpot(spotId, {modified_timestamp: NOW})]));
+    expect(state.project.expectedServerTimestamps.spots).toEqual({});
+  });
+
+  it('keeps nothing on the web, which saves each change as it is made', () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+    const state = reducer(getState(), editedSpotProperties({field: 'notes', spotId: spotId, value: 'Sunny'}));
+    expect(state.project.expectedServerTimestamps.spots).toEqual({});
+  });
 });

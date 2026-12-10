@@ -11,6 +11,7 @@ import projectSliceReducer, {
   migrateMemoTimestamps,
   movedSpotIdBetweenDatasets,
   PROJECT_STATE_RESTORED_ON_OPEN,
+  removedExpectedServerSpotTimestamps,
   removedSpotChangeUploaded,
   restoredSpotReferences,
   setActiveDatasets,
@@ -165,11 +166,14 @@ describe('Spot deletes and moves waiting to upload', () => {
       const state = {
         ...getDatasetsState(),
         deletedSpotsToUpload: [{datasetId: 13, spotId: 1}, {datasetId: 12, spotId: 2}],
+        // Deleted from 13, moved into it, in it, and in 12
+        expectedServerTimestamps: {spots: {1: 5, 2: 5, 3: 5, 1756000000003: 5, [spotId]: 5}},
         movedSpotsToUpload: [{datasetId: 13, spotId: 3}],
       };
-      const {deletedSpotsToUpload, movedSpotsToUpload} = reduce(state, action);
+      const {deletedSpotsToUpload, expectedServerTimestamps, movedSpotsToUpload} = reduce(state, action);
       expect(deletedSpotsToUpload).toEqual([{datasetId: 12, spotId: 2}]);
       expect(movedSpotsToUpload).toEqual([]);
+      expect(expectedServerTimestamps.spots).toEqual({2: 5, 3: 5, [spotId]: 5});
     });
 
   // Moved again while the first move was going up, the Spot still has its second move to send
@@ -179,6 +183,15 @@ describe('Spot deletes and moves waiting to upload', () => {
     expect(sentEarlier.movedSpotsToUpload).toEqual([{datasetId: 12, spotId: spotId}]);
     const sent = reduce(state, removedSpotChangeUploaded({datasetId: 12, spotId: spotId}));
     expect(sent.movedSpotsToUpload).toEqual([]);
+  });
+
+  // The server then has the Spot as it is here, gone or not
+  it('drops the record of a Spot once its delete or the Spot itself is sent', () => {
+    const state = {expectedServerTimestamps: {spots: {[spotId]: 5, [otherSpotId]: 5}}};
+    const deleteSent = reduce(state, removedSpotChangeUploaded({datasetId: 12, isDelete: true, spotId: spotId}));
+    expect(deleteSent.expectedServerTimestamps.spots).toEqual({[otherSpotId]: 5});
+    const spotSent = reduce(state, removedExpectedServerSpotTimestamps([otherSpotId]));
+    expect(spotSent.expectedServerTimestamps.spots).toEqual({[spotId]: 5});
   });
 });
 

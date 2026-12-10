@@ -84,7 +84,7 @@ it.each(PROJECT_STATE_RESTORED_ON_OPEN)('empties %s for an older save without it
   mockDevice.readFile.mockResolvedValue(getSavedFile({[field]: undefined}));
   const {getHook, store} = renderHook();
   await openSavedProject(getHook);
-  expect(store.getState().project[field]).toEqual([]);
+  expect(store.getState().project[field]).toEqual(projectReducer(undefined, {type: 'init'})[field]);
 });
 
 // Saves may be opened one after another just to look at them, so nothing syncs until the user picks one to work with
