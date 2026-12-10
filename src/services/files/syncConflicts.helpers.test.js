@@ -107,10 +107,21 @@ describe('merging a dataset changed on both sides', () => {
       expect(newRecords).toEqual({1: 40});
     });
 
+    // Kept over a conflict with no base at all, as when opened from the device: this device's copy is the one kept
+    it('counts every Spot here as changed with no base for the dataset', () => {
+      const {conflictSpotIds, spotIds, spotsToTake} = mergeDatasetSpots({
+        base: -Infinity, deletedSpotIds: [], expectedTimestamps: {}, localSpotIds: [1], movedSpots: [],
+        serverSpots: [makeSpot(1, 160), makeSpot(2, 180)], spots: {1: makeSpot(1, 50)},
+      });
+      expect(conflictSpotIds).toEqual(['1']);
+      expect(spotIds).toEqual([1, 2]);
+      expect(spotsToTake.map(spot => spot.properties.id)).toEqual([2]);
+    });
+
     it('keeps one made here since, but asks about one older that the server no longer has', () => {
       const {conflictSpotIds, newRecords, spotIds} = merge([[2000, 200, undefined], [500, 130, undefined]]);
       expect(conflictSpotIds).toEqual(['500']);
-      expect(spotIds).toEqual([2000]);
+      expect(spotIds).toEqual([2000, 500]);  // One in conflict stays as it is here until the user chooses
       expect(newRecords).toEqual({2000: null});
     });
   });

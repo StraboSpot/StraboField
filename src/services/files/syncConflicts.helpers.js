@@ -54,8 +54,9 @@ const isServerAsExpected = ({
 // Merges the server's copy of a dataset changed on both sides into this device's, Spot by Spot. A Spot changed on one
 // side only takes that side's copy; one changed on both is a conflict. Changed here means edited, made, deleted or
 // moved since the server last had it: what expectedTimestamps (the project's record) holds, or, for a Spot it has no
-// record of, edited since the dataset was last synced (base). Gives the Spots to take from the server, the dataset's
-// Spot ids after the merge, in this device's order with the server's new ones after, and the ids in conflict. Gives
+// record of, edited since the dataset was last synced (base). A base of -Infinity counts every Spot here as changed.
+// Gives the Spots to take from the server, the dataset's Spot ids after the merge, in this device's order with the
+// server's new ones after, and the ids in conflict, each kept as it is here. Gives
 // too, for each Spot kept as changed here with no record, what the server has of it (newRecords): once the server's
 // copy is the dataset's base, its timestamp no longer shows the Spot was changed here.
 export const mergeDatasetSpots = ({
@@ -86,12 +87,12 @@ export const mergeDatasetSpots = ({
       return;
     }
     const expectedTimestamp = expectedTimestamps[spotId];
+    // A Spot in conflict stays as it is here until the user chooses
+    if (localIds.has(spotId)) keptIds.add(spotId);
     if (!isServerAsExpected({base, expectedTimestamp, hasRecord, isDeleted, isMoved, localSpot, serverSpot, spotId})) {
       conflictSpotIds.push(spotId);
-      return;
     }
-    if (localIds.has(spotId)) keptIds.add(spotId);
-    if (!hasRecord) newRecords[spotId] = serverSpot?.properties.modified_timestamp ?? null;
+    else if (!hasRecord) newRecords[spotId] = serverSpot?.properties.modified_timestamp ?? null;
   });
   const newServerSpotIds = [...keptIds].filter(spotId => !localIds.has(spotId))
     .map(spotId => serverSpotsById.get(spotId).properties.id);
