@@ -15,7 +15,11 @@ import spotReducer, {editedOrCreatedSpots} from '../spots/spots.slice';
 
 jest.mock('../../services/device/useDeviceOrientation', () => () => ({unlockOrientation: () => {}}));
 
-const intervalBefore = {type: 'Feature', geometry: {type: 'Point', coordinates: [0, 0]}, properties: {id: 1}};
+const intervalBefore = {
+  type: 'Feature',
+  geometry: {type: 'Point', coordinates: [0, 0]},
+  properties: {id: 1, modified_timestamp: 1},
+};
 const intervalAfter = {...intervalBefore, geometry: {type: 'Point', coordinates: [0, 10]}};
 
 // As in the store, so a drag's timestamps are updated the way they are in the app
@@ -167,6 +171,14 @@ describe('confirmEndMapEditing', () => {
       const {getHook, store} = startDragging({hasMoved: true});
       await callConfirmEndMapEditing(getHook, UNSAVED_CHANGES_CHOICES.DISCARD);
       expect(getTimestamps(store)).toEqual({dataset: 1, project: 1});
+    });
+
+    // Tests run as iOS. A device used to save the intervals again after putting them back, which left them newer than
+    // their dataset, so they looked changed with no dataset change to send them.
+    it('puts the intervals back with the timestamps they had on Discard', async () => {
+      const {getHook, store} = startDragging({hasMoved: true});
+      await callConfirmEndMapEditing(getHook, UNSAVED_CHANGES_CHOICES.DISCARD);
+      expect(store.getState().spot.spots[1].properties.modified_timestamp).toBe(1);
     });
 
     it('ends a drag that moved nothing without asking', async () => {
