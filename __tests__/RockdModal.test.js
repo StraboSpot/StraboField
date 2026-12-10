@@ -11,6 +11,7 @@ const mockConvertSpot = jest.fn();
 const mockDeleteTempImagesFolder = jest.fn();
 const mockDispatch = jest.fn();
 const mockDoesDeviceDirExist = jest.fn();
+const mockDownloadImageAndSave = jest.fn();
 const mockPostCheckin = jest.fn();
 const mockPostImage = jest.fn();
 const mockResizeImageForUpload = jest.fn();
@@ -27,13 +28,17 @@ jest.mock('../src/modules/images/useImageThumbnails', () => () => ({
   areImageThumbnailsLoading: {},
   imageThumbnailURIs: {},
 }));
-jest.mock('../src/modules/spots/spots.slice', () => ({editedSpotProperties: jest.fn()}));
+jest.mock('../src/modules/spots/spots.slice', () => ({
+  editedSpotProperties: jest.fn(),
+  syncedSpotToRockd: spotId => ({payload: spotId, type: 'syncedSpotToRockd'}),
+}));
 jest.mock('../src/modules/user/userProfile.slice', () => ({
   setMacrostratToken: jest.fn(),
 }));
 jest.mock('../src/services/device/useDevice', () => () => ({
   deleteTempImagesFolder: mockDeleteTempImagesFolder,
   doesDeviceDirExist: mockDoesDeviceDirExist,
+  downloadImageAndSave: mockDownloadImageAndSave,
 }));
 jest.mock('../src/services/network/useServerRequests', () => () => ({
   convertSpotToMacrostrat: mockConvertSpot,
@@ -87,6 +92,7 @@ describe('RockdModal', () => {
     };
     mockConvertSpot.mockResolvedValue({spot_id: 10});
     mockDoesDeviceDirExist.mockResolvedValue(true);
+    mockDownloadImageAndSave.mockResolvedValue(false);
     mockPostCheckin.mockResolvedValue({success: {data: {checkin_id: 99, photos}}});
     mockPostImage.mockResolvedValue({success: {}});
     mockResizeImageForUpload.mockImplementation(async image => image);
@@ -126,7 +132,17 @@ describe('RockdModal', () => {
     expect(mockPostImage).not.toHaveBeenCalled();
   });
 
-  it('offers and sends only the images on this device', async () => {
+  it('gets an image missing from this device from StraboSpot before offering it', async () => {
+    mockDoesDeviceDirExist.mockImplementation(async uri => !uri.includes('2.jpg'));
+    mockDownloadImageAndSave.mockResolvedValue(true);
+
+    const renderer = await renderModal();
+
+    expect(mockDownloadImageAndSave).toHaveBeenCalledWith(2);
+    expect(renderer.root.findAllByType(ListItem.CheckBox)).toHaveLength(3);
+  });
+
+  it('offers and sends only the images it has, and says how many were not sent', async () => {
     mockDoesDeviceDirExist.mockImplementation(async uri => !uri.includes('2.jpg'));
 
     const renderer = await renderModal();
@@ -136,16 +152,35 @@ describe('RockdModal', () => {
 
     expect(convertedImageIds()).toEqual([3, 1]);
     expect(postedImages()).toEqual([['obs', 501], ['obs', 502]]);
+    expect(JSON.stringify(renderer.toJSON())).toContain('1 image is not on this device or on StraboSpot');
   });
 
-  it('checks in straight away with no images on this device, and says so', async () => {
+  it('checks in straight away with none of the images to be had, and says so', async () => {
     mockDoesDeviceDirExist.mockResolvedValue(false);
 
     const renderer = await renderModal();
 
     expect(convertedImageIds()).toEqual([]);
     expect(mockPostImage).not.toHaveBeenCalled();
-    expect(JSON.stringify(renderer.toJSON())).toContain('none were sent');
+    expect(JSON.stringify(renderer.toJSON())).toContain('3 images are not on this device or on StraboSpot');
+  });
+
+  it('marks the Spot as in step with Rockd once everything is sent', async () => {
+    const renderer = await renderModal();
+    await selectImage(renderer, 1);
+    await sendCheckIn();
+
+    expect(mockDispatch).toHaveBeenCalledWith({payload: 10, type: 'syncedSpotToRockd'});
+  });
+
+  it('does not mark the Spot as in step with Rockd while images are still to send', async () => {
+    mockPostImage.mockResolvedValueOnce({error: {message: 'Image too large'}});
+
+    const renderer = await renderModal();
+    await selectImage(renderer, 1);
+    await sendCheckIn();
+
+    expect(mockDispatch).not.toHaveBeenCalledWith({payload: 10, type: 'syncedSpotToRockd'});
   });
 
   it('checks in straight away for a Spot with no images', async () => {
@@ -154,7 +189,7 @@ describe('RockdModal', () => {
     const renderer = await renderModal();
 
     expect(mockPostCheckin).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(renderer.toJSON())).not.toContain('none were sent');
+    expect(JSON.stringify(renderer.toJSON())).not.toContain('not sent');
   });
 
   it('retries only the images not yet sent, without a second check-in', async () => {

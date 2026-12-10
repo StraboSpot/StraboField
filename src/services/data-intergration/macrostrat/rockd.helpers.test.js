@@ -1,5 +1,5 @@
 import {
-  buildCheckinUpdate, getPhotoRecord, getRemovedPhotos, getRockdCoverImageId, getRockdPhotos,
+  buildCheckinUpdate, getPhotoRecord, getRemovedPhotos, getRockdCoverImageId, getRockdPhotos, hasChangesNotInRockd,
 } from './rockd.helpers';
 
 const checkin = {
@@ -174,5 +174,22 @@ describe('getRockdCoverImageId', () => {
   it('takes the one image without an observation in a record kept before the cover was marked', () => {
     const unmarked = [{image_id: 'a', obs_id: null}, {image_id: 'b', obs_id: '7'}];
     expect(getRockdCoverImageId({properties: {rockd_checkin_id: 1, rockd_photos: unmarked}})).toBe('a');
+  });
+});
+
+describe('hasChangesNotInRockd', () => {
+  const spot = properties => ({properties: {rockd_checkin_id: 1, ...properties}});
+
+  it('is false once the Spot is as it was when last sent', () => {
+    expect(hasChangesNotInRockd(spot({modified_timestamp: 5, rockd_synced_timestamp: 5}))).toBe(false);
+  });
+
+  it('is true once the Spot is changed after it was sent, or when it was sent before the sync time was kept', () => {
+    expect(hasChangesNotInRockd(spot({modified_timestamp: 6, rockd_synced_timestamp: 5}))).toBe(true);
+    expect(hasChangesNotInRockd(spot({modified_timestamp: 6}))).toBe(true);
+  });
+
+  it('is false for a Spot not in Rockd', () => {
+    expect(hasChangesNotInRockd({properties: {modified_timestamp: 6}})).toBe(false);
   });
 });

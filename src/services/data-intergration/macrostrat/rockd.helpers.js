@@ -39,6 +39,13 @@ export const getRockdCoverImageId = (spot) => {
   return withoutObservation.length === 1 ? withoutObservation[0].image_id : undefined;
 };
 
+// A Spot with a check-in has changes Rockd doesn't have yet once it was changed after its last send or update. A Spot
+// sent before the sync time was kept has no record of it, so it may have changes too.
+export const hasChangesNotInRockd = spot => (
+  !!spot?.properties?.rockd_checkin_id
+  && !(spot.properties.rockd_synced_timestamp >= spot.properties.modified_timestamp)
+);
+
 // The Spot's record of its images in Rockd. A Spot sent before the record kept observation ids has only the image
 // ids, and one sent before that only a count of photos in Rockd, which were the Spot's first images. Neither says
 // which observation holds which image, so those images get no obs_id and are never deleted.

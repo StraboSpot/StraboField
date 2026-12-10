@@ -11,7 +11,7 @@ import ImageThumbnail from '../../../modules/images/ImageThumbnail';
 import {getLocalImageURI} from '../../../modules/images/imageURIs.helpers';
 import useImageSize from '../../../modules/images/useImageSize';
 import useImageThumbnails from '../../../modules/images/useImageThumbnails';
-import {editedSpotProperties} from '../../../modules/spots/spots.slice';
+import {editedSpotProperties, syncedSpotToRockd} from '../../../modules/spots/spots.slice';
 import {setMacrostratToken} from '../../../modules/user/userProfile.slice';
 import commonStyles from '../../../shared/common.styles';
 import {isEmpty, toError} from '../../../shared/helpers';
@@ -25,6 +25,7 @@ import useServerRequests from '../../network/useServerRequests';
 const STATUS_MESSAGES = {
   checkinMissing: 'Rockd has no check-in for this Spot in your account. It may have been deleted in Rockd.',
   converting: 'Converting spot to Rockd format...',
+  downloading: 'Getting the Spot\'s images from StraboSpot...',
   fetching: 'Getting the check-in from Rockd...',
   sending: 'Sending check-in to Rockd...',
   success: 'Successfully checked in to Rockd!',
@@ -34,7 +35,7 @@ const STATUS_MESSAGES = {
 
 const RockdModal = ({closeModal, isVisible}) => {
   const dispatch = useDispatch();
-  const {deleteTempImagesFolder, doesDeviceDirExist} = useDevice();
+  const {deleteTempImagesFolder, doesDeviceDirExist, downloadImageAndSave} = useDevice();
   const {resizeImageForUpload} = useImageSize();
   const {
     convertSpotToMacrostrat,
@@ -51,6 +52,7 @@ const RockdModal = ({closeModal, isVisible}) => {
   const [checkInStatus, setCheckInStatus] = React.useState('idle');
   const [availableImages, setAvailableImages] = React.useState([]);
   const [errorMessage, setErrorMessage] = React.useState('');
+  const [imagesNotSentCount, setImagesNotSentCount] = React.useState(0);
   const [pendingUploads, setPendingUploads] = React.useState(null);
   const [selectedImageId, setSelectedImageId] = React.useState(null);
   const [uploadProgress, setUploadProgress] = React.useState({current: 0, total: 0});
@@ -58,15 +60,17 @@ const RockdModal = ({closeModal, isVisible}) => {
   const {areImageThumbnailsLoading, imageThumbnailURIs} = useImageThumbnails({images: availableImages});
 
   const coverImage = availableImages.find(image => image.id === selectedImageId);
-  const isLoading = ['converting', 'fetching', 'sending', 'updating', 'uploading'].includes(checkInStatus);
+  const isLoading = ['converting', 'downloading', 'fetching', 'sending', 'updating', 'uploading'].includes(checkInStatus);
   const isCheckinMissing = checkInStatus === 'checkinMissing';
   const isSelectingImage = checkInStatus === 'selectingImage';
-  const successMessage = isEmpty(availableImages) && !isEmpty(selectedSpot?.properties?.images)
-    ? `${STATUS_MESSAGES.success} This Spot's images are not on this device, so none were sent.`
-    : STATUS_MESSAGES.success;
+  const imagesNotSentMessage = imagesNotSentCount === 1
+    ? ' 1 image is not on this device or on StraboSpot, so it was not sent.'
+    : ` ${imagesNotSentCount} images are not on this device or on StraboSpot, so they were not sent.`;
   const statusMessage = checkInStatus === 'uploading'
     ? `Sending image ${uploadProgress.current} of ${uploadProgress.total} to Rockd...`
-    : STATUS_MESSAGES[checkInStatus];
+    : ['success', 'updated'].includes(checkInStatus) && imagesNotSentCount > 0
+      ? STATUS_MESSAGES[checkInStatus] + imagesNotSentMessage
+      : STATUS_MESSAGES[checkInStatus];
 
   React.useEffect(() => {
     if (macrostratToken && selectedSpot && isVisible) {
@@ -124,7 +128,8 @@ const RockdModal = ({closeModal, isVisible}) => {
 
       const rockdPhotos = getRockdPhotos(selectedSpot, checkin);
       const sentImageIds = rockdPhotos.map(photo => photo.image_id);
-      const newImages = (await getImagesOnDevice()).filter(image => !sentImageIds.includes(image.id));
+      const newImages = await getImagesOnDevice(
+        (selectedSpot.properties.images ?? []).filter(image => !sentImageIds.includes(image.id)));
       const removedPhotos = getRemovedPhotos(rockdPhotos, checkin, selectedSpot.properties.images);
 
       console.log('RockdModal update CONVERTING');
@@ -161,6 +166,7 @@ const RockdModal = ({closeModal, isVisible}) => {
     dispatch(editedSpotProperties({field: 'rockd_checkin_id', value: null}));
     dispatch(editedSpotProperties({field: 'rockd_image_ids', value: null}));
     dispatch(editedSpotProperties({field: 'rockd_photos', value: null}));
+    dispatch(editedSpotProperties({field: 'rockd_synced_timestamp', value: null}));
     startNewCheckIn().catch(err => showError('RockdModal image lookup error', err));
   };
 
@@ -176,10 +182,20 @@ const RockdModal = ({closeModal, isVisible}) => {
         : handleCheckIn(coverImage)
   );
 
-  const getImagesOnDevice = async () => {
-    const images = selectedSpot.properties.images ?? [];
+  // An image not on this device, as on one the project was downloaded to without its images, is got from StraboSpot
+  // first. Those it doesn't have either are counted, to say they weren't sent.
+  const getImagesOnDevice = async (images) => {
     const areImagesOnDevice = await Promise.all(images.map(image => doesDeviceDirExist(getLocalImageURI(image.id))));
-    return images.filter((_, index) => areImagesOnDevice[index]);
+    const imagesOnDevice = [];
+    for (const [index, image] of images.entries()) {
+      if (areImagesOnDevice[index]) imagesOnDevice.push(image);
+      else {
+        setCheckInStatus('downloading');
+        if (await downloadImageAndSave(image.id)) imagesOnDevice.push(image);
+      }
+    }
+    setImagesNotSentCount(images.length - imagesOnDevice.length);
+    return imagesOnDevice;
   };
 
   // Each photo comes back with the type and id to post its image to, matched by local_id (<image id>.jpg)
@@ -211,7 +227,7 @@ const RockdModal = ({closeModal, isVisible}) => {
   const startNewCheckIn = async () => {
     setCheckInStatus('idle');
     setSelectedImageId(null);
-    const imagesOnDevice = await getImagesOnDevice();
+    const imagesOnDevice = await getImagesOnDevice(selectedSpot.properties.images ?? []);
     setAvailableImages(imagesOnDevice);
     if (isEmpty(imagesOnDevice)) handleCheckIn();
     else setCheckInStatus('selectingImage');
@@ -232,6 +248,8 @@ const RockdModal = ({closeModal, isVisible}) => {
         sent++;
       }
       setPendingUploads(null);
+      // Rockd has everything from the Spot now, so later edits are what it doesn't have
+      dispatch(syncedSpotToRockd(spotId));
       setCheckInStatus(doneStatus);
     }
     catch (err) {
@@ -303,8 +321,7 @@ const RockdModal = ({closeModal, isVisible}) => {
                 />
               )}
               <Text style={{fontSize: 16, textAlign: 'center'}}>
-                {checkInStatus === 'error' ? errorMessage
-                  : checkInStatus === 'success' ? successMessage : statusMessage}
+                {checkInStatus === 'error' ? errorMessage : statusMessage}
               </Text>
               {checkInStatus === 'error' && (
                 <OutlineButton onPress={handleRetry} title={'Retry'}/>
