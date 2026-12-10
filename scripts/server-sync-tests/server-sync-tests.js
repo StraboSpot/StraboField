@@ -638,6 +638,36 @@ const tests = {
         olderCopyCameBack: getSpotNotes(await getDatasetSpots(fromId), spotId) === 'older copy',
       };
     })],
+
+  // Upload This Copy, for a dataset deleted on the server: the dataset is made again, linked back to the project, and
+  // its Spots sent with the timestamps they have on the device, which are older than the delete
+  25: ['Putting back a deleted dataset with its Spots as they were before the delete', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, original, projectId}) => {
+      const [a, b, c] = makeSpotIds(3);
+      const saved = Date.now();
+      await sendWebSave(projectId, datasetId, saved, [makeSpot(a, saved, 'A'), makeSpot(b, saved, 'B')]);
+      const deleteRes = await request('DELETE', `/dataset/${datasetId}`);
+      const afterDelete = {
+        datasetExists: (await request('GET', `/dataset/${datasetId}`)).status === 200,
+        spotAExists: (await request('GET', `/feature/${a}`)).status === 200,
+      };
+      const putBack = Date.now();
+      const datasetRes = await request('POST', '/dataset', makeDataset(datasetId, putBack, 'put back'));
+      await request('POST', `/projectDatasets/${projectId}`, {id: datasetId});
+      // A and B as the device has them, from before the delete; C made after it
+      const spotsRes = await sendWebSave(projectId, datasetId, putBack,
+        [makeSpot(a, saved, 'A'), makeSpot(b, saved, 'B'), makeSpot(c, putBack, 'C')]);
+      const spots = await getDatasetSpots(datasetId);
+      return {
+        deleteStatus: deleteRes.status,
+        afterDelete,
+        datasetModifiedOnServer: datasetRes.json?.modified_on_server,
+        spotsStatus: spotsRes.status,
+        backInDataset: {a: getSpotNotes(spots, a) ?? 'missing', b: getSpotNotes(spots, b) ?? 'missing',
+          c: getSpotNotes(spots, c) ?? 'missing'},
+        datasetTimestamp: nameTimestamp((await getDataset(datasetId))?.modified_timestamp, {original, putBack, saved}),
+      };
+    })],
 };
 
 const main = async () => {

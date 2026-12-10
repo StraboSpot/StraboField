@@ -1,0 +1,26 @@
+{
+  "ranAt": "2026-12-10T01:47:11.217Z",
+  "testsRun": [
+    "25"
+  ],
+  "results": {
+    "25": {
+      "result": {
+        "deleteStatus": 204,
+        "afterDelete": {
+          "datasetExists": false,
+          "spotAExists": false
+        },
+        "datasetModifiedOnServer": true,
+        "spotsStatus": 201,
+        "backInDataset": {
+          "a": "A",
+          "b": "B",
+          "c": "C"
+        },
+        "datasetTimestamp": "putBack"
+      },
+      "title": "Putting back a deleted dataset with its Spots as they were before the delete"
+    }
+  }
+}
