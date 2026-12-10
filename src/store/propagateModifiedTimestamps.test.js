@@ -377,6 +377,25 @@ describe('recording the Spots changed here', () => {
     expect(state.project.expectedServerTimestamps.spots).toEqual({[spotId]: OLD});
   });
 
+  // Put back as it was, the Spot is the copy the server has again
+  it('drops the record of a Spot changed during an interval drag that is canceled', () => {
+    const dragged = reducer(getState(), editedOrCreatedSpots([makeSpot(spotId, {notes: 'Dragged'})],
+      {shouldPropagateTimestamps: false}));
+    const canceled = reducer(dragged, restoredIntervalDragSnapshot([makeSpot(spotId)]));
+    expect(canceled.project.expectedServerTimestamps.spots).toEqual({});
+  });
+
+  // Changed before the drag, it still has that change to send
+  it('keeps the record a Spot had before an interval drag that is canceled', () => {
+    const edited = reducer(getState(), editedSpotProperties({field: 'notes', spotId: spotId, value: 'Sunny'}));
+    const snapshot = [edited.spot.spots[spotId]];
+    Date.now.mockReturnValue(NOW + 1000);
+    const dragged = reducer(edited, editedOrCreatedSpots([makeSpot(spotId, {notes: 'Dragged'})],
+      {shouldPropagateTimestamps: false}));
+    const canceled = reducer(dragged, restoredIntervalDragSnapshot(snapshot));
+    expect(canceled.project.expectedServerTimestamps.spots).toEqual({[spotId]: OLD});
+  });
+
   it('keeps nothing for Spots from the server', () => {
     const state = reducer(getState(), addedSpotsFromServer([makeSpot(spotId, {modified_timestamp: NOW})]));
     expect(state.project.expectedServerTimestamps.spots).toEqual({});

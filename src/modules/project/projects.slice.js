@@ -4,7 +4,7 @@ import {DEFAULT_GEOLOGIC_TYPES, DEFAULT_RELATIONSHIP_TYPES} from './project.cons
 import {getNewId, isEmpty, isEqual, isSameId} from '../../shared/helpers';
 import {setNotebookPageVisible} from '../notebook-panel/notebook.slice';
 import {canMoveSpotIdsToDataset, isReadOnlyDatasetId, isSpotIdInDataset} from '../spots/spots.helpers';
-import {deletedSpot, deletedSpots} from '../spots/spots.slice';
+import {deletedSpot, deletedSpots, restoredIntervalDragSnapshot} from '../spots/spots.slice';
 import {
   deleteTemplateKey,
   getActiveTemplateList,
@@ -481,6 +481,15 @@ const projectSlice = createSlice({
     builder.addCase(deletedSpot, (state, action) => (
       removeDeletedSpotIds(state, [action.payload], action.meta.timestamp)));
     builder.addCase(deletedSpots, (state, action) => removeDeletedSpotIds(state, action.payload, action.meta.timestamp));
+    // A canceled interval drag puts its Spots back as they were, so the records the drag made go too: those holding the
+    // very timestamp a Spot is put back with. A record from before the drag holds an older one, as the change it records
+    // gave the Spot a newer timestamp, so it stays.
+    builder.addCase(restoredIntervalDragSnapshot, (state, action) => {
+      const records = state.expectedServerTimestamps.spots;
+      action.payload.forEach(({properties: {id, modified_timestamp}}) => {
+        if (records[id] === modified_timestamp) delete records[id];
+      });
+    });
   },
 });
 
