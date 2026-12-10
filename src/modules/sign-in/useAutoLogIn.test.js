@@ -6,7 +6,10 @@ import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
 import useAutoLogIn from './useAutoLogIn';
+import connectionsReducer from '../connections/connections.slice';
 import homeReducer from '../home/home.slice';
+import projectReducer from '../project/projects.slice';
+import userReducer from '../user/userProfile.slice';
 
 const mockSignIn = jest.fn();
 const mockInitializeDownload = jest.fn();
@@ -14,8 +17,32 @@ const mockInitializeDownload = jest.fn();
 jest.mock('./useSignIn', () => () => ({signIn: mockSignIn}));
 jest.mock('../../services/files/useDownload', () => () => ({initializeDownload: mockInitializeDownload}));
 
-const renderHook = () => {
-  const store = configureStore({reducer: combineReducers({home: homeReducer})});
+const SYNCED = 1762000000000;
+
+// What the browser saved from an earlier visit: the project open then, the user who opened it, and whether its dataset
+// has changes the server doesn't have yet
+const getSavedState = ({conflictedSpots = [], email = 'a@b.c', isChanged = false, projectId = 42} = {}) => {
+  const init = {type: 'init'};
+  const datasetTimestamp = isChanged ? SYNCED + 1 : SYNCED;
+  return {
+    connections: {...connectionsReducer(undefined, init), conflictedSpots: conflictedSpots,
+      lastSyncedDatasetTimestamps: {12: SYNCED}},
+    project: {...projectReducer(undefined, init), datasets: {12: {id: 12, modified_timestamp: datasetTimestamp}},
+      project: projectId ? {id: projectId} : {}},
+    user: {...userReducer(undefined, init), email: email},
+  };
+};
+
+const renderHook = (savedState = getSavedState()) => {
+  const store = configureStore({
+    preloadedState: savedState,
+    reducer: combineReducers({
+      connections: connectionsReducer,
+      home: homeReducer,
+      project: projectReducer,
+      user: userReducer,
+    }),
+  });
   let hookApi;
   const Probe = () => {
     hookApi = useAutoLogIn();
@@ -121,6 +148,46 @@ describe('useAutoLogIn', () => {
     openUrl('?projectid=42');
     await expect(renderHook().autoLogIn()).rejects.toThrow('Credentials not found.');
     expect(mockSignIn).not.toHaveBeenCalled();
+  });
+
+  // A reload downloads the project again unless that would put the server's copy over changes the server doesn't have
+  describe('a reload of a project saved in this browser', () => {
+    const autoLogInTo = (projectId, savedState) => {
+      openUrl(`?credentials=${Base64.encode('a@b.c*****pass')}&projectid=${projectId}`);
+      return renderHook(savedState).autoLogIn();
+    };
+
+    it('keeps the saved copy when it has changes not yet sent', async () => {
+      await autoLogInTo(42, getSavedState({isChanged: true}));
+      expect(mockSignIn).toHaveBeenCalledWith('a@b.c', 'pass');
+      expect(mockInitializeDownload).not.toHaveBeenCalled();
+    });
+
+    it('keeps the saved copy when a Spot of it is in conflict, waiting for the user', async () => {
+      await autoLogInTo(42, getSavedState({conflictedSpots: [{datasetId: 12, serverSpot: null, spotId: 5}]}));
+      expect(mockInitializeDownload).not.toHaveBeenCalled();
+    });
+
+    it('downloads the project again when everything saved is on the server', async () => {
+      await autoLogInTo(42, getSavedState());
+      expect(mockInitializeDownload).toHaveBeenCalledWith({id: '42'}, Base64.encode('a@b.c:pass'));
+    });
+
+    it('downloads the project asked for when another one was saved', async () => {
+      await autoLogInTo(7, getSavedState({isChanged: true}));
+      expect(mockInitializeDownload).toHaveBeenCalledWith({id: '7'}, Base64.encode('a@b.c:pass'));
+    });
+
+    // Another user's changes can't be sent with this user's login
+    it('downloads the project again when another user saved it', async () => {
+      await autoLogInTo(42, getSavedState({email: 'other@b.c', isChanged: true}));
+      expect(mockInitializeDownload).toHaveBeenCalled();
+    });
+
+    it('downloads the project when none was saved', async () => {
+      await autoLogInTo(42, getSavedState({projectId: null}));
+      expect(mockInitializeDownload).toHaveBeenCalled();
+    });
   });
 
   it('passes on a failed sign-in', async () => {

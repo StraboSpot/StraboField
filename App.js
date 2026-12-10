@@ -24,8 +24,6 @@ import uiStyles from './src/shared/ui/ui.styles';
 import {persistor, store} from './src/store/ConfigureStore';
 import config from './src/utils/config';
 
-let didInit = false;
-
 // Web resolves @sentry/react-native to src/web/stubs/sentry.web.js, which is @sentry/react. It shares these
 // options but none of the native ones below, and has no build number to report as dist.
 const sentryOptions = {
@@ -86,14 +84,10 @@ const onBeforeLift = async () => {
   await installGlyphs();
 };
 
+// The web keeps what it saved too, so a reload still has the changes not yet sent (useAutoLogIn decides whether a load
+// keeps them or downloads the project again)
 const App = () => {
-
-  if (Platform.OS === 'web' && !didInit) {
-    console.count('Rendering App...');
-    persistor.purge(); // Use this to clear persistStore completely
-  }
-  else console.log('Rendering App...');
-  didInit = true;
+  console.log('Rendering App...');
 
   return (
     <SafeAreaProvider>

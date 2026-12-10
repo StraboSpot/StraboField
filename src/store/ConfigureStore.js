@@ -1,3 +1,5 @@
+import {Platform} from 'react-native';
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {combineReducers, configureStore} from '@reduxjs/toolkit';
 import {createLogger} from 'redux-logger';
@@ -153,12 +155,18 @@ const mapConfig = {
   ],
 };
 
+// A web browser saved the project and its Spots before the web sent its changes through the sync too, so the copy
+// there has no record of what went up: each change was sent as it was made, but every dataset changed looks unsent.
+// Kept, it would be merged with the server's copy and show conflicts for changes already there, so it starts empty,
+// and the project is downloaded again as it always was before. Once, as what is saved from then on is a later version.
+const dropWebSaveFromBeforeSync = state => (Platform.OS === 'web' ? {} : state);
+
 // A project restored from the device bypasses normalizeProject, so memos are renamed here instead. This must
 // not throw: redux-persist answers a failed migration by rehydrating the slice with undefined, and on this app
 // the device copy is the source of truth, so that loses the project - silently, since it only logs the error
 // outside production. Handing back the untouched state costs nothing by comparison; memos then sort by a
 // field they do not have yet until each is next saved, which writes the new name anyway.
-const projectMigrations = {
+export const projectMigrations = {
   1: (state) => {
     try {
       const memos = state?.project?.reports;
@@ -172,21 +180,28 @@ const projectMigrations = {
   },
   // The upload now asks the server which image files are older, so the list of redrawn images is no longer kept
   2: ({changedImageIds, ...state}) => state,
+  3: dropWebSaveFromBeforeSync,
 };
 
 const projectConfig = {
   key: 'project',
-  version: 2,
+  version: 3,
   storage: AsyncStorage,
   blacklist: ['isImageTransferring'],
   migrate: createMigrate(projectMigrations, {debug: false}),
   timeout: null,
 };
 
+export const spotsMigrations = {
+  1: dropWebSaveFromBeforeSync,
+};
+
 const spotsConfig = {
   key: 'spot',
+  version: 1,
   storage: AsyncStorage,
   blacklist: ['selectedAttributes'],
+  migrate: createMigrate(spotsMigrations, {debug: false}),
   timeout: null,
 };
 

@@ -26,6 +26,19 @@ export const selectPendingUploadDatasetIds = createSelector(
     .map(([id]) => id),
 );
 
+// Whether the project has changes still to go up that a sync can send: not those of a dataset in conflict, which wait
+// for the user
+export const hasChangesToSend = (state) => {
+  const {conflictedDatasetIds, isProjectSyncNeeded} = state.connections;
+  const isConflicted = id => conflictedDatasetIds.some(conflictedId => String(conflictedId) === String(id));
+  return isProjectSyncNeeded || state.project.deletedDatasetIdsToUpload.length > 0
+    || selectPendingUploadDatasetIds(state).some(id => !isConflicted(id));
+};
+
+// Whether anything here is not on the server yet: changes to send, or ones in conflict waiting for the user
+export const hasUnsentChanges = state => hasChangesToSend(state) || state.connections.conflictedDatasetIds.length > 0
+  || state.connections.conflictedSpots.length > 0;
+
 // Route one server dataset: one whose server copy has moved off its base (none, when not on this device) is a conflict
 // with a pending local edit and a safe pull without one; otherwise it's in sync. Comparing to the base, rather than a
 // plain > check, catches both edit orderings and tolerates clock skew.

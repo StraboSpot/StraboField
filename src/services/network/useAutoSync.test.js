@@ -8,6 +8,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import useAutoSync from './useAutoSync';
 import {PROJECT_SAVE_STATUS} from '../../modules/connections/connections.constants';
 import connectionsReducer, {
+  clearProjectSyncNeeded,
   setManualSyncRequested,
   setProjectSyncNeeded,
 } from '../../modules/connections/connections.slice';
@@ -174,15 +175,36 @@ it('runs a Sync Now asked for during a sync once that sync ends', async () => {
 
 // The web has no other way to save a change to the server, so it syncs on its own after each, auto sync on or off
 describe('on the web', () => {
+  // The tests run without a DOM, so the page's listeners are kept here
+  let pageListeners;
   beforeEach(() => {
     jest.useFakeTimers();
     jest.replaceProperty(Platform, 'OS', 'web');
     mockToastShow.mockClear();
+    pageListeners = {};
+    global.window.addEventListener = (type, listener) => {
+      pageListeners[type] = listener;
+    };
+    global.window.removeEventListener = (type) => {
+      delete pageListeners[type];
+    };
   });
   afterEach(() => {
     jest.restoreAllMocks();
     jest.useRealTimers();
   });
+  // Only once every test has unmounted, which the afterEach at the top does after this block's own
+  afterAll(() => {
+    delete global.window.addEventListener;
+    delete global.window.removeEventListener;
+  });
+
+  // What leaving the page does, and whether the page asked first
+  const leavePage = () => {
+    const event = {preventDefault: jest.fn()};
+    pageListeners.beforeunload(event);
+    return event.preventDefault.mock.calls.length > 0;
+  };
 
   const advance = ms => ReactTestRenderer.act(async () => {
     await jest.advanceTimersByTimeAsync(ms);
@@ -246,6 +268,35 @@ describe('on the web', () => {
     await change();
     await advance(1500);
     expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+  });
+
+  // The next page opened can be another project, which downloads over what is still to go up
+  it('asks before the page is left while a change is still to go up, and not once it has', async () => {
+    await renderHook({syncFrequency: 0});
+    expect(leavePage()).toBe(false);
+    await change();
+    expect(leavePage()).toBe(true);
+    mockUpload.uploadProject.mockImplementation(() => mockStore.dispatch(clearProjectSyncNeeded()));
+    await advance(1500);
+    expect(leavePage()).toBe(false);
+  });
+
+  // A sync runs as the page opens, and the server is asked what changed whether or not anything is to go up
+  it('doesn\'t ask before the page is left during a sync with nothing to send', async () => {
+    let endSync;
+    mockUpload.classifyServerDatasets.mockImplementationOnce(() => new Promise((resolve) => {
+      endSync = () => resolve({conflictIds: [], mergedIds: [], toPull: []});
+    }));
+    await renderHook({syncFrequency: 0});
+    expect(leavePage()).toBe(false);
+    await ReactTestRenderer.act(async () => endSync());
+  });
+
+  it('stops listening once closed', async () => {
+    await renderHook({syncFrequency: 0});
+    ReactTestRenderer.act(() => renderer.unmount());
+    expect(pageListeners.beforeunload).toBeUndefined();
+    await renderHook({syncFrequency: 0});  // For the unmount after each test
   });
 });
 

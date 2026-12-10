@@ -18,7 +18,7 @@ import {MapEditContext} from '../../modules/maps/MapEditContext';
 import {setIsImageTransferring} from '../../modules/project/projects.slice';
 import {toError} from '../../shared/helpers';
 import {store} from '../../store/ConfigureStore';
-import {selectPendingUploadDatasetIds} from '../files/syncConflicts.helpers';
+import {hasChangesToSend, selectPendingUploadDatasetIds} from '../files/syncConflicts.helpers';
 import useDownload, {isDownloadRunning} from '../files/useDownload';
 import useUpload, {isManualUploadRunning} from '../files/useUpload';
 import useUploadImages from '../files/useUploadImages';
@@ -27,15 +27,6 @@ import useUploadImages from '../files/useUploadImages';
 // going up as one, and one that fails is tried again later and later, then every minute
 const WEB_SYNC_DELAY_MS = 1500;
 const WEB_RETRY_DELAYS_MS = [5000, 15000, 60000];
-
-// Whether the project has changes still to go up that a sync can send: not those of a dataset in conflict, which wait
-// for the user
-const hasChangesToSend = (state) => {
-  const {conflictedDatasetIds, isProjectSyncNeeded} = state.connections;
-  const isConflicted = id => conflictedDatasetIds.some(conflictedId => String(conflictedId) === String(id));
-  return isProjectSyncNeeded || state.project.deletedDatasetIdsToUpload.length > 0
-    || selectPendingUploadDatasetIds(state).some(id => !isConflicted(id));
-};
 
 const useAutoSync = () => {
   /* Data Hooks */
@@ -223,6 +214,20 @@ const useAutoSync = () => {
   }, [isProjectSyncNeeded, projectTimestamp]);
 
   useEffect(() => () => clearTimeout(webSyncTimerRef.current), []);
+
+  // Web only: closing the tab or leaving the page while changes are still to go up asks first, as they may not be found
+  // again: the next page opened can be another project, which downloads over them. The browser words the question.
+  // Changes going up count as still to go up until the server has them, so a sync with nothing to send never asks.
+  useEffect(() => {
+    if (!isWeb) return;
+    const warnOfUnsentChanges = (event) => {
+      if (!hasChangesToSend(store.getState())) return;
+      event.preventDefault();
+      event.returnValue = '';  // Older browsers ask only when this is set
+    };
+    window.addEventListener('beforeunload', warnOfUnsentChanges);
+    return () => window.removeEventListener('beforeunload', warnOfUnsentChanges);
+  }, []);
 
   // Sync on reconnect
   useEffect(() => {
