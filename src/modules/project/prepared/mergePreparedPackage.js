@@ -91,13 +91,16 @@ export const mergePreparedPackage = (current, packageData, timestamp = Date.now(
   const packageSpots = packageData.spotsDb || {};
   const packageCustomMaps = packageData.otherMapsDb || {};
   const packageOfflineMaps = packageData.mapNamesDb || {};
-  const countNew = (existing, incoming) => Object.keys(incoming).filter(id => !existing[id]).length;
+  const getNewIds = (existing, incoming) => Object.keys(incoming).filter(id => !existing[id]);
+  const addedSpotIds = getNewIds(spots, packageSpots);
 
   return {
+    // The ids of the package's Spots the student's copy didn't have
+    addedSpotIds: addedSpotIds,
     counts: {
-      customMaps: countNew(customMaps, packageCustomMaps),
-      offlineMaps: countNew(offlineMaps, packageOfflineMaps),
-      spots: countNew(spots, packageSpots),
+      customMaps: getNewIds(customMaps, packageCustomMaps).length,
+      offlineMaps: getNewIds(offlineMaps, packageOfflineMaps).length,
+      spots: addedSpotIds.length,
       tags: addedTagCount,
     },
     customMaps: {...customMaps, ...packageCustomMaps},

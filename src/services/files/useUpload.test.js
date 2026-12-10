@@ -13,12 +13,19 @@ import connectionsReducer, {
 } from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import projectReducer, {
+  addedDatasets,
   addedProjectFromServer,
   deletedDataset,
   mergedDatasetFromServer,
   movedSpotIdBetweenDatasets,
+  recordedNewSpots,
 } from '../../modules/project/projects.slice';
-import spotReducer, {addedSpotsFromServer, deletedSpot, editedSpotProperties} from '../../modules/spots/spots.slice';
+import spotReducer, {
+  addedSpotsFromDevice,
+  addedSpotsFromServer,
+  deletedSpot,
+  editedSpotProperties,
+} from '../../modules/spots/spots.slice';
 import listenerMiddleware from '../../store/listenerMiddleware';
 import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps';
 
@@ -575,6 +582,21 @@ describe('sending Spots', () => {
       nowSpy.mockRestore();
       expect(Object.keys(store.getState().project.expectedServerTimestamps.spots)).toEqual(['1']);
     });
+
+  // Added as useImport adds a prepared package's: Spot 2 was made at 3, before the dataset was last synced at 4
+  it('sends a Spot added from a prepared package though it is older than the dataset\'s last sync', async () => {
+    const {getHook, store} = renderHook();
+    ReactTestRenderer.act(() => {
+      const {project, spot} = store.getState();
+      store.dispatch(addedSpotsFromDevice({...spot.spots, 2: makeSpot(2, 3)}));
+      store.dispatch(addedDatasets({...project.datasets, 12: {...project.datasets[12], modified_timestamp: 6,
+        spotIds: [1, 2]}}));
+      store.dispatch(recordedNewSpots(['2']));
+    });
+    await uploadDataset12(getHook);
+    const {project} = mockServer.updateProjectDatasetsSpots.mock.calls[0][0];
+    expect(project.datasets[0].spots.features.map(spot => spot.properties.id)).toEqual([1, 2]);
+  });
 
   // Emptied here, it still has the Spots other devices added there
   it('deletes nothing on the server for a dataset with no Spots here', async () => {

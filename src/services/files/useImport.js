@@ -25,6 +25,7 @@ import {
   addedDatasets,
   addedProject,
   addedProjectStateFromDevice,
+  recordedNewSpots,
   setActiveDatasets,
 } from '../../modules/project/projects.slice';
 import {addedSpotsFromDevice} from '../../modules/spots/spots.slice';
@@ -320,6 +321,9 @@ const useImport = () => {
     dispatch(addedDatasets(merged.datasets));
     dispatch(addedProject(merged.project));
     dispatch(addedCustomMapsFromBackup(merged.customMaps));
+    // A sync sends a Spot only when it is recorded or newer than its dataset's last sync, and a package's Spots can be
+    // older than that
+    dispatch(recordedNewSpots(merged.addedSpotIds));
     // Dispatched as loads, so nothing above was flagged, but this is a change the student has to save and upload. The
     // datasets the merge added or changed have new timestamps, so they count as changes to upload without being flagged.
     dispatch(setProjectSyncNeeded());

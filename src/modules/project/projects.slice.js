@@ -331,6 +331,14 @@ const projectSlice = createSlice({
     keptDeviceSpots(state, action) {
       Object.assign(state.expectedServerTimestamps.spots, action.payload);
     },
+    // Spots new to this project that weren't made here, such as a prepared package's, whose timestamps say when they
+    // were made, not when they arrived. Each is recorded as one the server doesn't have, so a sync sends it however old
+    // it is. A Spot already recorded keeps its record. [spotId]
+    recordedNewSpots(state, action) {
+      action.payload.forEach((spotId) => {
+        if (!(spotId in state.expectedServerTimestamps.spots)) state.expectedServerTimestamps.spots[spotId] = null;
+      });
+    },
     // The server's copies of Spots in conflict kept over this device's, which the spot slice takes: each Spot goes back
     // to the dataset the server has it in, or out of every dataset when the server no longer has it, and what was
     // changed, deleted or moved here is no longer to go up. [{datasetId, isOnServer, spotId}]
@@ -503,6 +511,7 @@ export const {
   mergedDatasetFromServer,
   movedSpotIdBetweenDatasets,
   propagatedChanges,
+  recordedNewSpots,
   removedDatasetDeleteUploaded,
   removedExpectedServerSpotTimestamps,
   removedSampleSpotIdsToUpload,

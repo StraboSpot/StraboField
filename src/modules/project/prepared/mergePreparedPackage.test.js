@@ -56,6 +56,7 @@ describe('mergePreparedPackage', () => {
     expect(merged.datasets[5].spotIds).toEqual([10, 20]);
     expect(merged.datasets[5].modified_timestamp).toBe(1234);
     expect(merged.datasets[6].name).toBe('Instructor');
+    expect(merged.addedSpotIds).toEqual(['20']);
   });
 
   it('appends new tags and keeps the student\'s values and tagged Spots on a tag both have', () => {

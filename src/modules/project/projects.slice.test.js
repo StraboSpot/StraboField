@@ -12,6 +12,7 @@ import projectSliceReducer, {
   migrateMemoTimestamps,
   movedSpotIdBetweenDatasets,
   PROJECT_STATE_RESTORED_ON_OPEN,
+  recordedNewSpots,
   removedDatasetDeleteUploaded,
   removedExpectedServerSpotTimestamps,
   removedSpotChangeUploaded,
@@ -231,6 +232,23 @@ describe('mergedDatasetFromServer', () => {
     const state = merge({}, {id: 12, modified_timestamp: 10, spotIds: [spotId, otherSpotId, 1756000000003]});
     expect(state.datasets[13].spotIds).toEqual([]);
     expect(state.datasets[13].modified_timestamp).toBe(1);
+  });
+});
+
+// A prepared package's Spots, which the server doesn't have yet however old they are
+describe('recordedNewSpots', () => {
+  it('records each Spot as one the server doesn\'t have, changing no timestamp', () => {
+    const state = projectReducer(getDatasetsState(), recordedNewSpots([String(spotId)]));
+    expect(state.expectedServerTimestamps.spots).toEqual({[spotId]: null});
+    expect(state.datasets[12].modified_timestamp).toBe(1);
+    expect(state.project.modified_timestamp).toBe(1);
+  });
+
+  // Deleted here and added back by the package, it still has the server's copy to go by
+  it('keeps the record a Spot already has', () => {
+    const state = projectReducer({...getDatasetsState(), expectedServerTimestamps: {spots: {[spotId]: 5}}},
+      recordedNewSpots([String(spotId)]));
+    expect(state.expectedServerTimestamps.spots).toEqual({[spotId]: 5});
   });
 });
 
