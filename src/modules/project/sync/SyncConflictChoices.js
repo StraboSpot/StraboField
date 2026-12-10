@@ -5,7 +5,8 @@ import {Button, Icon} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
 import syncConflictStyles from './syncConflict.styles';
-import SyncConflictComparison from './SyncConflictComparison';
+import SyncConflictComparison, {SpotConflictComparison} from './SyncConflictComparison';
+import useSpotConflicts from './useSpotConflicts';
 import useDownload from '../../../services/files/useDownload';
 import useUpload from '../../../services/files/useUpload';
 import commonStyles from '../../../shared/common.styles';
@@ -19,31 +20,46 @@ import {BACKUP_ICON_NAMES, ICON_TYPE} from '../backup/backup.constants';
 import useDeleteDataset from '../datasets/useDeleteDataset';
 import useProject from '../useProject';
 
-// Each dataset in conflict with Keep Device and Keep Server, shown by Resolve Conflicts and by an upload that found
-// conflicts before sending anything. onLastResolved runs once there are none left.
-const SyncConflictChoices = ({onLastResolved}) => {
+// Each dataset in conflict, kept whole, and each Spot in conflict, under its dataset, with Keep Device and Keep Server,
+// shown by Resolve Conflicts and by an upload that found conflicts before sending anything. onLastResolved runs once
+// there are none left. onSpotsChosen runs on each choice for Spots, which changes only this device.
+const SyncConflictChoices = ({onLastResolved, onSpotsChosen = () => {}}) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
   const conflictedDatasetIds = useSelector(state => state.connections.conflictedDatasetIds);
+  const conflictedSpots = useSelector(state => state.connections.conflictedSpots);
   const datasets = useSelector(state => state.project.datasets);
+  const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
+  const spots = useSelector(state => state.spot.spots);
 
   const {deleteDataset, getDatasetDeleteCheck} = useDeleteDataset();
   const isConnectionAvailable = useIsConnectionAvailable();
   const {keepServerConflict} = useDownload();
   const {isReadOnlyDataset} = useProject();
+  const {keepDeviceSpots, keepServerSpots} = useSpotConflicts();
   const {keepDeviceConflict} = useUpload();
 
   /* Derived Variables */
 
-  // Total conflicts across all datasets, so we know when the last one is resolved. The project never
-  // conflicts (the server merges project-level data), so only datasets appear here.
-  const conflictCount = conflictedDatasetIds.length;
+  // Every choice left, datasets and Spots, so we know when the last one is made. The project never conflicts (the
+  // server merges project-level data).
+  const conflictCount = conflictedDatasetIds.length + conflictedSpots.length;
+  // The Spots in conflict by the dataset they are in, in the order found
+  const spotConflictsByDataset = conflictedSpots.reduce((groups, conflict) => {
+    const group = groups.find(({datasetId}) => String(datasetId) === String(conflict.datasetId));
+    if (group) group.conflicts.push(conflict);
+    else groups.push({conflicts: [conflict], datasetId: conflict.datasetId});
+    return groups;
+  }, []);
 
   /* Local State */
 
   // Id currently being resolved, so we can disable that row's buttons and show a spinner.
   const [resolvingId, setResolvingId] = useState(null);
+  // Each choice waits for one being made, and for a running sync, which can still find more conflicts and is sending
+  // what a dataset's choice would send
+  const isChoiceBlocked = !!resolvingId || isAutoSyncing;
 
   /* Event Handlers */
 
@@ -61,6 +77,14 @@ const SyncConflictChoices = ({onLastResolved}) => {
     finally {
       setResolvingId(null);
     }
+  };
+
+  // Changes only this device, with the server's copy the merge kept, so it needs no connection and nothing to wait for
+  const handleResolveSpots = (conflicts, keep) => {
+    if (keep === 'device') keepDeviceSpots(conflicts);
+    else keepServerSpots(conflicts);
+    onSpotsChosen();
+    if (conflictCount <= conflicts.length) onLastResolved();
   };
 
   /* Logic Helpers */
@@ -96,6 +120,79 @@ const SyncConflictChoices = ({onLastResolved}) => {
     return choice !== 'cancel';
   };
 
+  /* Render Functions */
+
+  const renderDatasetDivider = datasetId => (
+    <SectionDivider
+      dividerText={'Dataset: ' + (datasets[datasetId]?.name || datasetId)}
+      leftIcon={<Icon color={WARNING_COLOR} name={BACKUP_ICON_NAMES.CONFLICT} size={18} type={ICON_TYPE}/>}
+    />
+  );
+
+  // Keep Device and Keep Server, each under the column of the copy it keeps
+  const renderChoiceButtons = ({isDisabled, onKeepDevice, onKeepServer, titleEnd = ''}) => (
+    <View style={[syncConflictStyles.columnsRow, styles.buttonRow]}>
+      <View style={syncConflictStyles.labelCell}/>
+      <View style={syncConflictStyles.buttonCell}>
+        <Button
+          buttonStyle={styles.button}
+          disabled={isDisabled}
+          onPress={onKeepDevice}
+          title={'Keep Device' + titleEnd}
+          titleStyle={styles.buttonTitle}
+          type={'outline'}
+        />
+      </View>
+      <View style={syncConflictStyles.buttonCell}>
+        <Button
+          buttonStyle={styles.button}
+          disabled={isDisabled}
+          onPress={onKeepServer}
+          title={'Keep Server' + titleEnd}
+          titleStyle={styles.buttonTitle}
+          type={'outline'}
+        />
+      </View>
+    </View>
+  );
+
+  const renderDatasetConflict = (id) => {
+    const isResolving = String(resolvingId) === String(id);
+    return (
+      <View key={id}>
+        {renderDatasetDivider(id)}
+        <SyncConflictComparison datasetId={id}/>
+        {isResolving ? (
+          <View style={styles.resolvingRow}>
+            <ActivityIndicator color={PRIMARY_ACCENT_COLOR} size={'small'}/>
+            <Text style={[commonStyles.listItemTitle, {paddingLeft: 8}]}>Resolving…</Text>
+          </View>
+        )
+          : renderChoiceButtons({
+            isDisabled: isChoiceBlocked || !isConnectionAvailable,
+            onKeepDevice: () => handleResolve(id, 'device'),
+            onKeepServer: () => handleResolve(id, 'server'),
+          })}
+      </View>
+    );
+  };
+
+  const renderSpotConflicts = ({conflicts, datasetId}) => (
+    <View key={'spots-' + datasetId}>
+      {renderDatasetDivider(datasetId)}
+      {conflicts.map(conflict => (
+        <View key={conflict.spotId}>
+          <SpotConflictComparison deviceSpot={spots[conflict.spotId] ?? null} serverSpot={conflict.serverSpot}/>
+          {renderChoiceButtons({
+            isDisabled: isChoiceBlocked,
+            onKeepDevice: () => handleResolveSpots([conflict], 'device'),
+            onKeepServer: () => handleResolveSpots([conflict], 'server'),
+          })}
+        </View>
+      ))}
+    </View>
+  );
+
   /* View */
 
   return (
@@ -104,52 +201,21 @@ const SyncConflictChoices = ({onLastResolved}) => {
         These items were changed on both this device and the server. Choose which copy to keep for each.
         The copy you don't keep will be overwritten.
       </Text>
-      {/* Either choice goes to the server */}
-      {!isConnectionAvailable && conflictCount > 0 && <ConnectionRequiredMessage actionText={'resolve conflicts'}/>}
-      {conflictedDatasetIds.map((id) => {
-        const isResolving = String(resolvingId) === String(id);
-        return (
-          <View key={id}>
-            <SectionDivider
-              dividerText={'Dataset: ' + (datasets[id]?.name || id)}
-              leftIcon={<Icon color={WARNING_COLOR} name={BACKUP_ICON_NAMES.CONFLICT} size={18} type={ICON_TYPE}/>}
-            />
-            <SyncConflictComparison datasetId={id}/>
-            {isResolving ? (
-              <View style={styles.resolvingRow}>
-                <ActivityIndicator color={PRIMARY_ACCENT_COLOR} size={'small'}/>
-                <Text style={[commonStyles.listItemTitle, {paddingLeft: 8}]}>Resolving…</Text>
-              </View>
-            )
-              : (
-                // Each under the column of the copy it keeps
-                <View style={[syncConflictStyles.columnsRow, styles.buttonRow]}>
-                  <View style={syncConflictStyles.labelCell}/>
-                  <View style={syncConflictStyles.buttonCell}>
-                    <Button
-                      buttonStyle={styles.button}
-                      disabled={!!resolvingId || !isConnectionAvailable}
-                      onPress={() => handleResolve(id, 'device')}
-                      title={'Keep Device'}
-                      titleStyle={styles.buttonTitle}
-                      type={'outline'}
-                    />
-                  </View>
-                  <View style={syncConflictStyles.buttonCell}>
-                    <Button
-                      buttonStyle={styles.button}
-                      disabled={!!resolvingId || !isConnectionAvailable}
-                      onPress={() => handleResolve(id, 'server')}
-                      title={'Keep Server'}
-                      titleStyle={styles.buttonTitle}
-                      type={'outline'}
-                    />
-                  </View>
-                </View>
-              )}
-          </View>
-        );
+      {/* Keeping either copy of a whole dataset goes to the server; a Spot's changes this device, and syncs after */}
+      {!isConnectionAvailable && conflictedDatasetIds.length > 0 && (
+        <ConnectionRequiredMessage actionText={'resolve conflicts'}/>
+      )}
+      {isAutoSyncing && conflictCount > 0 && (
+        <Text style={[commonStyles.listItemTitle, styles.intro]}>Waiting for the sync to finish…</Text>
+      )}
+      {conflictedDatasetIds.map(renderDatasetConflict)}
+      {conflictedSpots.length > 1 && renderChoiceButtons({
+        isDisabled: isChoiceBlocked,
+        onKeepDevice: () => handleResolveSpots(conflictedSpots, 'device'),
+        onKeepServer: () => handleResolveSpots(conflictedSpots, 'server'),
+        titleEnd: ' for All Spots',
       })}
+      {spotConflictsByDataset.map(renderSpotConflicts)}
       {conflictCount === 0 && (
         <Text style={commonStyles.noValueText}>No sync conflicts to resolve.</Text>
       )}

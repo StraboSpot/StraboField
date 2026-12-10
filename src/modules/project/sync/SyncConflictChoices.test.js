@@ -7,12 +7,15 @@ import ReactTestRenderer from 'react-test-renderer';
 
 import SyncConflictChoices from './SyncConflictChoices';
 import connectionsReducer from '../../connections/connections.slice';
+import spotReducer from '../../spots/spots.slice';
 import projectReducer from '../projects.slice';
 
 const mockAlert = jest.fn();
 const mockDeleteDataset = jest.fn();
 const mockKeepDeviceConflict = jest.fn();
+const mockKeepDeviceSpots = jest.fn();
 const mockKeepServerConflict = jest.fn();
+const mockKeepServerSpots = jest.fn();
 let mockIsReadOnly;
 
 jest.mock('../../../shared/ui/alert', () => (...args) => mockAlert(...args));
@@ -23,30 +26,54 @@ jest.mock('../datasets/useDeleteDataset', () => () => ({
   getDatasetDeleteCheck: () => ({readOnlyMessage: null}),
 }));
 jest.mock('../useProject', () => () => ({isReadOnlyDataset: () => mockIsReadOnly}));
-jest.mock('./SyncConflictComparison', () => () => null);  // Tested on its own
+jest.mock('./useSpotConflicts', () => () => (
+  {keepDeviceSpots: mockKeepDeviceSpots, keepServerSpots: mockKeepServerSpots}));
+// Tested on their own
+jest.mock('./SyncConflictComparison', () => (
+  {__esModule: true, default: () => null, SpotConflictComparison: () => null}));
 
-// Dataset 12 changed here and on the server
-const renderChoices = (onLastResolved, {isOnline = true} = {}) => {
+// Spot conflicts found by merging dataset 13: Spot 5 changed on both sides, Spot 6 deleted on the server
+const SPOT_CONFLICTS = [
+  {datasetId: 13, serverSpot: {properties: {id: 5, modified_timestamp: 9}, type: 'Feature'}, spotId: 5},
+  {datasetId: 13, serverSpot: null, spotId: 6},
+];
+
+// By default dataset 12 changed here and on the server, so it can only be kept whole
+const renderChoices = (onLastResolved, {
+  conflictedDatasetIds = ['12'], conflictedSpots = [], isAutoSyncing = false, isOnline = true, onSpotsChosen,
+} = {}) => {
   const store = configureStore({
     preloadedState: {
       connections: {
         ...connectionsReducer(undefined, {type: 'init'}),
-        conflictedDatasetIds: ['12'],
+        conflictedDatasetIds: conflictedDatasetIds,
+        conflictedSpots: conflictedSpots,
+        isAutoSyncing: isAutoSyncing,
         isOnline: {isConnected: isOnline, isInternetReachable: isOnline},
       },
-      project: {...projectReducer(undefined, {type: 'init'}), datasets: {12: {id: 12, name: 'Dataset', spotIds: []}}},
+      project: {
+        ...projectReducer(undefined, {type: 'init'}),
+        datasets: {12: {id: 12, name: 'Dataset', spotIds: []}, 13: {id: 13, name: 'Second Dataset', spotIds: [5, 6]}},
+      },
     },
-    reducer: combineReducers({connections: connectionsReducer, project: projectReducer}),
+    reducer: combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer}),
   });
   let renderer;
   ReactTestRenderer.act(() => {
-    renderer = ReactTestRenderer.create(<Provider store={store}><SyncConflictChoices onLastResolved={onLastResolved}/></Provider>);
+    renderer = ReactTestRenderer.create(
+      <Provider store={store}>
+        <SyncConflictChoices onLastResolved={onLastResolved} onSpotsChosen={onSpotsChosen}/>
+      </Provider>,
+    );
   });
   return {renderer, store};
 };
 
-const press = async (renderer, title) => {
-  const button = renderer.root.findAll(node => node.props.title === title && typeof node.props.onPress === 'function')[0];
+const findButtons = (renderer, title) => renderer.root.findAll(
+  node => node.props.title === title && typeof node.props.onPress === 'function');
+
+const press = async (renderer, title, index = 0) => {
+  const button = findButtons(renderer, title)[index];
   await ReactTestRenderer.act(async () => {
     await button.props.onPress();
   });
@@ -125,6 +152,61 @@ it('asks for a connection before either choice can be made', () => {
   buttons.forEach(button => expect(button.props.disabled).toBe(true));
   const texts = renderer.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
   expect(texts.some(text => text.includes('to resolve conflicts.'))).toBe(true);
+});
+
+describe('Spots changed on both sides', () => {
+  const renderSpotChoices = onLastResolved => renderChoices(onLastResolved,
+    {conflictedDatasetIds: [], conflictedSpots: SPOT_CONFLICTS});
+
+  it('keeps one Spot\'s copy at a time', async () => {
+    const onLastResolved = jest.fn();
+    const {renderer} = renderSpotChoices(onLastResolved);
+    await press(renderer, 'Keep Server', 1);
+    expect(mockKeepServerSpots).toHaveBeenCalledWith([SPOT_CONFLICTS[1]]);
+    expect(onLastResolved).not.toHaveBeenCalled();  // Spot 5 is still to choose
+  });
+
+  // The choice changes only this device, so whatever shows the choices finishes the sync
+  it('says when a Spot\'s copy was chosen', async () => {
+    const onSpotsChosen = jest.fn();
+    const {renderer} = renderChoices(jest.fn(),
+      {conflictedDatasetIds: [], conflictedSpots: SPOT_CONFLICTS, onSpotsChosen: onSpotsChosen});
+    await press(renderer, 'Keep Device');
+    expect(onSpotsChosen).toHaveBeenCalled();
+  });
+
+  it('keeps one side\'s copy of every Spot at once', async () => {
+    const onLastResolved = jest.fn();
+    const {renderer} = renderSpotChoices(onLastResolved);
+    await press(renderer, 'Keep Device for All Spots');
+    expect(mockKeepDeviceSpots).toHaveBeenCalledWith(SPOT_CONFLICTS);
+    expect(onLastResolved).toHaveBeenCalled();
+  });
+
+  it('offers to keep all only when there is more than one Spot', () => {
+    const {renderer} = renderChoices(jest.fn(), {conflictedDatasetIds: [], conflictedSpots: [SPOT_CONFLICTS[0]]});
+    expect(findButtons(renderer, 'Keep Device for All Spots')).toEqual([]);
+  });
+
+  // The server's copy was kept by the merge, so either choice changes only this device
+  it('can be chosen offline', () => {
+    const {renderer} = renderChoices(jest.fn(),
+      {conflictedDatasetIds: [], conflictedSpots: SPOT_CONFLICTS, isOnline: false});
+    findButtons(renderer, 'Keep Device').forEach(button => expect(button.props.disabled).toBe(false));
+    const texts = renderer.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
+    expect(texts.some(text => text.includes('to resolve conflicts.'))).toBe(false);
+  });
+});
+
+// A running sync can still find more conflicts, and is sending what a dataset's choice would send
+it('waits for a running sync to finish before any choice can be made', () => {
+  const {renderer} = renderChoices(jest.fn(), {conflictedSpots: SPOT_CONFLICTS, isAutoSyncing: true});
+  const buttons = renderer.root.findAll(node => typeof node.props.title === 'string'
+    && node.props.title.startsWith('Keep') && typeof node.props.onPress === 'function');
+  expect(buttons.length).toBeGreaterThan(0);
+  buttons.forEach(button => expect(button.props.disabled).toBe(true));
+  const texts = renderer.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
+  expect(texts).toContain('Waiting for the sync to finish…');
 });
 
 it('stays unresolved when the delete is refused', async () => {

@@ -10,7 +10,6 @@ import {
   setNextAutoSyncTime,
   setPendingImagesChanges,
 } from '../../modules/connections/connections.slice';
-import {setIsSyncConflictModalVisible} from '../../modules/home/home.slice';
 import {MapEditContext} from '../../modules/maps/MapEditContext';
 import {setIsImageTransferring} from '../../modules/project/projects.slice';
 import {store} from '../../store/ConfigureStore';
@@ -38,6 +37,8 @@ const useAutoSync = () => {
   const {initializeImageUpload} = useUploadImages();
 
   const isSyncingRef = useRef(false);
+  // A Sync Now asked for while a sync runs, kept to run once that one ends
+  const isSyncNowWaitingRef = useRef(false);
   const prevOnlineRef = useRef(false);
   // The functions trySync calls carry the login they were made with, which signing in again changes on its own, so
   // the listener and the timer call the latest trySync rather than the one they started with
@@ -50,6 +51,13 @@ const useAutoSync = () => {
   const trySync = async () => {
     // Capture live: this cycle may have been triggered by the user pressing "Sync Now", which works with auto sync off
     const isManualSync = store.getState().connections.isManualSyncRequested;
+    // Asked for while a sync runs, as with Sync Now pressed during an automatic one, or the conflict screen closed while
+    // one that started after a choice runs: what it is to send can have changed after that sync began, so it runs
+    // once that one ends rather than being dropped
+    if (isManualSync && isSyncingRef.current) {
+      isSyncNowWaitingRef.current = true;
+      return;
+    }
     // Waits out a map edit or interval drag. A map edit saves whole copies of its Spots taken when it began, so a Spot
     // pulled meanwhile would be written over on Save. A drag moves its Spots live but holds back their dataset
     // timestamps until Save, and Cancel puts them back unrecorded, so a push mid-drag could send canceled positions.
@@ -109,11 +117,9 @@ const useAutoSync = () => {
       // Merge in any dataset conflicts a mid-cycle push rejection flagged (uploadDataset).
       const liveConflictIds = store.getState().connections.conflictedDatasetIds.map(String);
       const allConflictIds = [...new Set([...conflictIds, ...liveConflictIds])];
+      // Conflicts show in the status bar and in Backup & Sync Status, whose Resolve Conflicts opens them. Sync Now is
+      // pressed there, so opening them here as well would cover the button with what it opens.
       dispatch(setConflictedDatasetIds(allConflictIds));
-      // Only open the modal on a manual sync; auto cycles rely on the status-bar badge.
-      if (isManualSync && allConflictIds.length) {
-        dispatch(setIsSyncConflictModalVisible(true));
-      }
       console.log('Auto sync complete.');
     }
     catch (err) {
@@ -123,6 +129,11 @@ const useAutoSync = () => {
       if (isManualSync) dispatch(setManualSyncRequested(false));
       dispatch(setAutoSyncing(false));
       isSyncingRef.current = false;
+      if (isSyncNowWaitingRef.current) {
+        isSyncNowWaitingRef.current = false;
+        dispatch(setManualSyncRequested(true));
+        trySyncRef.current();
+      }
     }
   };
   trySyncRef.current = trySync;

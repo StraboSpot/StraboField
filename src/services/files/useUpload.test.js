@@ -127,14 +127,19 @@ const checkThenUploadDatasets = async (getHook) => {
   return {...checked, uploadedIds: mockServer.updateDataset.mock.calls.map(([dataset]) => dataset.id)};
 };
 
-// Neither copy may replace the other until the user chooses which to keep, and nothing goes up until then
-it('records a dataset changed here and on the server as a conflict for the user to resolve', async () => {
+// Neither copy of the Spot may replace the other until the user chooses which to keep, so it doesn't go up until then,
+// though the rest of its dataset does
+it('records a Spot changed here and on the server as a conflict for the user to resolve', async () => {
   changedOnServer(12);
   const {getHook, store} = renderHook();
-  const {conflictIds} = await checkThenUploadDatasets(getHook);
-  expect(conflictIds).toEqual(['12']);
-  expect(store.getState().connections.conflictedDatasetIds).toEqual(['12']);
-  expect(getPendingIds(store)).toEqual(['12']);
+  const {conflictIds, uploadedIds} = await checkThenUploadDatasets(getHook);
+  expect(conflictIds).toEqual([]);
+  expect(store.getState().connections.conflictedSpots)
+    .toEqual([{datasetId: 12, serverSpot: makeSpot(1, 9), spotId: 1}]);
+  expect(store.getState().spot.spots[1].properties.modified_timestamp).toBe(5);  // Still this device's copy
+  expect(uploadedIds).toContain(12);
+  expect(mockServer.updateProjectDatasetsSpots).not.toHaveBeenCalled();
+  expect(store.getState().project.expectedServerTimestamps.spots).toEqual({});  // No record, so judged by the base
 });
 
 // Two devices changing different Spots of one dataset is the usual case, and nothing for the user to decide
@@ -187,6 +192,19 @@ describe('a dataset changed here and on the server', () => {
     expect(conflictIds).toEqual(['12']);
     expect(store.getState().project.datasets[12].spotIds).toEqual([1, 3]);
   });
+});
+
+// The upload of the rest of its dataset left it older than the dataset, but the user still hasn't chosen
+it('keeps a Spot in conflict when the server changes it again', async () => {
+  changedOnServer(12);
+  const {getHook, store} = renderHook();
+  await checkThenUploadDatasets(getHook);
+  serverHas({...SYNCED_TIMESTAMPS, 12: 20});
+  serverSpotsAre([makeSpot(1, 15)]);
+  await checkThenUploadDatasets(getHook);
+  expect(store.getState().connections.conflictedSpots)
+    .toEqual([{datasetId: 12, serverSpot: makeSpot(1, 15), spotId: 1}]);
+  expect(store.getState().spot.spots[1].properties.modified_timestamp).toBe(5);
 });
 
 // A project not yet uploaded is one the server has never heard of, and the upload is what puts it there
@@ -317,7 +335,9 @@ it('leaves a dataset changed only on the server for the next sync', async () => 
 
 // The QA/QC check has no room to show the choices, so it says what to resolve and uploads nothing
 it('uploads nothing for QA/QC while a dataset is in conflict', async () => {
-  changedOnServer(12);
+  // Renamed there, so it can only be kept whole
+  mockServer.getDatasets.mockResolvedValue({datasets: [{id: 12, modified_timestamp: 9, name: 'Renamed there'},
+    {id: 13, modified_timestamp: 5}]});
   const {getHook} = renderHook();
   await ReactTestRenderer.act(async () => {
     await expect(getHook().initializeUpload()).rejects.toThrow('Dataset changed on the server as well');

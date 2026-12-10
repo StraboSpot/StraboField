@@ -25,7 +25,13 @@ const initialConnectionsState = {
     sync: 0,
   },
   isWifiOnlyForImages: true,
+  // Datasets that can only be kept whole, one side or the other: deleted on the server, renamed there while changed
+  // here, or opened from the device with no sync to go by
   conflictedDatasetIds: [],
+  // Spots changed on both sides, found by merging their dataset Spot by Spot, each with the dataset it is in and the
+  // server's copy as the merge found it (null once deleted there), so either can be kept without the server. Kept
+  // until the user chooses, or a later merge of the dataset finds them otherwise.
+  conflictedSpots: [],
   isManualSyncRequested: false,
   lastSyncedDatasetTimestamps: {},
   lastSyncedProjectTimestamp: null,
@@ -74,8 +80,14 @@ const connectionsSlice = createSlice({
       state.isProjectSyncNeeded = true;
       state.uncheckedDatasetTimestamps = action.payload;
     },
+    // The user chose which copy of these Spots to keep
+    removedConflictedSpots(state, action) {
+      state.conflictedSpots = state.conflictedSpots.filter(
+        conflict => !action.payload.some(spotId => String(spotId) === String(conflict.spotId)));
+    },
     resetSyncState(state) {
       state.conflictedDatasetIds = [];
+      state.conflictedSpots = [];
       state.isLocalSaveNeeded = false;
       state.isPendingImagesChanges = false;
       state.isProjectSyncNeeded = false;
@@ -85,6 +97,14 @@ const connectionsSlice = createSlice({
     },
     setConflictedDatasetIds(state, action) {
       state.conflictedDatasetIds = action.payload;
+    },
+    // What a merge of the dataset found in conflict, in place of what an earlier one did: [{serverSpot, spotId}]
+    setConflictedSpotsOfDataset(state, action) {
+      const {conflicts, datasetId} = action.payload;
+      state.conflictedSpots = [
+        ...state.conflictedSpots.filter(conflict => String(conflict.datasetId) !== String(datasetId)),
+        ...conflicts.map(conflict => ({...conflict, datasetId: datasetId})),
+      ];
     },
     setLastSyncedDatasetTimestamp(state, action) {
       const {id, timestamp} = action.payload;
@@ -169,11 +189,13 @@ export const {
   clearProfileUploadNeeded,
   clearProjectSyncNeeded,
   openedProjectFromDevice,
+  removedConflictedSpots,
   resetSyncState,
   setAutoSaving,
   setAutoSyncing,
   setBackupFrequency,
   setConflictedDatasetIds,
+  setConflictedSpotsOfDataset,
   setCustomDatabaseUrl,
   setDatabaseIsSelected,
   setDatabaseVerify,

@@ -7,7 +7,7 @@ import {useSelector} from 'react-redux';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from './backup.constants';
 import backupStatusStyles from './backupStatus.styles';
 import BackupStatusModal from './BackupStatusModal';
-import {selectPendingUploadDatasetIds} from '../../../services/files/syncConflicts.helpers';
+import {selectConflictCount, selectPendingUploadDatasetIds} from '../../../services/files/syncConflicts.helpers';
 import * as themes from '../../../shared/styles.constants';
 import homeStyles from '../../home/home.styles';
 import SyncConflictModal from '../sync/SyncConflictModal';
@@ -51,7 +51,7 @@ const useBounceAnimation = (isActive) => {
 const BackupStatusIcons = () => {
   /* Data Hooks */
 
-  const conflictedDatasetIds = useSelector(state => state.connections.conflictedDatasetIds);
+  const conflictCount = useSelector(selectConflictCount);
   const isAutoSaving = useSelector(state => state.connections.isAutoSaving);
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
   const isLocalSaveNeeded = useSelector(state => state.connections.isLocalSaveNeeded);
@@ -81,7 +81,7 @@ const BackupStatusIcons = () => {
   // changes are pending or a sync is running, the upload icon above already covers it.
   const isImagesOnlyVisible = isImagesActive && !isUploadPending && !isAutoSyncing;
   // Conflicts persist across restart, so surface them regardless of sync frequency.
-  const isConflictVisible = conflictedDatasetIds.length > 0;
+  const isConflictVisible = conflictCount > 0;
 
   /* View */
 

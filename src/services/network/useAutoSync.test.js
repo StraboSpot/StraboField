@@ -6,7 +6,7 @@ import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
 import useAutoSync from './useAutoSync';
-import connectionsReducer from '../../modules/connections/connections.slice';
+import connectionsReducer, {setManualSyncRequested} from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import {MapEditContext} from '../../modules/maps/MapEditContext';
 import mapReducer from '../../modules/maps/maps.slice';
@@ -137,6 +137,25 @@ it('syncs with the login from signing in again', async () => {
     await onAppStateChange('active');
   });
   expect(mockDownload.applyServerDownloads.mock.calls.map(([login]) => login)).toEqual(['old login', 'new login']);
+});
+
+// As on closing the conflict screen after a choice made while the sync that found the conflict was still uploading:
+// the choice changed this device after that sync began, so it needs one of its own
+it('runs a Sync Now asked for during a sync once that sync ends', async () => {
+  let endFirstSync;
+  mockUpload.classifyServerDatasets.mockImplementationOnce(() => new Promise((resolve) => {
+    endFirstSync = () => resolve({conflictIds: [], mergedIds: [], toPull: []});
+  }));
+  await renderHook();
+  const onAppStateChange = AppState.addEventListener.mock.calls.filter(([type]) => type === 'change').at(-1)[1];
+  await ReactTestRenderer.act(async () => {
+    mockStore.dispatch(setManualSyncRequested(true));
+    await onAppStateChange('active');
+  });
+  expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+  await ReactTestRenderer.act(async () => endFirstSync());
+  expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);
+  expect(mockStore.getState().connections.isManualSyncRequested).toBe(false);
 });
 
 // What the server was checked against belongs to the project that was open, so none of it may land on the new one

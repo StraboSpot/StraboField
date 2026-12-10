@@ -324,6 +324,33 @@ const projectSlice = createSlice({
       state.datasets[id] = {...state.datasets[id], modified_timestamp: modified_timestamp, spotIds: spotIds};
       Object.assign(state.expectedServerTimestamps.spots, newRecords);
     },
+    // This device's copies of Spots in conflict kept over the server's: each is recorded as changed since the server's
+    // copy, given by its timestamp, or null when the server no longer has it, so it goes up over it.
+    // {spotId: timestamp}
+    keptDeviceSpots(state, action) {
+      Object.assign(state.expectedServerTimestamps.spots, action.payload);
+    },
+    // The server's copies of Spots in conflict kept over this device's, which the spot slice takes: each Spot goes back
+    // to the dataset the server has it in, or out of every dataset when the server no longer has it, and what was
+    // changed, deleted or moved here is no longer to go up. [{datasetId, isOnServer, spotId}]
+    keptServerSpots(state, action) {
+      action.payload.forEach(({datasetId, isOnServer, spotId}) => {
+        // A Spot already where it belongs keeps its place
+        Object.values(state.datasets).forEach((dataset) => {
+          const isWhereItBelongs = isOnServer && isSameId(dataset.id, datasetId);
+          if (!isWhereItBelongs && isSpotIdInDataset(dataset, spotId)) {
+            dataset.spotIds = dataset.spotIds.filter(id => !isSameId(id, spotId));
+          }
+        });
+        const dataset = state.datasets[datasetId];
+        if (isOnServer && dataset && !isSpotIdInDataset(dataset, spotId)) {
+          dataset.spotIds = [...(dataset.spotIds || []), spotId];
+        }
+        delete state.expectedServerTimestamps.spots[spotId];
+        state.deletedSpotsToUpload = state.deletedSpotsToUpload.filter(change => !isSameId(change.spotId, spotId));
+        state.movedSpotsToUpload = state.movedSpotsToUpload.filter(change => !isSameId(change.spotId, spotId));
+      });
+    },
     // The server has these Spots as they are here now
     removedExpectedServerSpotTimestamps(state, action) {
       action.payload.forEach(spotId => delete state.expectedServerTimestamps.spots[spotId]);
@@ -453,6 +480,8 @@ export const {
   deletedTemplate,
   doesBackupDirectoryExist,
   doesDownloadsDirectoryExist,
+  keptDeviceSpots,
+  keptServerSpots,
   mergedDatasetFromServer,
   movedSpotIdBetweenDatasets,
   removedExpectedServerSpotTimestamps,

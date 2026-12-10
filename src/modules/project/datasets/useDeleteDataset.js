@@ -3,6 +3,7 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import {isEmpty, isSameId} from '../../../shared/helpers';
 import {waitForMovesOutOf} from '../../../store/listenerMiddleware';
+import {setConflictedSpotsOfDataset} from '../../connections/connections.slice';
 import {clearedStratSection, setCurrentImageBasemap} from '../../maps/maps.slice';
 import {getSamplesSplitByDataset} from '../../samples/samples.helpers';
 import {canMoveSpotIdsToDataset} from '../../spots/spots.helpers';
@@ -111,6 +112,8 @@ const useDeleteDataset = () => {
       dispatch(deletedSpots(spotIdsToDelete));
     }
     dispatch(deletedDataset(dataset.id));
+    // Its Spots in conflict are gone with it, so there is nothing left to choose between
+    dispatch(setConflictedSpotsOfDataset({conflicts: [], datasetId: dataset.id}));
     deleteSamplesSplitByDataset(samplesSplitByDataset);
     return true;
   };

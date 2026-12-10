@@ -94,6 +94,17 @@ describe('merging a dataset changed on both sides', () => {
     expect(moved.spotIds).toEqual([3]);
   });
 
+  // Once the rest of its dataset uploaded, its timestamp no longer shows it changed here, but the user hasn't chosen
+  it('leaves a Spot found in conflict before still in conflict, with the server\'s copy as it is now', () => {
+    const {conflictSpotIds, spotIds, spotsToTake} = mergeDatasetSpots({
+      base: 300, deletedSpotIds: [], expectedTimestamps: {}, localSpotIds: [1], movedSpots: [],
+      serverSpots: [makeSpot(1, 320)], spots: {1: makeSpot(1, 200)}, unresolvedSpotIds: [1],
+    });
+    expect(conflictSpotIds).toEqual(['1']);
+    expect(spotIds).toEqual([1]);
+    expect(spotsToTake).toEqual([]);
+  });
+
   it('keeps the Spots both sides have the same', () => {
     expect(merge([[1, 200, 200, 50]])).toEqual({conflictSpotIds: [], newRecords: {}, spotIds: [1], spotsToTake: []});
   });

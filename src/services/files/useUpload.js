@@ -18,6 +18,7 @@ import {
   clearConflictedDatasetId,
   clearProjectSyncNeeded,
   setConflictedDatasetIds,
+  setConflictedSpotsOfDataset,
   setLastSyncedDatasetTimestamp,
   setLastSyncedDatasetTimestamps,
   setLastSyncedProjectTimestamp,
@@ -49,6 +50,11 @@ const PROJECT_NOT_FOUND_MESSAGE = 'Project not found';
 
 // What the server answers when asked to move a Spot it doesn't have, e.g. "Spot 17968551276063 not found."
 const isSpotNotFoundError = err => /^Spot \S+ not found/.test(toError(err).message);
+
+// A Spot in conflict waits for the user to choose which copy to keep, so neither its change nor its move nor its
+// delete goes up until then
+const isSpotInConflict = spotId => store.getState().connections.conflictedSpots
+  .some(conflict => isSameId(conflict.spotId, spotId));
 
 // A dataset as the server takes it: its Spot ids go up as the Spots themselves. images is no longer written, but
 // datasets stored before then still carry it.
@@ -137,7 +143,8 @@ const useUpload = () => {
   // The Spots moved into the dataset since the last upload. They go up before its Spots do: a Spot sent under its new
   // dataset while the server still has it in the old one ends up in both.
   const uploadMovesInto = async (dataset, projectId) => {
-    const moves = store.getState().project.movedSpotsToUpload.filter(move => isSameId(move.datasetId, dataset.id));
+    const moves = store.getState().project.movedSpotsToUpload.filter(move => isSameId(move.datasetId, dataset.id)
+      && !isSpotInConflict(move.spotId));
     for (const move of moves) {
       if (!isProjectStillOpen(projectId)) return;
       // The server gives the Spot the timestamp sent, so it is the Spot's own: a later one would have the server turn
@@ -158,7 +165,7 @@ const useUpload = () => {
   // timestamps the server sets to the ones sent.
   const uploadDeletesFrom = async (dataset, projectId) => {
     const deletes = store.getState().project.deletedSpotsToUpload.filter(
-      deleted => isSameId(deleted.datasetId, dataset.id));
+      deleted => isSameId(deleted.datasetId, dataset.id) && !isSpotInConflict(deleted.spotId));
     for (const deleted of deletes) {
       if (!isProjectStillOpen(projectId)) return;
       await deleteDatasetSpot({
@@ -183,7 +190,8 @@ const useUpload = () => {
       const base = getDatasetBase(connections, dataset.id);
       const isChanged = spot => isSendingAllSpots || base == null
         || spot.properties.id in expectedServerTimestamps.spots || spot.properties.modified_timestamp > base;
-      datasetSpots = Object.values(spotsRef.current).filter(spot => idsSet.has(spot.properties.id) && isChanged(spot));
+      datasetSpots = Object.values(spotsRef.current).filter(spot => idsSet.has(spot.properties.id) && isChanged(spot)
+        && !isSpotInConflict(spot.properties.id));
       datasetSpots.forEach(spotValue => checkValidDateTime(spotValue));
     }
     try {
@@ -288,11 +296,12 @@ const useUpload = () => {
   };
 
   // Merges the server's copy of a dataset changed on both sides into this one, Spot by Spot (mergeDatasetSpots). Spots
-  // changed only there are taken, and those changed only here stay to go up. Returns false, merging nothing, when the
-  // two copies can't be merged: a Spot or the dataset's name changed on both sides. The server's copy then becomes the
-  // base, as this one now has everything it had. isKeepingDevice, when the user kept this device's copy over a
-  // conflict, merges all the same, with this device's copy of each Spot changed on both sides, which is recorded as
-  // changed since the server's and stamped now, so the server takes it over its own.
+  // changed only there are taken, and those changed only here stay to go up. A Spot changed on both stays as it is
+  // here, recorded in conflict with the server's copy for the user to choose between. Returns false, merging nothing,
+  // when the dataset's name differs, as nothing records which side renamed it, so it can only be kept whole. The
+  // server's copy then becomes the base, as this one now has everything it had. isKeepingDevice, when the user kept
+  // this device's copy over a conflict, merges all the same, with this device's copy of each Spot changed on both
+  // sides, which is recorded as changed since the server's and stamped now, so the server takes it over its own.
   const mergeServerDataset = async (serverDataset, encodedLogin, {isKeepingDevice = false} = {}) => {
     const featureCollection = await getDatasetSpots(serverDataset.id, encodedLogin);
     // Read once the server has answered, so a change made meanwhile is counted
@@ -300,7 +309,7 @@ const useUpload = () => {
     const id = String(serverDataset.id);
     const localDataset = projectState.datasets[id];
     if (!localDataset) return true;  // Deleted here meanwhile, which the next sync sends
-    // A dataset's name is the one field of its own edited, and nothing records which side renamed it
+    // The name is the one field of a dataset's own that is edited
     if (!isKeepingDevice && 'name' in serverDataset && serverDataset.name !== localDataset.name) return false;
     const serverSpots = featureCollection?.features || [];
     const {conflictSpotIds, newRecords, spotIds, spotsToTake} = mergeDatasetSpots({
@@ -315,11 +324,19 @@ const useUpload = () => {
       movedSpots: projectState.movedSpotsToUpload,
       serverSpots: serverSpots,
       spots: spotState.spots,
+      // Kept over a conflict, these are this device's like every other Spot in conflict
+      unresolvedSpotIds: connections.conflictedSpots.filter(conflict => isSameId(conflict.datasetId, id))
+        .map(conflict => conflict.spotId),
     });
-    if (!isKeepingDevice && !isEmpty(conflictSpotIds)) return false;
-    const getServerTimestamp = spotId => serverSpots.find(spot => isSameId(spot.properties.id, spotId))
-      ?.properties.modified_timestamp ?? null;
-    const keptDeviceRecords = Object.fromEntries(conflictSpotIds.map(spotId => [spotId, getServerTimestamp(spotId)]));
+    const getServerSpot = spotId => serverSpots.find(spot => isSameId(spot.properties.id, spotId)) ?? null;
+    const keptDeviceRecords = isKeepingDevice ? Object.fromEntries(conflictSpotIds.map(spotId => (
+      [spotId, getServerSpot(spotId)?.properties.modified_timestamp ?? null]))) : {};
+    // Each by the id as the Spot holds it, as the merge gives them as strings
+    const conflicts = isKeepingDevice ? [] : conflictSpotIds.map((spotId) => {
+      const serverSpot = getServerSpot(spotId);
+      return {serverSpot: serverSpot, spotId: (spotState.spots[spotId] ?? serverSpot)?.properties.id ?? spotId};
+    });
+    dispatch(setConflictedSpotsOfDataset({conflicts: conflicts, datasetId: localDataset.id}));
     dispatch(addedSpotsFromServer(spotsToTake));
     dispatch(mergedDatasetFromServer({
       id: localDataset.id,
@@ -327,7 +344,7 @@ const useUpload = () => {
       newRecords: {...newRecords, ...keptDeviceRecords},
       spotIds: spotIds,
     }));
-    const keptDeviceSpots = conflictSpotIds.map(spotId => spotState.spots[spotId]).filter(Boolean);
+    const keptDeviceSpots = Object.keys(keptDeviceRecords).map(spotId => spotState.spots[spotId]).filter(Boolean);
     if (!isEmpty(keptDeviceSpots)) dispatch(editedOrCreatedSpots(keptDeviceSpots));
     dispatch(setLastSyncedDatasetTimestamps({[id]: serverDataset.modified_timestamp}));
     // Loads don't flag a device save (listenerMiddleware), but this lands in the open project
@@ -369,10 +386,13 @@ const useUpload = () => {
       // any other copy there is a conflict rather than pulled over it. One deleted here since has no copy to keep.
       const isUnchecked = !!localDataset && baseTimestamps[id] == null;
       const base = getDatasetBase(connections, id);
+      // A Spot still in conflict is this device's copy until the user chooses, so the dataset holding it is merged
+      // rather than pulled over it, even with nothing else to upload
+      const hasSpotInConflict = connections.conflictedSpots.some(conflict => isSameId(conflict.datasetId, id));
       const status = classifyDatasetChange({
         serverTimestamp: serverDataset.modified_timestamp,
         base: isUnchecked ? base ?? localDataset.modified_timestamp : base,
-        isPendingLocalEdit: isUnchecked || livePendingIds.includes(id),
+        isPendingLocalEdit: isUnchecked || hasSpotInConflict || livePendingIds.includes(id),
       });
       // One not yet checked has no base to tell what changed on which side, so it stays whole for the user
       if (status === DATASET_STATUS.CONFLICT && isUnchecked) conflictIds.push(id);

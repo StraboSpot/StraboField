@@ -61,6 +61,73 @@ const describeValue = (key, value, otherValue) => {
   return 'Not the same';
 };
 
+// A label, then this device's side, then the server's, each side in bold when it holds the newer copy. Each cell is a
+// View holding its text: a Text given the column's share starts from the width of its own words, so short ones (the
+// column titles) would leave their row's columns narrower or wider than the rest.
+const renderRow = ({deviceText, isDeviceNewer, isServerNewer, label, labelStyle, rowStyle, serverText, valueStyle}) => (
+  <View style={rowStyle || syncConflictStyles.columnsRow}>
+    <View style={syncConflictStyles.labelCell}>
+      <Text style={[styles.detailText, labelStyle]}>{label}</Text>
+    </View>
+    <View style={syncConflictStyles.valueCell}>
+      <Text style={[styles.detailText, valueStyle, isDeviceNewer && styles.boldText]}>{deviceText}</Text>
+    </View>
+    <View style={syncConflictStyles.valueCell}>
+      <Text style={[styles.detailText, valueStyle, isServerNewer && styles.boldText]}>{serverText}</Text>
+    </View>
+  </View>
+);
+
+const renderColumnTitles = () => renderRow({
+  deviceText: 'This Device',
+  label: '',
+  rowStyle: syncConflictStyles.headerRow,
+  serverText: 'Server',
+  valueStyle: syncConflictStyles.columnTitle,
+});
+
+// A Spot under a band with its name, then when either copy last changed, the newer marked, and each field that
+// differs. A copy deleted on one side is said to be, with nothing to compare it with.
+const renderSpotRows = (deviceSpot, serverSpot) => {
+  const deviceTimestamp = deviceSpot?.properties.modified_timestamp;
+  const serverTimestamp = serverSpot?.properties.modified_timestamp;
+  const isBothSides = !!deviceSpot && !!serverSpot;
+  return (
+    <>
+      <View style={syncConflictStyles.spotBand}>
+        <Text style={[styles.detailText, styles.boldText]}>{getSpotName(deviceSpot || serverSpot)}</Text>
+      </View>
+      {renderRow({
+        deviceText: deviceSpot ? formatTime(deviceTimestamp) + (isBothSides && deviceTimestamp > serverTimestamp
+          ? ' (newer)' : '') : 'Deleted',
+        isDeviceNewer: isBothSides && deviceTimestamp > serverTimestamp,
+        isServerNewer: isBothSides && serverTimestamp > deviceTimestamp,
+        label: 'Last changed',
+        serverText: serverSpot ? formatTime(serverTimestamp) + (isBothSides && serverTimestamp > deviceTimestamp
+          ? ' (newer)' : '') : 'Deleted',
+      })}
+      {isBothSides && getSpotDifferences(deviceSpot, serverSpot).map(({device, key, server}) => (
+        <View key={key}>
+          {renderRow({
+            deviceText: describeValue(key, device, server),
+            label: getFieldLabel(key),
+            serverText: describeValue(key, server, device),
+          })}
+        </View>
+      ))}
+    </>
+  );
+};
+
+// One Spot changed on both this device and the server, laid out as the choice is: this device on the left, the server
+// on the right. deviceSpot or serverSpot is null where it was deleted.
+export const SpotConflictComparison = ({deviceSpot, serverSpot}) => (
+  <View style={styles.container}>
+    {renderColumnTitles()}
+    {renderSpotRows(deviceSpot, serverSpot)}
+  </View>
+);
+
 // What differs between one dataset in conflict on this device and on the server, laid out as the choice is, this
 // device on the left and the server on the right: when each last changed, which Spots only one side has, and for each
 // Spot changed on both, what differs. The server's copy is fetched when this shows, as the conflict check had only its
@@ -110,23 +177,6 @@ const SyncConflictComparison = ({datasetId}) => {
 
   /* Render Functions */
 
-  // A label, then this device's side, then the server's, each side in bold when it holds the newer copy. Each cell is a
-  // View holding its text: a Text given the column's share starts from the width of its own words, so short ones
-  // (the column titles) would leave their row's columns narrower or wider than the rest.
-  const renderRow = ({deviceText, isDeviceNewer, isServerNewer, label, labelStyle, rowStyle, serverText, valueStyle}) => (
-    <View style={rowStyle || syncConflictStyles.columnsRow}>
-      <View style={syncConflictStyles.labelCell}>
-        <Text style={[styles.detailText, labelStyle]}>{label}</Text>
-      </View>
-      <View style={syncConflictStyles.valueCell}>
-        <Text style={[styles.detailText, valueStyle, isDeviceNewer && styles.boldText]}>{deviceText}</Text>
-      </View>
-      <View style={syncConflictStyles.valueCell}>
-        <Text style={[styles.detailText, valueStyle, isServerNewer && styles.boldText]}>{serverText}</Text>
-      </View>
-    </View>
-  );
-
   const renderSectionTitle = title => (
     <Text style={[styles.detailText, syncConflictStyles.sectionTitle]}>{title}</Text>
   );
@@ -138,35 +188,9 @@ const SyncConflictComparison = ({datasetId}) => {
     return names.join(', ') + (moreCount > 0 ? ` and ${moreCount} more` : '');
   };
 
-  // Each Spot under a band with its name, then when either copy last changed, the newer marked, and each field that
-  // differs
-  const renderSpotThatDiffers = ({deviceSpot, serverSpot}) => {
-    const deviceTimestamp = deviceSpot.properties.modified_timestamp;
-    const serverTimestamp = serverSpot.properties.modified_timestamp;
-    return (
-      <View key={deviceSpot.properties.id}>
-        <View style={syncConflictStyles.spotBand}>
-          <Text style={[styles.detailText, styles.boldText]}>{getSpotName(deviceSpot)}</Text>
-        </View>
-        {renderRow({
-          deviceText: formatTime(deviceTimestamp) + (deviceTimestamp > serverTimestamp ? ' (newer)' : ''),
-          isDeviceNewer: deviceTimestamp > serverTimestamp,
-          isServerNewer: serverTimestamp > deviceTimestamp,
-          label: 'Last changed',
-          serverText: formatTime(serverTimestamp) + (serverTimestamp > deviceTimestamp ? ' (newer)' : ''),
-        })}
-        {getSpotDifferences(deviceSpot, serverSpot).map(({device, key, server}) => (
-          <View key={key}>
-            {renderRow({
-              deviceText: describeValue(key, device, server),
-              label: getFieldLabel(key),
-              serverText: describeValue(key, server, device),
-            })}
-          </View>
-        ))}
-      </View>
-    );
-  };
+  const renderSpotThatDiffers = ({deviceSpot, serverSpot}) => (
+    <View key={deviceSpot.properties.id}>{renderSpotRows(deviceSpot, serverSpot)}</View>
+  );
 
   const renderComparison = () => {
     const {different, onlyDevice, onlyServer} = compareDatasetSpots(deviceSpots, serverCopy.spots);
@@ -174,13 +198,7 @@ const SyncConflictComparison = ({datasetId}) => {
     const moreDifferentCount = different.length - MAX_SPOTS_SHOWN;
     return (
       <>
-        {renderRow({
-          deviceText: 'This Device',
-          label: '',
-          rowStyle: syncConflictStyles.headerRow,
-          serverText: 'Server',
-          valueStyle: syncConflictStyles.columnTitle,
-        })}
+        {renderColumnTitles()}
         {renderRow({
           // moment() of nothing is now, so a dataset no longer here would show the current time
           deviceText: deviceDataset ? formatTime(deviceDataset.modified_timestamp) : 'nothing',

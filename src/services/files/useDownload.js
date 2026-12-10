@@ -9,6 +9,7 @@ import {useAutoSaveNow} from './useAutoSave';
 import {
   clearConflictedDatasetId,
   resetSyncState,
+  setConflictedSpotsOfDataset,
   setLocalSaveNeeded,
   setLastSyncedDatasetTimestamps,
   setLastSyncedProjectTimestamp,
@@ -432,6 +433,8 @@ const useDownload = () => {
     if (!serverDataset) return false;
     await applyServerDownloads([serverDataset], {overwriteLocalEdits: true});
     dispatch(clearConflictedDatasetId(datasetId));
+    // The server's copy of each of its Spots is now this device's too
+    dispatch(setConflictedSpotsOfDataset({conflicts: [], datasetId: datasetId}));
     return true;
   };
 

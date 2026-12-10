@@ -24,6 +24,7 @@ const BackupStatusModal = ({isVisible, onClose}) => {
 
   const dispatch = useDispatch();
   const conflictedDatasetIds = useSelector(state => state.connections.conflictedDatasetIds);
+  const conflictedSpots = useSelector(state => state.connections.conflictedSpots);
   const datasets = useSelector(state => state.project.datasets);
   const isAutoSaving = useSelector(state => state.connections.isAutoSaving);
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
@@ -44,9 +45,16 @@ const BackupStatusModal = ({isVisible, onClose}) => {
   // Uploads and downloads save first even with auto save off, so a running save counts too
   const isSavePending = isAutoSaving || isLocalSaveNeeded;
   const isImagesOnlyPending = isImagesPending && !isUploadPending && !isAutoSyncing;
-  const isConflictPending = conflictedDatasetIds.length > 0;
+  const isConflictPending = conflictedDatasetIds.length > 0 || conflictedSpots.length > 0;
   const pendingDatasetNames = pendingUploadDatasetIds.map(id => datasets[id]?.name).filter(Boolean);
-  const conflictedDatasetNames = conflictedDatasetIds.map(id => datasets[id]?.name).filter(Boolean);
+  // Each dataset in conflict whole, then each with Spots in conflict and how many
+  const spotConflictCounts = conflictedSpots.reduce((counts, {datasetId}) => (
+    {...counts, [datasetId]: (counts[datasetId] || 0) + 1}), {});
+  const conflictDescriptions = [
+    ...conflictedDatasetIds.map(id => datasets[id]?.name).filter(Boolean).map(name => 'Dataset: ' + name),
+    ...Object.entries(spotConflictCounts).filter(([id]) => datasets[id])
+      .map(([id, count]) => `Dataset: ${datasets[id].name}, ${count} ${count === 1 ? 'Spot' : 'Spots'}`),
+  ];
   const projectName = project?.description?.project_name || 'Current Project';
 
   /* Local State */
@@ -186,19 +194,26 @@ const BackupStatusModal = ({isVisible, onClose}) => {
             leftIcon={<Icon color={WARNING_COLOR} name={BACKUP_ICON_NAMES.CONFLICT} size={18} type={ICON_TYPE}/>}
             subtitle={'Changed on this device and the server'}
           />
-          {conflictedDatasetNames.map(name => (
-            <Text key={name} style={[commonStyles.listItemTitle, {paddingHorizontal: 10, paddingVertical: 8}]}>
-              {'Dataset: ' + name}
+          {conflictDescriptions.map(description => (
+            <Text key={description} style={[commonStyles.listItemTitle, {paddingHorizontal: 10, paddingVertical: 8}]}>
+              {description}
             </Text>
           ))}
+          {/* A running sync can still find more, and a dataset's choice can't go to the server until it ends */}
           <View style={{alignItems: 'center', paddingHorizontal: 10, paddingVertical: 8}}>
             <Button
               buttonStyle={{borderColor: WARNING_COLOR, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6}}
+              disabled={isAutoSyncing}
               onPress={handleResolveConflicts}
               title={'Resolve Conflicts'}
               titleStyle={{color: WARNING_COLOR, fontSize: SMALL_TEXT_SIZE}}
               type={'outline'}
             />
+            {isAutoSyncing && (
+              <Text style={[commonStyles.noValueText, {fontSize: SMALL_TEXT_SIZE, paddingTop: 4}]}>
+                {'Available when the sync finishes.'}
+              </Text>
+            )}
           </View>
         </View>
       )}
