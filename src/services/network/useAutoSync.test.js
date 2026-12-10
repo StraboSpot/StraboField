@@ -257,7 +257,17 @@ describe('on the web', () => {
     await advance(1000);
     expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(3);
     expect(mockToastShow).toHaveBeenCalledTimes(1);
-    expect(mockToastShow.mock.calls[0][0]).toContain('Changes not saved yet.');
+    expect(mockToastShow.mock.calls[0][0])
+      .toBe('Changes not saved yet. Network request failed. They will be saved when the server can be reached.');
+  });
+
+  it('doesn\'t end the failure\'s own sentence twice', async () => {
+    await renderHook({syncFrequency: 0});
+    mockUpload.classifyServerDatasets.mockRejectedValue(Error('The server is down for maintenance.'));
+    await change();
+    await advance(1500);
+    expect(mockToastShow.mock.calls[0][0]).toBe(
+      'Changes not saved yet. The server is down for maintenance. They will be saved when the server can be reached.');
   });
 
   // The server turned its copy down, as another device synced since the check, so the next sync merges it and sends it

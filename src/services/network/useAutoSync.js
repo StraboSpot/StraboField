@@ -103,7 +103,9 @@ const useAutoSync = () => {
   const reportWebSyncFailure = (err) => {
     if (isFailureReportedRef.current || !hasChangesToSend(store.getState())) return;
     isFailureReportedRef.current = true;
-    const reason = isAuthenticationError(err) ? 'Your login has expired.' : toError(err).message;
+    const message = isAuthenticationError(err) ? 'Your login has expired' : toError(err).message;
+    // An error's message may or may not end a sentence, and the next one follows it
+    const reason = /[.!?]$/.test(message) ? message : message + '.';
     Toast.show(`Changes not saved yet. ${reason} They will be saved when the server can be reached.`,
       {duration: 6000, placement: 'bottom', type: 'danger'});
   };
