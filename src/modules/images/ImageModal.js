@@ -2,10 +2,11 @@ import React, {useEffect, useState} from 'react';
 import {ActivityIndicator, Platform, Text, View} from 'react-native';
 
 import {Icon, Image} from '@rn-vui/base';
+import {useSelector} from 'react-redux';
 
 import imageStyles from './image.styles';
 import ImagePropertiesModal from './ImagePropertiesModal';
-import {getLocalImageURI, getResizedImageURI} from './imageURIs.helpers';
+import {getDisplayedVersion, getLocalImageURI, getResizedImageURI} from './imageURIs.helpers';
 import ImageZoomAndPanWrapper from './ImageZoomAndPanWrapper';
 import placeholderImage from '../../assets/images/noimage.jpg';
 import {getRockdCoverImageId} from '../../services/data-intergration/macrostrat/rockd.helpers';
@@ -40,6 +41,8 @@ const ImageModal = ({
   console.log('Rendering ImageModal...');
 
   /* Data Hooks */
+
+  const imageFileVersions = useSelector(state => state.connections.imageFileVersions);
 
   const {width, height} = useWindowSize();
   const {getSpotByImageId} = useSpots();
@@ -135,7 +138,7 @@ const ImageModal = ({
             placeholderStyle={commonStyles.imagePlaceholder}
             resizeMode={'contain'}
             source={Platform.OS === 'web' ? {uri: getResizedImageURI(image.id, width, height, image.modified_timestamp)}
-              : {uri: getLocalImageURI(image.id, image.modified_timestamp)}}
+              : {uri: getLocalImageURI(image.id, getDisplayedVersion(image, imageFileVersions))}}
             style={Platform.OS === 'web' ? {width: width - 100, height: height - 100}
               : {width: width, height: height - 100 - (SMALL_SCREEN ? SMALL_SCREEN_STATUS_BAR_OFFSET : 0)}}
           />

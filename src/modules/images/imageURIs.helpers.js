@@ -8,6 +8,11 @@ import {STRABO_APIS} from '../../services/network/urls.constants';
 // File operations omit it — the version is a query, not part of the file name.
 const getVersionQuery = version => (version ? '?v=' + version : '');
 
+// The version to display, that of the file shown. On a device a sync can leave the file behind its image until the new
+// one is downloaded (imageFileVersions in the connections slice), and keyed on the image's version the old picture would
+// be kept under the new key. The web records none, as it shows the server's file.
+export const getDisplayedVersion = (image, imageFileVersions) => imageFileVersions[image.id] ?? image.modified_timestamp;
+
 export const getImageThumbnailURI = (id, version) =>
   STRABO_APIS.PUBLIC_IMAGE_THUMBNAIL + id + getVersionQuery(version);
 

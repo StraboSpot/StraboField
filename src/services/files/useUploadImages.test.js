@@ -5,16 +5,21 @@ import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
 import useUploadImages from './useUploadImages';
-import connectionsReducer from '../../modules/connections/connections.slice';
+import connectionsReducer, {
+  setConflictedSpotsOfDataset,
+  updatedImageFileVersions,
+} from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import projectReducer from '../../modules/project/projects.slice';
-import spotReducer from '../../modules/spots/spots.slice';
+import spotReducer, {addedSpotsFromServer} from '../../modules/spots/spots.slice';
 
 const PHOTO = {id: 17500000000003};  // Never redrawn, so its id is all that says when it was made
 const SKETCH = {id: 17500000000004, modified_timestamp: 1760000000000};
 const mockServer = {getProjectImages: jest.fn(), uploadImage: jest.fn(), verifyImagesExistence: jest.fn()};
+let mockStore;
 
 jest.mock('../network/useServerRequests', () => () => mockServer);
+jest.mock('../../store/ConfigureStore', () => ({store: {getState: () => mockStore.getState()}}));
 jest.mock('../device/useDevice', () => () => ({deleteTempImagesFolder: async () => {}, doesDeviceDirExist: async () => true}));
 jest.mock('../../modules/images/useImages', () => () => ({getAllImages: () => [PHOTO, SKETCH]}));
 jest.mock('../../modules/images/useImageSize', () => () => ({resizeImageForUpload: async image => image}));
@@ -29,6 +34,7 @@ const renderHook = () => {
       user: (state = {encoded_login: 'login'}) => state,
     }),
   });
+  mockStore = store;
   let hookApi;
   const Probe = () => {
     hookApi = useUploadImages();
@@ -66,6 +72,57 @@ it('sends a redrawn image when the server has an older copy', async () => {
   ]);
   await uploadImages(renderHook());
   expect(getUploadedIds()).toEqual([String(SKETCH.id)]);
+});
+
+// A sync brought the redrawn image before its file: what is here is the old picture, so it must not go up as the new
+it('does not send an image whose file here is behind it', async () => {
+  mockServer.getProjectImages.mockResolvedValue([
+    {id: PHOTO.id, modified_timestamp: '1750000000000'},
+    {id: SKETCH.id, modified_timestamp: String(SKETCH.modified_timestamp - 1)},
+  ]);
+  const getHook = renderHook();
+  mockStore.dispatch(updatedImageFileVersions({[SKETCH.id]: SKETCH.modified_timestamp - 1}));
+  await uploadImages(getHook);
+  expect(getUploadedIds()).toEqual([]);
+});
+
+// Its Spot came back from the server with the version of the server's file before this one went up
+it('sends a file redrawn here by its own version, whatever its Spot gives', async () => {
+  mockServer.getProjectImages.mockResolvedValue([
+    {id: PHOTO.id, modified_timestamp: '1750000000000'},
+    {id: SKETCH.id, modified_timestamp: String(SKETCH.modified_timestamp)},
+  ]);
+  const getHook = renderHook();
+  mockStore.dispatch(updatedImageFileVersions({[SKETCH.id]: SKETCH.modified_timestamp + 1}));
+  await uploadImages(getHook);
+  const sent = mockServer.uploadImage.mock.calls.map(([formData]) => [formData.get('id'), formData.get('modified_timestamp')]);
+  expect(sent).toEqual([[String(SKETCH.id), String(SKETCH.modified_timestamp + 1)]]);
+});
+
+// The user kept the server's copy of its Spot
+it('does not send a file thrown away for the server\'s', async () => {
+  mockServer.getProjectImages.mockResolvedValue([
+    {id: PHOTO.id, modified_timestamp: '1750000000000'},
+    {id: SKETCH.id, modified_timestamp: null},
+  ]);
+  const getHook = renderHook();
+  mockStore.dispatch(updatedImageFileVersions({[SKETCH.id]: 0}));
+  await uploadImages(getHook);
+  expect(getUploadedIds()).toEqual([]);
+});
+
+// Kept from the server, the redrawn file is the one thrown away, so it must not reach the server before the user chooses
+it('does not send the image of a Spot in conflict', async () => {
+  mockServer.getProjectImages.mockResolvedValue([
+    {id: PHOTO.id, modified_timestamp: '1750000000000'},
+    {id: SKETCH.id, modified_timestamp: String(SKETCH.modified_timestamp - 1)},
+  ]);
+  const getHook = renderHook();
+  mockStore.dispatch(addedSpotsFromServer([{geometry: {coordinates: [0, 0], type: 'Point'},
+    properties: {id: 5, images: [SKETCH], modified_timestamp: 1}, type: 'Feature'}]));
+  mockStore.dispatch(setConflictedSpotsOfDataset({conflicts: [{serverSpot: null, spotId: 5}], datasetId: 12}));
+  await uploadImages(getHook);
+  expect(getUploadedIds()).toEqual([]);
 });
 
 it('sends nothing when the server has every image as it is on the device', async () => {

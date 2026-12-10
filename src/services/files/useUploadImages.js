@@ -11,6 +11,7 @@ import useImages from '../../modules/images/useImages';
 import useImageSize from '../../modules/images/useImageSize';
 import {setIsImageTransferring} from '../../modules/project/projects.slice';
 import {getTimestampFromId, isEmpty, toError} from '../../shared/helpers';
+import {store} from '../../store/ConfigureStore';
 import useDevice from '../device/useDevice';
 import useServerRequests from '../network/useServerRequests';
 
@@ -57,6 +58,16 @@ const useUploadImages = () => {
     }
   };
 
+  // The images of the Spots in conflict, and of those in a dataset in conflict, wait for the user's choice. Kept from the
+  // server, the file here is the one not kept, and sent first, the server would have it as the newer version.
+  const getImageIdsInConflict = ({connections, project, spot}) => {
+    const spotIds = [
+      ...connections.conflictedSpots.map(conflict => conflict.spotId),
+      ...connections.conflictedDatasetIds.flatMap(datasetId => project.datasets[datasetId]?.spotIds ?? []),
+    ];
+    return new Set(spotIds.flatMap(spotId => spot.spots[spotId]?.properties.images ?? []).map(image => String(image.id)));
+  };
+
   // A redrawn image keeps its id, so only the timestamps projectImages gives can tell its new file from the old one.
   // verifyImages answers by id alone: it checks the images projectImages does not list, and all of them on a server
   // without projectImages, as a custom endpoint may be, where a redrawn image already uploaded is not sent again.
@@ -83,7 +94,16 @@ const useUploadImages = () => {
       setImageUploadStatusMessage('');
       console.log('Looking for Images to Upload in Spots...', spots);
       setImageUploadStatusMessage('Looking for images to upload in spots...');
-      const images = getAllImages();
+      // Read live, as a sync can find what is left out here just before it uploads images
+      const state = store.getState();
+      const imageIdsInConflict = getImageIdsInConflict(state);
+      const {imageFileVersions} = state.connections;
+      // Compared with the server's and sent by the version of the file here, which can differ from its Spot's, and
+      // never one thrown away for the server's (0)
+      const images = getAllImages()
+        .filter(image => imageFileVersions[image.id] !== 0 && !imageIdsInConflict.has(String(image.id)))
+        .map(image => (imageFileVersions[image.id] === undefined ? image
+          : {...image, modified_timestamp: imageFileVersions[image.id]}));
       setImageUploadStatusMessage('Checking to see if image files are on server...');
       const imagesToSend = [...new Set(await getImageIdsNeededOnServer(images))];
       setImageUploadStatusMessage(`Checking to see if ${imagesToSend.length} image files are on device...`);

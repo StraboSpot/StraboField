@@ -6,7 +6,7 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import imageStyles from './image.styles';
 import imageSliderStyles from './imageSlider.styles';
-import {getResizedImageURI, getLocalImageURI} from './imageURIs.helpers';
+import {getDisplayedVersion, getResizedImageURI, getLocalImageURI} from './imageURIs.helpers';
 import ImageZoomAndPanWrapper from './ImageZoomAndPanWrapper';
 import useImages from './useImages';
 import placeholderImage from '../../assets/images/noimage.jpg';
@@ -24,6 +24,7 @@ const ImageSlider = ({route, navigation}) => {
 
   /* Data Hooks */
   const dispatch = useDispatch();
+  const imageFileVersions = useSelector(state => state.connections.imageFileVersions);
   const memos = useSelector(state => state.project.project?.reports);
   const spots = useSelector(state => state.spot.spots);
 
@@ -77,7 +78,7 @@ const ImageSlider = ({route, navigation}) => {
       if (Platform.OS === 'web') setImageURI(getResizedImageURI(image.id, width, height, image.modified_timestamp));
       else {
         const res = await doesImageExistOnDevice(image.id);
-        if (res) setImageURI(getLocalImageURI(image.id, image.modified_timestamp));
+        if (res) setImageURI(getLocalImageURI(image.id, getDisplayedVersion(image, imageFileVersions)));
         else {
           setImageURI(undefined);
           setIsImageLoading(false);

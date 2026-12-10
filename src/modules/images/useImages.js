@@ -5,16 +5,17 @@ import {launchCamera, launchImageLibrary} from 'react-native-image-picker';
 import {useToast} from 'react-native-toast-notifications';
 import {useDispatch, useSelector} from 'react-redux';
 
+import {getImagesOf} from './imageFileVersions.helpers';
 import {getLocalImageURI} from './imageURIs.helpers';
 import useImageSize from './useImageSize';
 import useCompassCore from '../../services/device/useCompassCore';
 import useDevice from '../../services/device/useDevice';
 import usePermissions from '../../services/device/usePermissions';
 import {APP_DIRECTORIES} from '../../services/files/directories.constants';
-import {getNewId, isEmpty, toError} from '../../shared/helpers';
+import {getNewId, toError} from '../../shared/helpers';
 import {SMALL_SCREEN} from '../../shared/styles.constants';
 import alert from '../../shared/ui/alert';
-import {setPendingImagesChanges} from '../connections/connections.slice';
+import {setPendingImagesChanges, updatedImageFileVersions} from '../connections/connections.slice';
 import {openedMessageModal, setLoadingStatus} from '../home/home.slice';
 import {setCurrentImageBasemap} from '../maps/maps.slice';
 import {clearedSelectedSpots, editedSpotProperties, setSelectedSpot} from '../spots/spots.slice';
@@ -40,8 +41,7 @@ const useImages = () => {
 
   /* Internal Functions */
 
-  const getAllImagesIds = spotsArray => spotsArray.flatMap(
-    spot => (spot.properties.images || []).map(image => image.id));
+  const getAllImagesIds = spotsArray => getImagesOf(spotsArray).map(image => image.id);
 
   const launchCameraLoop = async () => {
     try {
@@ -112,11 +112,13 @@ const useImages = () => {
 
   /* Exported Functions */
 
+  // The record of the file's version goes with it
   const deleteImageFile = async (imageId) => {
     if (Platform.OS !== 'web') {
       const localImageFile = getLocalImageURI(imageId);
       const fileExists = await doesDeviceDirExist(localImageFile);
       if (fileExists) await deleteFromDevice(localImageFile);
+      dispatch(updatedImageFileVersions({[imageId]: null}));
     }
   };
 
@@ -184,12 +186,7 @@ const useImages = () => {
   };
 
   // Get images from Spots and Memos
-  const getAllImages = () => {
-    const images = [];
-    Object.values(spots).forEach(spot => spot?.properties?.images?.map(image => images.push(image)));
-    if (!isEmpty(project.reports)) project.reports.forEach(memo => memo.images?.map(image => images.push(image)));
-    return images;
-  };
+  const getAllImages = () => getImagesOf(Object.values(spots), project.reports);
 
   const getImageBasemap = (image) => {
     dispatch(clearedSelectedSpots());
@@ -349,6 +346,8 @@ const useImages = () => {
     await deleteImageFile(image.id);
     await moveFile(APP_DIRECTORIES.IMAGES + stagedId + '.jpg', APP_DIRECTORIES.IMAGES + image.id + '.jpg');
     const updatedImage = {...image, height: height, width: width, modified_timestamp: Date.now()};
+    // Recorded, as the Spot can come back from the server with the version of the server's file before this one is up
+    dispatch(updatedImageFileVersions({[image.id]: updatedImage.modified_timestamp}));
     dispatch(setPendingImagesChanges(true));  // So auto sync uploads it, as no image is added for the listeners to see
     if (currentImageBasemap?.id === image.id) dispatch(setCurrentImageBasemap(updatedImage));
     return updatedImage;

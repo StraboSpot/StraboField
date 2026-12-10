@@ -6,8 +6,8 @@ import ReactTestRenderer from 'react-test-renderer';
 
 import useSpotConflicts from './useSpotConflicts';
 import propagateModifiedTimestamps from '../../../store/propagateModifiedTimestamps';
-import connectionsReducer from '../../connections/connections.slice';
-import spotReducer from '../../spots/spots.slice';
+import connectionsReducer, {updatedImageFileVersions} from '../../connections/connections.slice';
+import spotReducer, {addedSpotsFromServer} from '../../spots/spots.slice';
 import projectReducer from '../projects.slice';
 
 let mockStore;
@@ -122,5 +122,33 @@ describe('keeping the server\'s copy', () => {
     choose(keepServerSpots, Object.values(CONFLICTS));
     expect(getState().connections.conflictedSpots).toEqual([]);
     expect(getState().project.datasets[12].spotIds).toEqual([1, 4, 2]);
+  });
+});
+
+// Spot 1's image was redrawn here (300) and on the server (200), and its file here was not uploaded
+describe('the image of a Spot changed on both sides', () => {
+  const withImage = (spot, modifiedTimestamp) => (
+    {...spot, properties: {...spot.properties, images: [{id: 50, modified_timestamp: modifiedTimestamp}]}});
+  const conflict = {...CONFLICTS.editedBoth, serverSpot: withImage(CONFLICTS.editedBoth.serverSpot, '200')};
+
+  const renderHookWithImage = () => {
+    const hookApi = renderHook();
+    mockStore.dispatch(addedSpotsFromServer([withImage(getState().spot.spots[1], 300)]));
+    mockStore.dispatch(updatedImageFileVersions({50: 300}));
+    return hookApi;
+  };
+
+  // Thrown away, so it is not uploaded and the server's file comes down in its place
+  it('throws away the file here when the server\'s copy is kept', () => {
+    const {keepServerSpots} = renderHookWithImage();
+    choose(keepServerSpots, [conflict]);
+    expect(getState().connections.imageFileVersions[50]).toBe(0);
+  });
+
+  // The server takes whatever file it is sent last, so the one here goes up as the newest
+  it('makes the file here the newest when this device\'s copy is kept', () => {
+    const {keepDeviceSpots} = renderHookWithImage();
+    choose(keepDeviceSpots, [conflict]);
+    expect(getState().connections.imageFileVersions[50]).toBeGreaterThan(300);
   });
 });

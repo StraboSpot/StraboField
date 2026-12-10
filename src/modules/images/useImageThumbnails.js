@@ -1,13 +1,17 @@
 import {useEffect, useMemo, useState} from 'react';
 import {Platform} from 'react-native';
 
-import {getImageThumbnailURI, getLocalImageURI} from './imageURIs.helpers';
+import {useSelector} from 'react-redux';
+
+import {getDisplayedVersion, getImageThumbnailURI, getLocalImageURI} from './imageURIs.helpers';
 import useImageSize from './useImageSize';
 import useDevice from '../../services/device/useDevice';
 import {isEmpty} from '../../shared/helpers';
 
 const useImageThumbnails = ({images = []} = {}) => {
   /* Data Hooks */
+
+  const imageFileVersions = useSelector(state => state.connections.imageFileVersions);
 
   const {doesDeviceDirExist} = useDevice();
   const {resizeImageForThumbnail} = useImageSize();
@@ -20,7 +24,8 @@ const useImageThumbnails = ({images = []} = {}) => {
   /* Side Effects */
 
   // Keyed on the images' versions as well as their ids, so replacing an image's file re-thumbnails it
-  const imagesKey = useMemo(() => images.map(i => i.id + ':' + (i.modified_timestamp || '')).join(','), [images]);
+  const imagesKey = useMemo(() => images.map(i => i.id + ':' + (getDisplayedVersion(i, imageFileVersions) || ''))
+    .join(','), [images, imageFileVersions]);
 
   useEffect(() => {
     if (!isEmpty(images)) loadImageThumbnailURIs().catch(err => console.error(err));
@@ -41,7 +46,7 @@ const useImageThumbnails = ({images = []} = {}) => {
           if (exists) {
             // Versioned, since on iOS the resizer decodes through RCTImageLoader's cache
             const resizedImage = await resizeImageForThumbnail(
-              getLocalImageURI(image.id, image.modified_timestamp));
+              getLocalImageURI(image.id, getDisplayedVersion(image, imageFileVersions)));
             thumbnailURIs = {...thumbnailURIs, [image.id]: resizedImage.uri};
           }
           else thumbnailURIs = {...thumbnailURIs, [image.id]: undefined};

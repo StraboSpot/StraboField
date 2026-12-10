@@ -7,7 +7,7 @@ import {getImageOverlayOpacity} from './stratSection.helpers';
 import StratSectionImageOverlay from './StratSectionImageOverlay';
 import XAxes from './XAxes';
 import YAxis from './YAxis';
-import {getLocalImageURI} from '../../images/imageURIs.helpers';
+import {getDisplayedVersion, getLocalImageURI} from '../../images/imageURIs.helpers';
 import useSpots from '../../spots/useSpots';
 import useMapCoords from '../view/useMapCoords';
 
@@ -16,6 +16,7 @@ const StratSectionBackground = () => {
 
   /* Data Hooks */
 
+  const imageFileVersions = useSelector(state => state.connections.imageFileVersions);
   const stratSection = useSelector(state => state.map.stratSection);
 
   const {getCoordQuad} = useMapCoords();
@@ -42,14 +43,15 @@ const StratSectionBackground = () => {
       console.log('Image Overlay coordQuad', coordQuad);
       // Versioned through the key on native, not the url — Mapbox reads a file:// url as a path, query and all. Web's
       // url is the server's, and the browser would reuse the old file for it, so the version goes there too.
-      const url = getLocalImageURI(image.id, Platform.OS === 'web' ? image.modified_timestamp : undefined);
+      const version = getDisplayedVersion(image, imageFileVersions);
+      const url = getLocalImageURI(image.id, Platform.OS === 'web' ? version : undefined);
       return (
         <StratSectionImageOverlay
           belowLayerId={index === 0 ? 'yAxisLayer' : 'imageOverlayLayer' + stratSectionImagesSorted[index - 1].id}
           coordQuad={coordQuad}
           id={oI.id}
           imageOpacity={getImageOverlayOpacity(oI.image_opacity)}
-          key={'imageOverlay' + oI.id + (image.modified_timestamp || '')}
+          key={'imageOverlay' + oI.id + (version || '')}
           url={url}
         />
       );

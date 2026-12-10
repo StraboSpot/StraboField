@@ -87,6 +87,7 @@ describe('RockdModal', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     jest.spyOn(console, 'log').mockImplementation(() => {});
     mockState = {
+      connections: {imageFileVersions: {}},
       spot: {selectedSpot: {properties: {id: 10, images}}},
       user: {macrostrat: {token: 'rockd-token'}},
     };

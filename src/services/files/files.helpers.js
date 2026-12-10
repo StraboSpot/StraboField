@@ -1,5 +1,6 @@
 import {TAG_TYPES} from '../../modules/tags/tags.constants';
 import {getTemplateKeys, getTemplateList, setTemplateList} from '../../modules/templates/templates.helpers';
+import {getTimestampFromId} from '../../shared/helpers';
 
 export const getImageIds = (images) => {
   const imageIds = [];
@@ -11,7 +12,7 @@ export const getImageIds = (images) => {
 // Sorts the image ids by what projectImages (serverImages) says of them: those whose file the server lacks or has an
 // older copy of, as strings like verifyImages answers, and those it does not list, as their Spot or memo is not
 // uploaded yet, as they are, for verifyImages to be asked about. An image never redrawn has no modified_timestamp,
-// so any copy on the server is current.
+// so any copy on the server is current. One an older app uploaded with no timestamp is the one made when its id was.
 export const getImageIdsToUpload = (images, serverImages) => {
   const serverTimestamps = new Map(serverImages.map(image => [String(image.id), image.modified_timestamp]));
   const imageIdsToUpload = [];
@@ -20,7 +21,8 @@ export const getImageIdsToUpload = (images, serverImages) => {
     const imageId = String(image.id);
     const serverTimestamp = serverTimestamps.get(imageId);
     if (serverTimestamp === undefined) unlistedImageIds.push(image.id);
-    else if (serverTimestamp === null || image.modified_timestamp > Number(serverTimestamp)) {
+    else if (serverTimestamp === null
+      || image.modified_timestamp > (Number(serverTimestamp) || getTimestampFromId(image.id))) {
       imageIdsToUpload.push(imageId);
     }
   });

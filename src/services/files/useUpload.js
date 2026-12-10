@@ -26,6 +26,7 @@ import {
   setSpotsUploadedTimestamp,
 } from '../../modules/connections/connections.slice';
 import {addedStatusMessage} from '../../modules/home/home.slice';
+import useImageFileVersions from '../../modules/images/useImageFileVersions';
 import {stripMapboxTokenFromProject} from '../../modules/maps/custom-maps/customMaps.helpers';
 import {
   addedDataset,
@@ -85,6 +86,7 @@ const useUpload = () => {
 
   const {autoSaveNow} = useAutoSaveNow();
   const {checkValidDateTime} = useProject();
+  const {keepDeviceImageFiles} = useImageFileVersions();
   const {
     addDatasetToProject,
     deleteDataset,
@@ -345,6 +347,8 @@ const useUpload = () => {
     }));
     const keptDeviceSpots = Object.keys(keptDeviceRecords).map(spotId => spotState.spots[spotId]).filter(Boolean);
     if (!isEmpty(keptDeviceSpots)) dispatch(editedOrCreatedSpots(keptDeviceSpots));
+    // Their image files go up over the server's too
+    if (isKeepingDevice) keepDeviceImageFiles(keptDeviceSpots, conflictSpotIds.map(getServerSpot).filter(Boolean));
     dispatch(setLastSyncedDatasetTimestamps({[id]: serverDataset.modified_timestamp}));
     // Loads don't flag a device save (listenerMiddleware), but this lands in the open project
     dispatch(setLocalSaveNeeded());

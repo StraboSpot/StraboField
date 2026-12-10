@@ -11,6 +11,10 @@ const initialConnectionsState = {
   // Identifies this install to the server (the X-Strabo-Device header). Persisted and never reset, so it outlives
   // signing out; the one minted here only sticks on an install's first launch, since rehydration replaces it after.
   deviceId: getNewUUID(),
+  // The version of image files on this device, by image id, for those whose Spot may not say it: redrawn or downloaded
+  // here, or behind a Spot a sync brought. 0 is a file to throw away for the server's. See imageFileVersions.helpers.
+  // Never reset, as the files outlive a project and signing out.
+  imageFileVersions: {},
   isAutoSaving: false,
   isAutoSyncing: false,
   isForceOffline: false,
@@ -171,6 +175,13 @@ const connectionsSlice = createSlice({
     setWifiOnlyForImages(state, action) {
       state.isWifiOnlyForImages = action.payload;
     },
+    // Image id → the version of its file here, or null to drop the record
+    updatedImageFileVersions(state, action) {
+      Object.entries(action.payload).forEach(([imageId, version]) => {
+        if (version === null) delete state.imageFileVersions[imageId];
+        else state.imageFileVersions[imageId] = version;
+      });
+    },
     updatedProjectTransferProgress(state, action) {
       state.projectTransferProgress = action.payload;
     },
@@ -209,6 +220,7 @@ export const {
   setSpotsUploadedTimestamp,
   setTransferringImages,
   setWifiOnlyForImages,
+  updatedImageFileVersions,
   updatedProjectTransferProgress,
 } = connectionsSlice.actions;
 

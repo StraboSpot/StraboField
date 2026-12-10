@@ -8,7 +8,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import {buildCheckinUpdate, getPhotoRecord, getRemovedPhotos, getRockdImageName, getRockdPhotos} from './rockd.helpers';
 import RockdLogo from '../../../assets/images/logos/rockd_transparent.png';
 import ImageThumbnail from '../../../modules/images/ImageThumbnail';
-import {getLocalImageURI} from '../../../modules/images/imageURIs.helpers';
+import {getDisplayedVersion, getLocalImageURI} from '../../../modules/images/imageURIs.helpers';
 import useImageSize from '../../../modules/images/useImageSize';
 import useImageThumbnails from '../../../modules/images/useImageThumbnails';
 import {editedSpotProperties, syncedSpotToRockd} from '../../../modules/spots/spots.slice';
@@ -46,6 +46,7 @@ const RockdModal = ({closeModal, isVisible}) => {
     updateCheckinInRockd,
   } = useServerRequests();
 
+  const imageFileVersions = useSelector(state => state.connections.imageFileVersions);
   const macrostratToken = useSelector(state => state.user.macrostrat?.token);
   const selectedSpot = useSelector(state => state.spot.selectedSpot);
 
@@ -240,7 +241,7 @@ const RockdModal = ({closeModal, isVisible}) => {
       setCheckInStatus('uploading');
       for (const {id, image, type} of uploads) {
         setUploadProgress({current: sent + 1, total: uploads.length});
-        const uri = getLocalImageURI(image.id, image.modified_timestamp);
+        const uri = getLocalImageURI(image.id, getDisplayedVersion(image, imageFileVersions));
         const resizedImage = await resizeImageForUpload({...image, uri});
         const imageBase64 = await RNFS.readFile(resizedImage.uri.split('?')[0].replace('file://', ''), 'base64');
         const imageResponse = await postCheckinImageToRockd(type, id, imageBase64, macrostratToken);

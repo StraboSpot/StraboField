@@ -1,0 +1,23 @@
+{
+  "ranAt": "2026-12-10T21:17:50.790Z",
+  "testsRun": [
+    "26"
+  ],
+  "results": {
+    "26": {
+      "result": {
+        "beforeFile": {
+          "type": "number",
+          "value": "sent"
+        },
+        "uploadStatus": 201,
+        "afterFile": {
+          "type": "string",
+          "value": "uploaded"
+        },
+        "afterSpotSentWithNewerImage": "uploaded"
+      },
+      "title": "What a Spot gives back for an image's modified_timestamp, before and after its file is uploaded"
+    }
+  }
+}

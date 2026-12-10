@@ -1,13 +1,23 @@
 import {Platform} from 'react-native';
 
-import {createListenerMiddleware} from '@reduxjs/toolkit';
+import {createListenerMiddleware, isAnyOf} from '@reduxjs/toolkit';
 import {REHYDRATE} from 'redux-persist';
 
 import {isProjectLoad} from './propagateModifiedTimestamps';
-import {setLocalSaveNeeded, setPendingImagesChanges, setProjectSyncNeeded} from '../modules/connections/connections.slice';
-import {PROJECT_STATE_RESTORED_ON_OPEN, updatedProject} from '../modules/project/projects.slice';
-import {editedSpotImages} from '../modules/spots/spots.slice';
-import {isEqual} from '../shared/helpers';
+import {
+  setLocalSaveNeeded,
+  setPendingImagesChanges,
+  setProjectSyncNeeded,
+  updatedImageFileVersions,
+} from '../modules/connections/connections.slice';
+import {getFileVersionChanges, getImagesOf} from '../modules/images/imageFileVersions.helpers';
+import {
+  addedProjectFromServer,
+  PROJECT_STATE_RESTORED_ON_OPEN,
+  updatedProject,
+} from '../modules/project/projects.slice';
+import {addedSpotsFromServer, editedSpotImages} from '../modules/spots/spots.slice';
+import {isEmpty, isEqual} from '../shared/helpers';
 
 const listenerMiddleware = createListenerMiddleware();
 
@@ -73,6 +83,23 @@ listenerMiddleware.startListening({
     && PROJECT_STATE_RESTORED_ON_OPEN.some(field => !isEqual(curr.project[field], prev.project[field])),
   effect: (action, {dispatch}) => {
     dispatch(setLocalSaveNeeded());
+  },
+});
+
+// Listener 6 — Spots or memos from the server with an image redrawn elsewhere → record that the file here is behind
+// until its new one is downloaded. Native only: the web shows the server's file.
+listenerMiddleware.startListening({
+  matcher: isAnyOf(addedProjectFromServer, addedSpotsFromServer),
+  effect: (action, {dispatch, getState, getOriginalState}) => {
+    if (Platform.OS === 'web') return;
+    const before = getOriginalState();
+    // Only what the action brought: the Spots it gives, or the project's memos
+    const [imagesBefore, imagesAfter] = addedSpotsFromServer.match(action)
+      ? [getImagesOf(action.payload.map(spot => before.spot.spots[spot.properties.id]).filter(Boolean)),
+        getImagesOf(action.payload)]
+      : [getImagesOf([], before.project.project?.reports), getImagesOf([], getState().project.project?.reports)];
+    const changes = getFileVersionChanges(imagesBefore, imagesAfter, getState().connections.imageFileVersions);
+    if (!isEmpty(changes)) dispatch(updatedImageFileVersions(changes));
   },
 });
 

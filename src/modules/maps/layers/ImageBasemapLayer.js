@@ -4,7 +4,7 @@ import MapboxGL from '@rnmapbox/maps';
 import {useSelector} from 'react-redux';
 
 import {isEmpty} from '../../../shared/helpers';
-import {getLocalImageURI} from '../../images/imageURIs.helpers';
+import {getDisplayedVersion, getLocalImageURI} from '../../images/imageURIs.helpers';
 import useImages from '../../images/useImages';
 import {IMAGE_BASEMAP_SOURCE_ID} from '../maps.constants';
 import useMapCoords from '../view/useMapCoords';
@@ -13,6 +13,7 @@ import useMapCoords from '../view/useMapCoords';
 // whether it is, in the same render that adds it if it is there. An image that can't be checked is not drawn.
 const ImageBasemapLayer = ({onImageChecked}) => {
   const {currentImageBasemap} = useSelector(state => state.map);
+  const imageFileVersions = useSelector(state => state.connections.imageFileVersions);
 
   const {getCoordQuad} = useMapCoords();
   const {doesImageExistOnDevice} = useImages();
@@ -42,7 +43,7 @@ const ImageBasemapLayer = ({onImageChecked}) => {
       <MapboxGL.ImageSource
         coordinates={coordQuad}
         id={IMAGE_BASEMAP_SOURCE_ID}
-        key={IMAGE_BASEMAP_SOURCE_ID + (currentImageBasemap.modified_timestamp || '')}
+        key={IMAGE_BASEMAP_SOURCE_ID + (getDisplayedVersion(currentImageBasemap, imageFileVersions) || '')}
         url={getLocalImageURI(currentImageBasemap.id)}>
         <MapboxGL.RasterLayer
           aboveLayerID={'background'}

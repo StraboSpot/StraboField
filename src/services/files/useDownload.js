@@ -14,6 +14,7 @@ import {
   setLastSyncedDatasetTimestamps,
   setLastSyncedProjectTimestamp,
   setTransferringImages,
+  updatedImageFileVersions,
 } from '../../modules/connections/connections.slice';
 import {
   addedStatusMessage,
@@ -25,6 +26,16 @@ import {
   setLoadingStatus,
   setStatusMessageModalTitle,
 } from '../../modules/home/home.slice';
+import {
+  getDiscardedFileVersions,
+  getDiscardedIdsWithNoServerFile,
+  getImageIdsToRedownload,
+  getImagesOf,
+  getImageVersion,
+  getServerFileVersions,
+  isFileMaybeBehind,
+} from '../../modules/images/imageFileVersions.helpers';
+import useImageFileVersions from '../../modules/images/useImageFileVersions';
 import useImages from '../../modules/images/useImages';
 import {CUSTOM_MAP_SOURCES} from '../../modules/maps/custom-maps/customMaps.constants';
 import {normalizeCustomMapId, stripMapboxToken} from '../../modules/maps/custom-maps/customMaps.helpers';
@@ -82,6 +93,7 @@ const useDownload = () => {
   const {autoSaveNow} = useAutoSaveNow();
   const {doesDeviceDirectoryExist, downloadAndSaveProfileImage, downloadImageAndSave} = useDevice();
   const {doesImageExistOnDevice, gatherNeededImages} = useImages();
+  const {discardImageFilesOf} = useImageFileVersions();
   const {createDataset} = useProject();
   const {clearProject} = useResetState();
   const {
@@ -90,6 +102,7 @@ const useDownload = () => {
     getProfile,
     getProfileImage,
     getProject,
+    getProjectImages,
     getStraboSample,
     testCustomMapUrl,
   } = useServerRequests();
@@ -312,6 +325,56 @@ const useDownload = () => {
     }
   };
 
+  // The image files needed for the Spots and memos given: those missing from the device (for the Spots), and those the
+  // server has a newer file for. The server is asked only about redrawn images and files that may be behind. Each with
+  // the version to record once it is saved (recordSavedFileVersions), where the server gave one: none (null) when that
+  // is the version its Spot gives, which is what a file with no record is taken to be.
+  const gatherImageFilesToDownload = async (spotsToSearch, memos = []) => {
+    const images = getImagesOf(spotsToSearch, memos);
+    const missingIds = new Set((await gatherNeededImages(spotsToSearch, {}))?.neededImagesIds ?? []);
+    const isMissing = image => missingIds.has(image.id);
+    const {connections: {imageFileVersions: fileVersions}, project: projectState} = store.getState();
+    const isToAskAbout = image => (isMissing(image) ? !!image.modified_timestamp : isFileMaybeBehind(image, fileVersions));
+    let serverImages = [];
+    if (images.some(isToAskAbout)) {
+      try {
+        serverImages = await getProjectImages(projectState.project.id);
+      }
+      catch (err) {
+        console.warn('Could not get the project\'s images from the server, so no newer image files were looked for', err);
+      }
+    }
+    // A file thrown away for the server's when the server has none is kept after all, and goes up as its Spot's version
+    const keptIds = getDiscardedIdsWithNoServerFile(images, fileVersions, serverImages);
+    if (!isEmpty(keptIds)) dispatch(updatedImageFileVersions(Object.fromEntries(keptIds.map(id => [id, null]))));
+    const serverVersions = getServerFileVersions(serverImages);
+    const staleIds = getImageIdsToRedownload(images.filter(image => !isMissing(image)), fileVersions, serverVersions);
+    const imageIds = [...missingIds, ...staleIds];
+    const imageIdsToRecord = new Set(imageIds.map(String));
+    const versionsToRecord = Object.fromEntries(images
+      .filter(image => imageIdsToRecord.has(String(image.id)) && serverVersions[String(image.id)] !== undefined)
+      .map((image) => {
+        const serverVersion = serverVersions[String(image.id)];
+        return [image.id, serverVersion === getImageVersion(image) ? null : serverVersion];
+      }));
+    return {imageIds, versionsToRecord};
+  };
+
+  // Whether the server may have a newer file than one here for an image of the open project
+  const hasStaleImageFiles = () => {
+    const {connections: {imageFileVersions}, project: projectState, spot} = store.getState();
+    if (isEmpty(imageFileVersions)) return false;
+    return getImagesOf(Object.values(spot.spots), projectState.project.reports)
+      .some(image => isFileMaybeBehind(image, imageFileVersions));
+  };
+
+  // Records, in one go, the version of each file saved that the server gave one for (gatherImageFilesToDownload)
+  const recordSavedFileVersions = (savedIds, {versionsToRecord}) => {
+    const fileVersions = Object.fromEntries(savedIds.filter(id => id in versionsToRecord)
+      .map(id => [id, versionsToRecord[id]]));
+    if (!isEmpty(fileVersions)) dispatch(updatedImageFileVersions(fileVersions));
+  };
+
   // A My Maps map is kept only if its tiles are found on the custom endpoint; one that isn't is left out on its own
   const loadCustomMaps = async (maps) => {
     await Promise.all(maps.map(async (map) => {
@@ -359,7 +422,10 @@ const useDownload = () => {
       const livePendingIds = overwriteLocalEdits ? [] : selectPendingUploadDatasetIds(store.getState());
       const datasetsToApply = staleDatasets.filter(serverDataset => !livePendingIds.includes(String(serverDataset.id)));
       const spotIdsToApply = datasetsToApply.flatMap(serverDataset => buffer.datasets[serverDataset.id]?.spotIds ?? []);
-      dispatch(addedSpotsFromServer(buffer.spots.filter(spot => spotIdsToApply.includes(spot.properties.id))));
+      const spotsToApply = buffer.spots.filter(spot => spotIdsToApply.includes(spot.properties.id));
+      // Kept over this device's copy, so its image files go for the server's too
+      if (overwriteLocalEdits) discardImageFilesOf(spotsToApply);
+      dispatch(addedSpotsFromServer(spotsToApply));
       const appliedBaseTimestamps = {};
       datasetsToApply.forEach((serverDataset) => {
         const timestamp = serverDataset.modified_timestamp || Date.now();
@@ -377,21 +443,23 @@ const useDownload = () => {
       dispatch(setLocalSaveNeeded());
     }
 
-    // Check for missing images when something downloaded or a prior attempt left some pending
-    // (retries transient failures). Respect wifi-only since images are large/numerous.
-    if ((staleDatasets.length || hasMergedSpots || isPendingImagesChanges) && Platform.OS !== 'web'
-      && (connectionType === 'wifi' || !isWifiOnlyForImages)) {
+    // Check for needed images when something downloaded, a prior attempt left some pending (retries transient
+    // failures) or the server may have a newer file than one here, which a failed download leaves for the next sync.
+    // Respect wifi-only since images are large/numerous.
+    if (Platform.OS !== 'web' && (connectionType === 'wifi' || !isWifiOnlyForImages)
+      && (staleDatasets.length || hasMergedSpots || isPendingImagesChanges || hasStaleImageFiles())) {
       try {
-        // Read live spots: addedSpotsFromServer above isn't reflected in the `spots` selector yet.
-        const liveSpots = store.getState().spot.spots;
-        const neededImages = await gatherNeededImages(Object.values(liveSpots), {});
-        const neededImagesIds = neededImages?.neededImagesIds || [];
-        if (neededImagesIds.length) {
+        // Read live: addedSpotsFromServer above isn't reflected in the `spots` selector yet.
+        const {project: liveProjectState, spot} = store.getState();
+        const imageFiles = await gatherImageFilesToDownload(Object.values(spot.spots), liveProjectState.project.reports);
+        if (imageFiles.imageIds.length) {
           dispatch(setTransferringImages(true));
           await doesDeviceDirectoryExist(APP_DIRECTORIES.IMAGES);
-          for (const imageId of neededImagesIds) {
-            await downloadImageAndSave(imageId);
+          const savedIds = [];
+          for (const imageId of imageFiles.imageIds) {
+            if (await downloadImageAndSave(imageId)) savedIds.push(imageId);
           }
+          recordSavedFileVersions(savedIds, imageFiles);
         }
         // NOTE: don't touch isPendingImagesChanges here. That flag means "local images pending
         // UPLOAD" and is owned by the upload path. A failed download (e.g. an image referenced by
@@ -505,6 +573,9 @@ const useDownload = () => {
       await downloadLinkedSampleData(encodedLoginScoped);
       console.log('Download Complete! Spots Downloaded!');
       dispatch(addedStatusMessage('------------------'));
+      // A download of the open project replaces this device's copy, its image files included: each one other than the
+      // server's version is thrown away for the server's, as keeping the server's copy over a conflict does
+      const imagesBefore = project.id === selectedProject.id ? getImagesOf(Object.values(spots), project.reports) : [];
       // The open project is replaced only now, so a download that fails partway leaves it as it was
       if (!isEmpty(project)) clearProject();
       // Reset before loading, so a change made below (a dataset for a project with none) stays flagged
@@ -514,6 +585,11 @@ const useDownload = () => {
       dispatch(setLastSyncedProjectTimestamp(store.getState().project.project.modified_timestamp));
       dispatch(setLastSyncedDatasetTimestamps(getDatasetTimestamps(datasetsObjToSave)));
       dispatch(addedSpotsFromServer(spotsToSave));
+      if (Platform.OS !== 'web') {
+        const discarded = getDiscardedFileVersions(imagesBefore, getImagesOf(spotsToSave, projectResponse.reports),
+          store.getState().connections.imageFileVersions);
+        if (!isEmpty(discarded)) dispatch(updatedImageFileVersions(discarded));
+      }
       // What just came from the server is on it, so none of it waits to be uploaded - even when no project was open
       // for clearProject to clear the list with
       dispatch(removedSampleSpotIdsToUpload(spotsToSave.map(spot => spot.properties.id)));
@@ -547,18 +623,24 @@ const useDownload = () => {
       // Already open when started from a project load's dataset preferences, which reopening would replace
       if (!isStatusMessagesModalVisible) dispatch(setIsStatusMessagesModalVisible(true));
       dispatch(addedStatusMessage('Checking for needed images...'));
-      const datasetSpots = (dataset.spotIds || []).map(id => spots[id]).filter(Boolean);
-      const spotImages = await gatherNeededImages(datasetSpots, dataset);
-      const neededImagesIds = spotImages?.neededImagesIds || [];
+      // Read live, as a sync since the last render can have brought a Spot with a newer image
+      const liveSpots = store.getState().spot.spots;
+      const datasetSpots = (dataset.spotIds || []).map(id => liveSpots[id]).filter(Boolean);
+      const imageFiles = await gatherImageFilesToDownload(datasetSpots);
+      const neededImagesIds = imageFiles.imageIds;
       console.log('Downloading Needed Images...', neededImagesIds.length);
       dispatch(removedLastStatusMessage());
       dispatch(addedStatusMessage('Downloading Needed Images...'));
       if (!isEmpty(neededImagesIds)) {
         onProgress?.(0, neededImagesIds.length);
         await doesDeviceDirectoryExist(APP_DIRECTORIES.IMAGES);
+        const savedIds = [];
         for (const imageId of neededImagesIds) {
           const success = await downloadImageAndSave(imageId);
-          if (success) imagesDownloadedCount++;
+          if (success) {
+            imagesDownloadedCount++;
+            savedIds.push(imageId);
+          }
           else imagesFailedCount++;
           onProgress?.(imagesDownloadedCount, neededImagesIds.length);
           console.log('New/Modified Images Saved: ' + imagesDownloadedCount + '/'
@@ -568,6 +650,7 @@ const useDownload = () => {
             + imagesDownloadedCount + '/' + neededImagesIds.length + '\n'
             + 'Failed Images: ' + imagesFailedCount + '/' + neededImagesIds.length));
         }
+        recordSavedFileVersions(savedIds, imageFiles);
         dispatch(removedLastStatusMessage());
         if (imagesFailedCount > 0) {
           dispatch(addedStatusMessage('Finished downloading images but with failures.\n'

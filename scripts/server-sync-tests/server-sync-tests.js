@@ -668,6 +668,47 @@ const tests = {
         datasetTimestamp: nameTimestamp((await getDataset(datasetId))?.modified_timestamp, {original, putBack, saved}),
       };
     })],
+
+  26: ['What a Spot gives back for an image\'s modified_timestamp, before and after its file is uploaded', () =>
+    runOnThrowawayProject(1, async ({datasetIds: [datasetId], makeSpotIds, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      const imageId = getNewId();
+      const sent = Date.now();
+      const uploaded = sent - 60000;
+      const spot = makeSpot(spotId, sent, 'v');
+      spot.properties.images = [{id: imageId, image_type: 'sketch', modified_timestamp: sent}];
+      const getImage = async () => (await getDatasetSpots(datasetId)).find(s => String(s.properties.id) === String(spotId))
+        ?.properties.images?.find(i => String(i.id) === String(imageId));
+      const getImageTimestamp = async () => {
+        const timestamp = (await getImage())?.modified_timestamp;
+        return {
+          type: timestamp === undefined ? 'missing' : typeof timestamp,
+          value: nameTimestamp(Number(timestamp), {sent, uploaded}),
+        };
+      };
+      try {
+        await sendWebSave(projectId, datasetId, sent, [spot]);
+        const beforeFile = await getImageTimestamp();
+        // The file goes up with a timestamp other than the Spot's, to tell which one the Spot gives back
+        const uploadStatus = await uploadImage(imageId, uploaded, IMAGE_FILES.newer);
+        const afterFile = await getImageTimestamp();
+        // Redrawn on a device: the Spot goes up with the image's new timestamp before the new file does
+        const redrawn = Date.now();
+        spot.properties.images = [{id: imageId, image_type: 'sketch', modified_timestamp: redrawn}];
+        spot.properties.modified_timestamp = redrawn;
+        await sendWebSave(projectId, datasetId, redrawn, [spot]);
+        const redrawnImage = await getImage();
+        return {
+          beforeFile,
+          uploadStatus,
+          afterFile,
+          afterSpotSentWithNewerImage: nameTimestamp(Number(redrawnImage?.modified_timestamp), {redrawn, sent, uploaded}),
+        };
+      }
+      finally {
+        await request('DELETE', `/image/${imageId}`);
+      }
+    })],
 };
 
 const main = async () => {

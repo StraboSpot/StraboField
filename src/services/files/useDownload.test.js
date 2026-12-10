@@ -325,6 +325,69 @@ describe('an auto sync pull', () => {
   });
 });
 
+// A redrawn image keeps its id, so the file here is not missing, only old. The server is asked which file it has, as
+// that is what decides whether there is a newer one.
+describe('a Spot pulled with its image redrawn elsewhere', () => {
+  const withImage = (spot, modifiedTimestamp) => (
+    {...spot, properties: {...spot.properties, images: [{id: 50, modified_timestamp: modifiedTimestamp}]}});
+
+  const pullAndSync = async () => {
+    const preloadedState = getPreloadedState();
+    preloadedState.connections.isOnline = {type: 'wifi'};
+    preloadedState.spot.spots[1] = withImage(preloadedState.spot.spots[1], 100);
+    const {getHook, store} = renderHook(preloadedState);
+    mockServer.getDatasetSpots.mockResolvedValue({features: [withImage(makeSpot(1, 'Open'), 200)]});
+    mockServer.getProjectImages.mockResolvedValue([{id: 50, modified_timestamp: '100'}]);
+    await ReactTestRenderer.act(async () => {
+      await getHook().applyServerDownloads([{id: 12, modified_timestamp: 9, name: 'Open'}]);
+    });
+    const recordAfterPull = store.getState().connections.imageFileVersions[50];
+    const downloadsAfterPull = mockDevice.downloadImageAndSave.mock.calls.length;
+    // The next sync, after the image is uploaded
+    mockServer.getProjectImages.mockResolvedValue([{id: 50, modified_timestamp: '200'}]);
+    await ReactTestRenderer.act(async () => {
+      await getHook().applyServerDownloads([]);
+    });
+    return {downloadsAfterPull, recordAfterPull, store};
+  };
+
+  beforeEach(() => {
+    mockDevice.doesDeviceDirectoryExist = jest.fn(async () => true);
+    mockDevice.downloadImageAndSave = jest.fn(async () => true);
+    mockServer.getProjectImages = jest.fn();
+  });
+
+  it('keeps the old file, recorded as such, until the server has the new one', async () => {
+    const {downloadsAfterPull, recordAfterPull} = await pullAndSync();
+    expect(downloadsAfterPull).toBe(0);
+    expect(recordAfterPull).toBe(100);
+  });
+
+  // The server gives every Spot with the version of the file it has, so a Spot redrawn here and pulled back before its
+  // file is uploaded comes with the old version
+  it('keeps a file redrawn here that the server does not have yet', async () => {
+    const preloadedState = getPreloadedState();
+    preloadedState.connections.isOnline = {type: 'wifi'};
+    preloadedState.connections.imageFileVersions = {50: 300};
+    preloadedState.spot.spots[1] = withImage(preloadedState.spot.spots[1], 300);
+    const {getHook, store} = renderHook(preloadedState);
+    mockServer.getDatasetSpots.mockResolvedValue({features: [withImage(makeSpot(1, 'Open'), '100')]});
+    mockServer.getProjectImages.mockResolvedValue([{id: 50, modified_timestamp: '100'}]);
+    await ReactTestRenderer.act(async () => {
+      await getHook().applyServerDownloads([{id: 12, modified_timestamp: 9, name: 'Open'}]);
+    });
+    expect(mockDevice.downloadImageAndSave).not.toHaveBeenCalled();
+    expect(store.getState().connections.imageFileVersions).toEqual({50: 300});
+  });
+
+  it('downloads the new file once the server has it', async () => {
+    const {store} = await pullAndSync();
+    expect(mockDevice.downloadImageAndSave.mock.calls).toEqual([[50]]);
+    // The file is now the version its Spot gives, which is what a file with no record is taken to be
+    expect(store.getState().connections.imageFileVersions).toEqual({});
+  });
+});
+
 // With no server copy to keep, doing nothing would look like the conflict was resolved
 describe('keeping the server\'s copy over a conflict', () => {
   const keepServer = async (getHook) => {
