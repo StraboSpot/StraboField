@@ -15,6 +15,7 @@ const ImagesList = ({
                       onOpenImage,
                       onOpenImageProperties,
                       onPressEmpty,
+                      rockdCoverImageId,
                       saveUpdatedImage,
                       unfilteredImages,
                     }) => {
@@ -46,6 +47,7 @@ const ImagesList = ({
           imageThumbnailURIs={imageThumbnailURIs}
           index={indexById.get(image.id)}
           isReadOnlyImage={isReadOnlyImages}
+          isRockdCover={image.id === rockdCoverImageId}
           isThumbnailOnly={isThumbnailOnly}
           onOpenImage={onOpenImage}
           onOpenImageProperties={onOpenImageProperties}

@@ -18,7 +18,6 @@ const initialUserState = {
     token: null,
     // expires: __DEV__ ? rockdExpiration : null,
     expires: null,
-    checkedInSpotIds: [],
   },
 
   measurement_convention: 'strike_dip',
@@ -42,11 +41,6 @@ const userProfileSlice = createSlice({
     resetUserState() {
       return initialUserState;
     },
-    addedCheckedInSpotId(state, action) {
-      if (!state.macrostrat.checkedInSpotIds.includes(action.payload)) {
-        state.macrostrat.checkedInSpotIds.push(action.payload);
-      }
-    },
     setMacrostratToken(state, action) {
       state.macrostrat.token = action.payload.token;
       state.macrostrat.expires = action.payload.expires;
@@ -66,7 +60,6 @@ const userProfileSlice = createSlice({
 });
 
 export const {
-  addedCheckedInSpotId,
   login,
   logout,
   resetUserState,
