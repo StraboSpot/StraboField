@@ -1,5 +1,4 @@
 import {useRef, useState} from 'react';
-import {Platform} from 'react-native';
 
 import {useDispatch, useStore} from 'react-redux';
 
@@ -44,13 +43,8 @@ const useMapMode = ({mapComponentRef}) => {
       dispatch(savedIntervalDragReordering());
     }
     else {
-      if (!isEmpty(movedSpotIds)) {
-        dispatch(restoredIntervalDragSnapshot(intervalDragSnapshot));
-        // Putting the Spots back is no change to their dataset or the project, which the drag never updated
-        if (Platform.OS !== 'web') {
-          dispatch(editedOrCreatedSpots(intervalDragSnapshot, {shouldPropagateTimestamps: false}));
-        }
-      }
+      // The Spots go back as they were, timestamps and all, so nothing is left looking changed
+      if (!isEmpty(movedSpotIds)) dispatch(restoredIntervalDragSnapshot(intervalDragSnapshot));
       dispatch(canceledIntervalDrag());
     }
   };

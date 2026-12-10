@@ -213,6 +213,15 @@ const spotSlice = createSlice({
       state.recentViews = [spotId, ...state.recentViews.filter(id => id !== spotId)].slice(0, MAX_RECENT_VIEWS);
       state.selectedAttributes = [];
     },
+    // The Spot's sync time and its change time are one timestamp, so an edit made after the check-in matched it is later
+    syncedSpotToRockd: withModifiedTimestamp((state, action) => {
+      const spotToEdit = state.spots[action.payload];
+      if (!spotToEdit) return;
+      spotToEdit.properties.rockd_synced_timestamp = action.meta.timestamp;
+      spotToEdit.properties.modified_timestamp = action.meta.timestamp;
+      if (String(action.payload) === String(state.selectedSpot?.properties?.id)) state.selectedSpot = spotToEdit;
+      state.spots = {...state.spots, [action.payload]: spotToEdit};
+    }),
   },
   extraReducers: (builder) => {
     // A selected feature belongs to the page it was selected on, so leaving that page drops it. Without this a
@@ -245,6 +254,7 @@ export const {
   setIntersectedSpotsForTagging,
   setSelectedAttributes,
   setSelectedSpot,
+  syncedSpotToRockd,
 } = spotSlice.actions;
 
 export default spotSlice.reducer;
