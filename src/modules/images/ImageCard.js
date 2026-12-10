@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {Platform, Text, TouchableOpacity, View} from 'react-native';
+import {Image, Platform, Text, TouchableOpacity, View} from 'react-native';
 
 import {Card, Icon} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
@@ -8,6 +8,7 @@ import imageStyles from './image.styles';
 import ImageThumbnail from './ImageThumbnail';
 import useImages from './useImages';
 import useImageThumbnails from './useImageThumbnails';
+import RockdLogo from '../../assets/images/logos/rockd-icon-256.png';
 import useDevice from '../../services/device/useDevice';
 import {isEmpty} from '../../shared/helpers';
 import {PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE} from '../../shared/styles.constants';
@@ -24,6 +25,7 @@ const ImageCard = ({
                      imageThumbnailURIs,
                      index,
                      isReadOnlyImage,
+                     isRockdCover,
                      isThumbnailOnly,
                      onOpenImage,
                      onOpenImageProperties,
@@ -187,6 +189,13 @@ const ImageCard = ({
             onFinishedLoading={handleImageFinishedLoading}
             onImagePressed={handleImagePressed}
           />
+          {/* The image the Spot's Rockd check-in shows as its overview */}
+          {isRockdCover && (
+            <View pointerEvents={'none'} style={imageStyles.rockdCoverBadge}>
+              <Image source={RockdLogo} style={imageStyles.rockdCoverBadgeLogo}/>
+              <Text style={imageStyles.rockdCoverBadgeText}>Rockd Cover</Text>
+            </View>
+          )}
         </View>
 
         {!isThumbnailOnly && (

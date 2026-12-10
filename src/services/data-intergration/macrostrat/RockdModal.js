@@ -5,14 +5,14 @@ import {Icon, ListItem} from '@rn-vui/base';
 import RNFS from 'react-native-fs';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {buildCheckinUpdate, getRockdImageName, getSentImageIds} from './rockd.helpers';
+import {buildCheckinUpdate, getPhotoRecord, getRemovedPhotos, getRockdImageName, getRockdPhotos} from './rockd.helpers';
 import RockdLogo from '../../../assets/images/logos/rockd_transparent.png';
 import ImageThumbnail from '../../../modules/images/ImageThumbnail';
 import {getLocalImageURI} from '../../../modules/images/imageURIs.helpers';
 import useImageSize from '../../../modules/images/useImageSize';
 import useImageThumbnails from '../../../modules/images/useImageThumbnails';
 import {editedSpotProperties} from '../../../modules/spots/spots.slice';
-import {addedCheckedInSpotId, setMacrostratToken} from '../../../modules/user/userProfile.slice';
+import {setMacrostratToken} from '../../../modules/user/userProfile.slice';
 import commonStyles from '../../../shared/common.styles';
 import {isEmpty, toError} from '../../../shared/helpers';
 import {BLUE, DARKGREY} from '../../../shared/styles.constants';
@@ -23,6 +23,7 @@ import useDevice from '../../device/useDevice';
 import useServerRequests from '../../network/useServerRequests';
 
 const STATUS_MESSAGES = {
+  checkinMissing: 'Rockd has no check-in for this Spot in your account. It may have been deleted in Rockd.',
   converting: 'Converting spot to Rockd format...',
   fetching: 'Getting the check-in from Rockd...',
   sending: 'Sending check-in to Rockd...',
@@ -58,6 +59,7 @@ const RockdModal = ({closeModal, isVisible}) => {
 
   const coverImage = availableImages.find(image => image.id === selectedImageId);
   const isLoading = ['converting', 'fetching', 'sending', 'updating', 'uploading'].includes(checkInStatus);
+  const isCheckinMissing = checkInStatus === 'checkinMissing';
   const isSelectingImage = checkInStatus === 'selectingImage';
   const successMessage = isEmpty(availableImages) && !isEmpty(selectedSpot?.properties?.images)
     ? `${STATUS_MESSAGES.success} This Spot's images are not on this device, so none were sent.`
@@ -93,14 +95,13 @@ const RockdModal = ({closeModal, isVisible}) => {
       if (!checkInId) throw new Error(checkInResponse?.error?.message ?? 'Rockd did not return a check-in id');
 
       console.log('RockdModal check-in SUCCESS', checkInResponse);
-      dispatch(addedCheckedInSpotId(selectedSpot.properties.id));
       dispatch(
         editedSpotProperties({
           field: 'rockd_checkin_id',
           value: checkInId,
         }),
       );
-      recordSentImages(images.map(image => image.id));
+      recordPhotos(getPhotoRecord(checkInResponse, images, images[0] && getRockdImageName(images[0])));
       await uploadImages(
         {doneStatus: 'success', spotId: selectedSpot.properties.id, uploads: getUploads(checkInResponse, images)});
     }
@@ -110,17 +111,21 @@ const RockdModal = ({closeModal, isVisible}) => {
   };
 
   // Rockd has no partial update: send back the whole check-in it holds, with the fields that come from the Spot
-  // changed and the images on this device that are not in Rockd yet added
+  // changed, the images on this device that are not in Rockd yet added and the images deleted from the Spot removed
   const handleUpdate = async (checkInId) => {
     try {
       console.log('RockdModal update FETCHING', checkInId);
       setCheckInStatus('fetching');
       const getResponse = await getCheckinFromRockd(checkInId, macrostratToken);
+      // Rockd answers a check-in that is gone with an empty list rather than an error
+      if (getResponse?.success?.data?.length === 0) return setCheckInStatus('checkinMissing');
       const checkin = getResponse?.success?.data?.[0];
       if (!checkin) throw new Error(getResponse?.error?.message ?? 'Rockd did not return the check-in');
 
-      const sentImageIds = getSentImageIds(selectedSpot, checkin);
+      const rockdPhotos = getRockdPhotos(selectedSpot, checkin);
+      const sentImageIds = rockdPhotos.map(photo => photo.image_id);
       const newImages = (await getImagesOnDevice()).filter(image => !sentImageIds.includes(image.id));
+      const removedPhotos = getRemovedPhotos(rockdPhotos, checkin, selectedSpot.properties.images);
 
       console.log('RockdModal update CONVERTING');
       setCheckInStatus('converting');
@@ -131,12 +136,17 @@ const RockdModal = ({closeModal, isVisible}) => {
       console.log('RockdModal update UPDATING');
       setCheckInStatus('updating');
       const updateResponse = await updateCheckinInRockd(
-        buildCheckinUpdate(checkin, converted, macrostratToken, newImages));
+        buildCheckinUpdate(checkin, converted, macrostratToken, newImages, removedPhotos.map(photo => photo.obs_id)));
       if (!updateResponse?.success) {
         throw new Error(updateResponse?.error?.message ?? 'Rockd did not accept the update');
       }
       console.log('RockdModal update SUCCESS', updateResponse);
-      recordSentImages([...sentImageIds, ...newImages.map(image => image.id)]);
+      // A new image becomes the cover only when the check-in has none
+      const newCoverName = !checkin.photo && newImages[0] ? getRockdImageName(newImages[0]) : null;
+      recordPhotos([
+        ...rockdPhotos.filter(photo => !removedPhotos.includes(photo)),
+        ...getPhotoRecord(updateResponse, newImages, newCoverName),
+      ]);
       const uploads = getUploads(updateResponse, newImages);
       if (uploads.length < newImages.length) throw new Error('Rockd did not say where to send the new images');
       await uploadImages({doneStatus: 'updated', spotId: selectedSpot.properties.id, uploads});
@@ -144,6 +154,14 @@ const RockdModal = ({closeModal, isVisible}) => {
     catch (err) {
       showError('RockdModal update error', err);
     }
+  };
+
+  // Forget the check-in Rockd no longer has, so the Spot is sent as a new one
+  const handleSendAsNew = () => {
+    dispatch(editedSpotProperties({field: 'rockd_checkin_id', value: null}));
+    dispatch(editedSpotProperties({field: 'rockd_image_ids', value: null}));
+    dispatch(editedSpotProperties({field: 'rockd_photos', value: null}));
+    startNewCheckIn().catch(err => showError('RockdModal image lookup error', err));
   };
 
   const handleDoNotInclude = () => {
@@ -171,8 +189,12 @@ const RockdModal = ({closeModal, isVisible}) => {
       .filter(upload => upload.image)
   );
 
-  // Rockd holds these images once the check-in is accepted, even before their files arrive, so they are not sent again
-  const recordSentImages = imageIds => dispatch(editedSpotProperties({field: 'rockd_image_ids', value: imageIds}));
+  // Rockd holds these images once the check-in is accepted, even before their files arrive, so they are not sent again.
+  // The record replaces the image ids kept before it.
+  const recordPhotos = (rockdPhotos) => {
+    dispatch(editedSpotProperties({field: 'rockd_photos', value: rockdPhotos}));
+    dispatch(editedSpotProperties({field: 'rockd_image_ids', value: null}));
+  };
 
   const showError = (logMessage, err) => {
     console.error(logMessage, err);
@@ -183,7 +205,10 @@ const RockdModal = ({closeModal, isVisible}) => {
   const startCheckIn = async () => {
     if (pendingUploads?.spotId === selectedSpot.properties.id) return uploadImages(pendingUploads);
     if (selectedSpot.properties.rockd_checkin_id) return handleUpdate(selectedSpot.properties.rockd_checkin_id);
+    return startNewCheckIn();
+  };
 
+  const startNewCheckIn = async () => {
     setCheckInStatus('idle');
     setSelectedImageId(null);
     const imagesOnDevice = await getImagesOnDevice();
@@ -252,17 +277,17 @@ const RockdModal = ({closeModal, isVisible}) => {
 
   return (
     <ModalWrapper
-      actionTitle={'Send Check-In'}
+      actionTitle={isCheckinMissing ? 'Send as New Check-In' : 'Send Check-In'}
       closeModal={closeModal}
-      disabled={!coverImage}
+      disabled={isSelectingImage && !coverImage}
       headerImage={RockdLogo}
       imageStyle={{height: 100, width: 250, marginBottom: 20}}
       isChildrenFilled={isSelectingImage}
       isVisible={isVisible}
-      onActionPressed={() => handleCheckIn(coverImage)}
+      onActionPressed={isCheckinMissing ? handleSendAsNew : () => handleCheckIn(coverImage)}
       onBackdropPress={closeModal}
       overlayStyleOverride={{height: 'auto', width: '80%', maxWidth: 400, maxHeight: '80%'}}
-      showActionButton={isSelectingImage}
+      showActionButton={isSelectingImage || isCheckinMissing}
       showCancelButton={false}
       showCloseButton={true}
     >
@@ -273,7 +298,8 @@ const RockdModal = ({closeModal, isVisible}) => {
               {checkInStatus !== 'idle' && (
                 <LottieAnimations
                   doesLoop={isLoading}
-                  type={isLoading ? 'uploading' : checkInStatus === 'error' ? 'error' : 'complete'}
+                  type={isLoading ? 'uploading' : ['checkinMissing', 'error'].includes(checkInStatus) ? 'error'
+                    : 'complete'}
                 />
               )}
               <Text style={{fontSize: 16, textAlign: 'center'}}>

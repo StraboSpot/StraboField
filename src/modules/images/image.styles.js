@@ -142,6 +142,29 @@ const imageStyles = StyleSheet.create({
     position: 'absolute',
     right: 10,
   },
+  // Over the top of the thumbnail, which is centered in the card
+  rockdCoverBadge: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: themes.WHITE_FADED_90,
+    borderColor: themes.MEDIUMGREY,
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: 'row',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    position: 'absolute',
+    top: 4,
+  },
+  rockdCoverBadgeLogo: {
+    height: 16,
+    marginRight: 4,
+    width: 16,
+  },
+  rockdCoverBadgeText: {
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
   thumbnail: {
     height: 90,
     width: 90,

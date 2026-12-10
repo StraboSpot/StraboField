@@ -8,6 +8,7 @@ import ImagePropertiesModal from './ImagePropertiesModal';
 import {getLocalImageURI, getResizedImageURI} from './imageURIs.helpers';
 import ImageZoomAndPanWrapper from './ImageZoomAndPanWrapper';
 import placeholderImage from '../../assets/images/noimage.jpg';
+import {getRockdCoverImageId} from '../../services/data-intergration/macrostrat/rockd.helpers';
 import commonStyles from '../../shared/common.styles';
 import {
   BLACK,
@@ -23,6 +24,7 @@ import Loading from '../../shared/ui/Loading';
 import DeleteConformationDialogBox from '../../shared/ui/modals/DeleteConformationDialogBox';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import {useWindowSize} from '../../shared/ui/useWindowSize';
+import useSpots from '../spots/useSpots';
 
 const ImageModal = ({
                       deleteImage,
@@ -40,6 +42,7 @@ const ImageModal = ({
   /* Data Hooks */
 
   const {width, height} = useWindowSize();
+  const {getSpotByImageId} = useSpots();
 
   /* Local State */
 
@@ -81,6 +84,9 @@ const ImageModal = ({
   /* Render Functions */
 
   const renderDeleteImageModal = () => {
+    // Rockd can't delete a check-in's cover, so it stays there after the Spot is updated
+    const isRockdCover = isImageDeleteModalVisible && image.id
+      && getRockdCoverImageId(getSpotByImageId(image.id)) === image.id;
     return (
       <DeleteConformationDialogBox
         doesRenderAsView
@@ -88,10 +94,16 @@ const ImageModal = ({
         isVisible={isImageDeleteModalVisible}
         onActionPressed={onDeleteImage}
         onCancelPress={() => setIsImageDeleteModalVisible(false)}
-        overlayStyleOverride={{maxHeight: '25%'}}
+        overlayStyleOverride={{height: 'auto'}}
       >
         <Text>Are you sure you want to delete</Text>
         <Text>{image.title || image.id}?</Text>
+        {isRockdCover && (
+          <Text style={{color: WARNING_COLOR, paddingHorizontal: 15, paddingTop: 10, textAlign: 'center'}}>
+            This image is the cover of this Spot's Rockd check-in. Rockd can't delete a check-in's cover, so it will
+            stay in Rockd after you update. To remove it, delete the check-in in Rockd and send the Spot again.
+          </Text>
+        )}
       </DeleteConformationDialogBox>
     );
   };

@@ -1,4 +1,6 @@
-import {buildCheckinUpdate, getSentImageIds} from './rockd.helpers';
+import {
+  buildCheckinUpdate, getPhotoRecord, getRemovedPhotos, getRockdCoverImageId, getRockdPhotos,
+} from './rockd.helpers';
 
 const checkin = {
   checkin_id: 123,
@@ -75,15 +77,102 @@ describe('buildCheckinUpdate with new images', () => {
   });
 });
 
-describe('getSentImageIds', () => {
+describe('getRockdPhotos', () => {
   const images = [{id: 'a'}, {id: 'b'}, {id: 'c'}];
 
   it('uses the record the Spot keeps', () => {
-    expect(getSentImageIds({properties: {images, rockd_image_ids: ['b']}}, checkin)).toEqual(['b']);
+    const rockdPhotos = [{image_id: 'b', obs_id: '7'}];
+    expect(getRockdPhotos({properties: {images, rockd_photos: rockdPhotos}}, checkin)).toBe(rockdPhotos);
   });
 
-  it('without a record, takes as many of the first images as Rockd holds photos', () => {
-    expect(getSentImageIds({properties: {images}}, checkin)).toEqual(['a', 'b']);
-    expect(getSentImageIds({properties: {images}}, {...checkin, photo: null})).toEqual(['a']);
+  it('gives the images in an older record no observation', () => {
+    expect(getRockdPhotos({properties: {images, rockd_image_ids: ['b']}}, checkin))
+      .toEqual([{image_id: 'b', obs_id: null}]);
+  });
+
+  it('without a record, takes as many of the first images as Rockd holds photos, with no observation', () => {
+    expect(getRockdPhotos({properties: {images}}, checkin).map(photo => photo.image_id)).toEqual(['a', 'b']);
+    expect(getRockdPhotos({properties: {images}}, {...checkin, photo: null})).toEqual([{image_id: 'a', obs_id: null}]);
+  });
+});
+
+describe('getPhotoRecord', () => {
+  it('pairs each image with the observation Rockd put its photo in, and the cover with none', () => {
+    const response = {success: {data: {photos: [
+      {local_id: 'b.jpg', type: 'observation', id: 62267},
+      {local_id: 'a.jpg', type: 'checkin', id: 43785},
+      {local_id: 'c.jpg', type: 'observation', id: 62266},
+    ]}}};
+    expect(getPhotoRecord(response, [{id: 'a'}, {id: 'b'}, {id: 'c'}], 'a.jpg')).toEqual([
+      {image_id: 'b', obs_id: '62267'}, {image_id: 'a', obs_id: null, cover: true}, {image_id: 'c', obs_id: '62266'},
+    ]);
+  });
+
+  it('records nothing when Rockd lists no photos', () => {
+    expect(getPhotoRecord({success: {data: {}}}, [{id: 'a'}], 'a.jpg')).toEqual([]);
+  });
+});
+
+describe('buildCheckinUpdate with removed images', () => {
+  const withPhotoData = {
+    ...checkin,
+    observations: [...checkin.observations, {obs_id: 3, photo: 100, rocks: {notes: 'kept'}, fossils: {}, minerals: {},
+      orientation: {}}],
+  };
+
+  it('leaves out a removed photo observation that has nothing else', () => {
+    const {observations} = buildCheckinUpdate(checkin, converted, 'tok', [], ['2']);
+    expect(observations.map(obs => obs.obs_id)).toEqual(['1']);
+  });
+
+  it('keeps a removed photo observation that has data of its own, without its photo', () => {
+    const {observations} = buildCheckinUpdate(withPhotoData, converted, 'tok', [], ['3']);
+    expect(observations[2]).toMatchObject({obs_id: '3', photo: null, rocks: {notes: 'kept'}});
+  });
+
+  it('sends no observations when the only one is removed', () => {
+    const photoOnly = {...checkin, observations: [checkin.observations[1]]};
+    expect(buildCheckinUpdate(photoOnly, {...converted, observations: []}, 'tok', [], ['2']).observations)
+      .toEqual([]);
+  });
+});
+
+describe('getRemovedPhotos', () => {
+  const twoPhotos = {...checkin, observations: [{obs_id: 7, photo: 71}, {obs_id: 5, photo: 51}]};
+  const rockdPhotos = [{image_id: 'cover', obs_id: null}, {image_id: 'b', obs_id: '7'}, {image_id: 'c', obs_id: '5'}];
+
+  it('finds the observation of each image the Spot no longer has, whatever order Rockd lists them in', () => {
+    expect(getRemovedPhotos(rockdPhotos, twoPhotos, [{id: 'cover'}, {id: 'b'}])).toEqual([rockdPhotos[2]]);
+    expect(getRemovedPhotos(rockdPhotos, twoPhotos, [{id: 'cover'}, {id: 'c'}])).toEqual([rockdPhotos[1]]);
+  });
+
+  it('never removes the cover or an image whose observation is unknown', () => {
+    const unknown = [...rockdPhotos, {image_id: 'd', obs_id: null}];
+    expect(getRemovedPhotos(unknown, twoPhotos, [{id: 'b'}, {id: 'c'}])).toEqual([]);
+  });
+
+  it('skips an observation that is already gone from Rockd', () => {
+    expect(getRemovedPhotos(rockdPhotos, {...checkin, observations: [{obs_id: 7, photo: 71}]}, [{id: 'b'}]))
+      .toEqual([]);
+  });
+});
+
+describe('getRockdCoverImageId', () => {
+  const rockdPhotos = [{image_id: 'b', obs_id: '7'}, {image_id: 'a', obs_id: null, cover: true}];
+
+  it('gives the image marked as the cover', () => {
+    expect(getRockdCoverImageId({properties: {rockd_checkin_id: 1, rockd_photos: rockdPhotos}})).toBe('a');
+  });
+
+  it('gives none for a Spot not in Rockd, or with a record that never marked the cover', () => {
+    expect(getRockdCoverImageId({properties: {rockd_photos: rockdPhotos}})).toBeUndefined();
+    expect(getRockdCoverImageId({properties: {rockd_checkin_id: 1, rockd_image_ids: ['a']}})).toBeUndefined();
+    const olderRecord = [{image_id: 'a', obs_id: null}, {image_id: 'b', obs_id: null}, {image_id: 'c', obs_id: '7'}];
+    expect(getRockdCoverImageId({properties: {rockd_checkin_id: 1, rockd_photos: olderRecord}})).toBeUndefined();
+  });
+
+  it('takes the one image without an observation in a record kept before the cover was marked', () => {
+    const unmarked = [{image_id: 'a', obs_id: null}, {image_id: 'b', obs_id: '7'}];
+    expect(getRockdCoverImageId({properties: {rockd_checkin_id: 1, rockd_photos: unmarked}})).toBe('a');
   });
 });

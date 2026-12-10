@@ -29,7 +29,6 @@ jest.mock('../src/modules/images/useImageThumbnails', () => () => ({
 }));
 jest.mock('../src/modules/spots/spots.slice', () => ({editedSpotProperties: jest.fn()}));
 jest.mock('../src/modules/user/userProfile.slice', () => ({
-  addedCheckedInSpotId: jest.fn(),
   setMacrostratToken: jest.fn(),
 }));
 jest.mock('../src/services/device/useDevice', () => () => ({

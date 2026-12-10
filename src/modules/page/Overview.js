@@ -31,7 +31,6 @@ const Overview = ({isReadOnly, isSample, openMainMenuPanel}) => {
 
   const dispatch = useDispatch();
   const spot = useSelector(state => state.spot.selectedSpot);
-  const checkedInSpotIds = useSelector(state => state.user.macrostrat?.checkedInSpotIds ?? []);
 
   const {deleteImageFromSpot} = useImages();
   const {getPopulatedPagesKeys} = usePage();
@@ -148,7 +147,8 @@ const Overview = ({isReadOnly, isSample, openMainMenuPanel}) => {
   };
 
   const renderRockdBadge = () => {
-    if (!checkedInSpotIds.includes(spot.properties.id)) return null;
+    // The check-in id travels with the Spot, so the badge shows on every device the project is on
+    if (!spot.properties.rockd_checkin_id) return null;
     return (
       <Pressable
         onPress={openRockdLink}
