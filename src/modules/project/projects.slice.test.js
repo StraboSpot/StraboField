@@ -3,6 +3,7 @@ import {combineReducers} from '@reduxjs/toolkit';
 import projectSliceReducer, {
   addedDatasetFromServer,
   addedProjectFromServer,
+  mergedDatasetFromServer,
   addedTagToSelectedSpot,
   addedTemplates,
   deletedDataset,
@@ -192,6 +193,27 @@ describe('Spot deletes and moves waiting to upload', () => {
     expect(deleteSent.expectedServerTimestamps.spots).toEqual({[otherSpotId]: 5});
     const spotSent = reduce(state, removedExpectedServerSpotTimestamps([otherSpotId]));
     expect(spotSent.expectedServerTimestamps.spots).toEqual({[spotId]: 5});
+  });
+});
+
+// The server's copy merged Spot by Spot: what changed here stays to go up
+describe('mergedDatasetFromServer', () => {
+  const merge = (state, payload) => projectReducer({...getDatasetsState(), ...state}, mergedDatasetFromServer(payload));
+
+  it('takes the merged Spots and the timestamp given, keeping the record and adding to it', () => {
+    const state = merge({expectedServerTimestamps: {spots: {[spotId]: 1}}},
+      {id: 12, modified_timestamp: 10, newRecords: {[otherSpotId]: 3}, spotIds: [spotId, otherSpotId, 7]});
+    expect(state.datasets[12]).toEqual({id: 12, modified_timestamp: 10, name: 'Dataset 1',
+      spotIds: [spotId, otherSpotId, 7]});
+    expect(state.expectedServerTimestamps.spots).toEqual({[spotId]: 1, [otherSpotId]: 3});
+    expect(state.project.modified_timestamp).toBe(1);
+  });
+
+  // Moved into it on the server, and still in the dataset it left here until that one is brought down
+  it('takes a Spot it gains out of the dataset it was in here, as a Spot is in only one dataset', () => {
+    const state = merge({}, {id: 12, modified_timestamp: 10, spotIds: [spotId, otherSpotId, 1756000000003]});
+    expect(state.datasets[13].spotIds).toEqual([]);
+    expect(state.datasets[13].modified_timestamp).toBe(1);
   });
 });
 

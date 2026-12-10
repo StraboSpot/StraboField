@@ -85,7 +85,7 @@ beforeEach(() => {
   mockUpload.uploadDatasetsByIds.mockReset();
   mockUpload.uploadProject.mockReset();
   mockDownload.applyServerDownloads.mockReset().mockResolvedValue(undefined);
-  mockUpload.classifyServerDatasets.mockReset().mockResolvedValue({conflictIds: [], toPull: []});
+  mockUpload.classifyServerDatasets.mockReset().mockResolvedValue({conflictIds: [], mergedIds: [], toPull: []});
 });
 
 it('syncs when nothing is in the way', async () => {
@@ -100,9 +100,17 @@ it('drops a conflict the server check no longer finds', async () => {
 });
 
 it('keeps a conflict the server check still finds', async () => {
-  mockUpload.classifyServerDatasets.mockResolvedValue({conflictIds: ['12'], toPull: []});
+  mockUpload.classifyServerDatasets.mockResolvedValue({conflictIds: ['12'], mergedIds: [], toPull: []});
   await renderHook({conflictedDatasetIds: ['12']});
   expect(mockStore.getState().connections.conflictedDatasetIds).toEqual(['12']);
+});
+
+// Spots taken from the server in a merge can show images this device doesn't have yet
+it('looks for the images of Spots a merge took from the server', async () => {
+  mockUpload.classifyServerDatasets.mockResolvedValue({conflictIds: [], mergedIds: ['12'], toPull: []});
+  await renderHook();
+  expect(mockDownload.applyServerDownloads).toHaveBeenCalledWith('old login', [],
+    expect.objectContaining({hasMergedSpots: true}));
 });
 
 it('waits while the map is being edited', async () => {
@@ -135,7 +143,7 @@ it('syncs with the login from signing in again', async () => {
 it('stops when another project is opened while checking the server', async () => {
   mockUpload.classifyServerDatasets.mockImplementation(async () => {
     mockStore.dispatch(addedProjectFromServer({id: 2, modified_timestamp: 1}));
-    return {conflictIds: ['7'], toPull: []};
+    return {conflictIds: ['7'], mergedIds: [], toPull: []};
   });
   await renderHook({isProjectSyncNeeded: true});
   expect(mockUpload.uploadProject).not.toHaveBeenCalled();

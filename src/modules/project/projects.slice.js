@@ -306,6 +306,24 @@ const projectSlice = createSlice({
       }
       else state.movedSpotsToUpload = state.movedSpotsToUpload.filter(change => !isSent(change));
     },
+    // The server's copy of a dataset merged into this one Spot by Spot (mergeDatasetSpots): its Spots after the merge,
+    // and a timestamp later than the server's, so the changes made here still go up. Unlike addedDatasetFromServer,
+    // those changes and their records stay, joined by records for the Spots changed here that had none (newRecords). A
+    // load, so the timestamp given is kept. A Spot it gains was moved into it on the server, which this device has yet
+    // to bring down for the dataset it left, so it leaves that one here and now, as a Spot is in only one dataset.
+    mergedDatasetFromServer(state, action) {
+      const {id, modified_timestamp, newRecords = {}, spotIds} = action.payload;
+      const previousSpotIds = new Set((state.datasets[id]?.spotIds || []).map(String));
+      const gainedSpotIds = new Set(spotIds.map(String).filter(spotId => !previousSpotIds.has(spotId)));
+      const isGained = spotId => gainedSpotIds.has(String(spotId));
+      Object.values(state.datasets).forEach((dataset) => {
+        if (!isSameId(dataset.id, id) && dataset.spotIds?.some(isGained)) {
+          dataset.spotIds = dataset.spotIds.filter(spotId => !isGained(spotId));
+        }
+      });
+      state.datasets[id] = {...state.datasets[id], modified_timestamp: modified_timestamp, spotIds: spotIds};
+      Object.assign(state.expectedServerTimestamps.spots, newRecords);
+    },
     // The server has these Spots as they are here now
     removedExpectedServerSpotTimestamps(state, action) {
       action.payload.forEach(spotId => delete state.expectedServerTimestamps.spots[spotId]);
@@ -435,6 +453,7 @@ export const {
   deletedTemplate,
   doesBackupDirectoryExist,
   doesDownloadsDirectoryExist,
+  mergedDatasetFromServer,
   movedSpotIdBetweenDatasets,
   removedExpectedServerSpotTimestamps,
   removedSampleSpotIdsToUpload,

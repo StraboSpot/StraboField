@@ -63,11 +63,11 @@ const useAutoSync = () => {
     const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
     try {
       dispatch(setAutoSyncing(true));
-      // Classify datasets before pushing so we never clobber something changed on both sides: dataset
-      // conflicts wait for the user, the rest pull safely. The project needs no such check - the server
-      // merges project-level data (tags, memos, templates) and returns the merged copy, so a project
-      // push never conflicts.
-      const {conflictIds, toPull} = await classifyServerDatasets();
+      // Classify datasets before pushing so we never clobber something changed on both sides: one changed on both is
+      // merged Spot by Spot, a Spot changed on both waits for the user, and the rest pull safely. The project needs no
+      // such check - the server merges project-level data (tags, memos, templates) and returns the merged copy, so a
+      // project push never conflicts.
+      const {conflictIds, mergedIds, toPull} = await classifyServerDatasets();
       // A project opened, imported or deleted meanwhile ends the cycle, since what was checked belongs to the old one
       if (!isSameProjectOpen()) return;
       // What the server was just checked against is the whole of what is in conflict now. A conflict recorded before
@@ -104,7 +104,7 @@ const useAutoSync = () => {
       // Pull safe dataset changes; apply the server's (merged) project unless we just pushed it -
       // applyServerDownloads pulls the project when the server holds the newer copy and no local edit is
       // pending.
-      await applyServerDownloads(toPull, {applyProject: !shouldPushProject});
+      await applyServerDownloads(toPull, {applyProject: !shouldPushProject, hasMergedSpots: mergedIds.length > 0});
       if (!isSameProjectOpen()) return;
       // Merge in any dataset conflicts a mid-cycle push rejection flagged (uploadDataset).
       const liveConflictIds = store.getState().connections.conflictedDatasetIds.map(String);

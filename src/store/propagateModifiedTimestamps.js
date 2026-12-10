@@ -8,6 +8,7 @@ import {
   addedProject,
   addedProjectFromServer,
   addedProjectStateFromDevice,
+  mergedDatasetFromServer,
   movedSpotIdBetweenDatasets,
   PROJECT_SLICE_NAME,
 } from '../modules/project/projects.slice';
@@ -18,7 +19,8 @@ import {isEmpty, isSameId} from '../shared/helpers';
 // timestamps it arrives with. A new one has to be added here, or everything it loads looks unsaved. Clearing the
 // project needs no entry: with no project open there is nothing to update.
 export const isProjectLoad = isAnyOf(
-  addedDatasetFromServer, addedDatasets, addedProject, addedProjectFromServer, addedProjectStateFromDevice);
+  addedDatasetFromServer, addedDatasets, addedProject, addedProjectFromServer, addedProjectStateFromDevice,
+  mergedDatasetFromServer);
 
 // The keys whose value is not the one it was before the action - changed, added or removed
 const getChangedKeys = (before = {}, after = {}) => {

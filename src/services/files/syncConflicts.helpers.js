@@ -4,7 +4,7 @@
 
 import {createSelector} from '@reduxjs/toolkit';
 
-import {isEmpty} from '../../shared/helpers';
+import {getTimestampFromId, isEmpty, isSameId} from '../../shared/helpers';
 
 export const DATASET_STATUS = {IN_SYNC: 'in-sync', CONFLICT: 'conflict', PULL: 'pull'};
 
@@ -32,4 +32,73 @@ export const selectPendingUploadDatasetIds = createSelector(
 export const classifyDatasetChange = ({serverTimestamp, base, isPendingLocalEdit}) => {
   if (base != null && serverTimestamp === base) return DATASET_STATUS.IN_SYNC;
   return isPendingLocalEdit ? DATASET_STATUS.CONFLICT : DATASET_STATUS.PULL;
+};
+
+// Whether the server still has a Spot changed here as this device last had it, so the change can go up over it. With
+// no record of what it had (changed before the app kept one), a Spot made after the dataset was last synced is new
+// here, and a copy there from no later than that sync is the one this device had.
+const isServerAsExpected = ({
+  base, expectedTimestamp, hasRecord, isDeleted, isMoved, localSpot, serverSpot, spotId,
+}) => {
+  const serverTimestamp = serverSpot?.properties.modified_timestamp;
+  if (!serverSpot) {
+    // Deleted on both sides, or moved, so in another dataset there, or in one checked on its own
+    if (isDeleted || isMoved) return true;
+    return hasRecord ? expectedTimestamp === null : getTimestampFromId(spotId) > base;
+  }
+  // Both sides already have the same copy
+  if (localSpot && serverTimestamp === localSpot.properties.modified_timestamp) return true;
+  return hasRecord ? serverTimestamp === expectedTimestamp : serverTimestamp <= base;
+};
+
+// Merges the server's copy of a dataset changed on both sides into this device's, Spot by Spot. A Spot changed on one
+// side only takes that side's copy; one changed on both is a conflict. Changed here means edited, made, deleted or
+// moved since the server last had it: what expectedTimestamps (the project's record) holds, or, for a Spot it has no
+// record of, edited since the dataset was last synced (base). Gives the Spots to take from the server, the dataset's
+// Spot ids after the merge, in this device's order with the server's new ones after, and the ids in conflict. Gives
+// too, for each Spot kept as changed here with no record, what the server has of it (newRecords): once the server's
+// copy is the dataset's base, its timestamp no longer shows the Spot was changed here.
+export const mergeDatasetSpots = ({
+  base, deletedSpotIds, expectedTimestamps, localSpotIds, movedSpots, serverSpots, spots,
+}) => {
+  const serverSpotsById = new Map(serverSpots.map(spot => [String(spot.properties.id), spot]));
+  const localIds = new Set(localSpotIds.map(String));
+  const deletedIds = new Set(deletedSpotIds.map(String));
+  const conflictSpotIds = [];
+  const keptIds = new Set();
+  const newRecords = {};
+  const spotsToTake = [];
+  [...new Set([...localIds, ...serverSpotsById.keys(), ...deletedIds])].forEach((spotId) => {
+    const serverSpot = serverSpotsById.get(spotId);
+    const localSpot = spots[spotId];
+    const hasRecord = spotId in expectedTimestamps;
+    const isDeleted = deletedIds.has(spotId);
+    const isMoved = movedSpots.some(move => isSameId(move.spotId, spotId));
+    const isEditedHere = localIds.has(spotId) && !!localSpot && (hasRecord
+      ? localSpot.properties.modified_timestamp !== expectedTimestamps[spotId]
+      : localSpot.properties.modified_timestamp > base);
+    if (!isEditedHere && !isMoved && !isDeleted) {
+      if (!serverSpot) return;  // Deleted or moved away there
+      keptIds.add(spotId);
+      if (serverSpot.properties.modified_timestamp !== localSpot?.properties.modified_timestamp) {
+        spotsToTake.push(serverSpot);
+      }
+      return;
+    }
+    const expectedTimestamp = expectedTimestamps[spotId];
+    if (!isServerAsExpected({base, expectedTimestamp, hasRecord, isDeleted, isMoved, localSpot, serverSpot, spotId})) {
+      conflictSpotIds.push(spotId);
+      return;
+    }
+    if (localIds.has(spotId)) keptIds.add(spotId);
+    if (!hasRecord) newRecords[spotId] = serverSpot?.properties.modified_timestamp ?? null;
+  });
+  const newServerSpotIds = [...keptIds].filter(spotId => !localIds.has(spotId))
+    .map(spotId => serverSpotsById.get(spotId).properties.id);
+  return {
+    conflictSpotIds: conflictSpotIds,
+    newRecords: newRecords,
+    spotIds: [...localSpotIds.filter(spotId => keptIds.has(String(spotId))), ...newServerSpotIds],
+    spotsToTake: spotsToTake,
+  };
 };

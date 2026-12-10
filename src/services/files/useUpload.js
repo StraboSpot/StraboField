@@ -8,6 +8,7 @@ import {
   classifyDatasetChange,
   DATASET_STATUS,
   getDatasetBase,
+  mergeDatasetSpots,
   selectPendingUploadDatasetIds,
 } from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
@@ -20,6 +21,7 @@ import {
   setLastSyncedDatasetTimestamp,
   setLastSyncedDatasetTimestamps,
   setLastSyncedProjectTimestamp,
+  setLocalSaveNeeded,
   setPendingImagesChanges,
   setSpotsUploadedTimestamp,
 } from '../../modules/connections/connections.slice';
@@ -29,12 +31,14 @@ import {
   addedDataset,
   addedProjectFromServer,
   deletedSpotIdFromDataset,
+  mergedDatasetFromServer,
   removedExpectedServerSpotTimestamps,
   removedSampleSpotIdsToUpload,
   removedSpotChangeUploaded,
   setIsImageTransferring,
 } from '../../modules/project/projects.slice';
 import useProject from '../../modules/project/useProject';
+import {addedSpotsFromServer} from '../../modules/spots/spots.slice';
 import {getTimestampFromId, isEmpty, isSameId, toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {store} from '../../store/ConfigureStore';
@@ -79,6 +83,7 @@ const useUpload = () => {
     addDatasetToProject,
     deleteDatasetSpot,
     getDatasets,
+    getDatasetSpots,
     moveSpotToDataset,
     updateDataset,
     updateProfile,
@@ -171,7 +176,13 @@ const useUpload = () => {
     let datasetSpots;
     if (dataset.spotIds) {
       const idsSet = new Set(dataset.spotIds);
-      datasetSpots = Object.values(spotsRef.current).filter(spot => idsSet.has(spot.properties.id));
+      // Only the Spots changed since the server last had them: those the project's record holds, and, changed before
+      // the app kept one, those changed since the dataset was last synced. A dataset never synced sends them all.
+      const {connections, project: {expectedServerTimestamps}} = store.getState();
+      const base = getDatasetBase(connections, dataset.id);
+      const isChanged = spot => base == null || spot.properties.id in expectedServerTimestamps.spots
+        || spot.properties.modified_timestamp > base;
+      datasetSpots = Object.values(spotsRef.current).filter(spot => idsSet.has(spot.properties.id) && isChanged(spot));
       datasetSpots.forEach(spotValue => checkValidDateTime(spotValue));
     }
     try {
@@ -259,11 +270,50 @@ const useUpload = () => {
     }
   };
 
-  // Fetch the server datasets and route each one via classifyDatasetChange (see syncConflicts.helpers). Read live from
-  // the store, login included, so a stale closure can't misjudge or send a login since replaced.
+  // Merges the server's copy of a dataset changed on both sides into this one, Spot by Spot (mergeDatasetSpots). Spots
+  // changed only there are taken, and those changed only here stay to go up. Returns false, merging nothing, when the
+  // two copies can't be merged: a Spot or the dataset's name changed on both sides. The server's copy then becomes the
+  // base, as this one now has everything it had.
+  const mergeServerDataset = async (serverDataset, encodedLogin) => {
+    const featureCollection = await getDatasetSpots(serverDataset.id, encodedLogin);
+    // Read once the server has answered, so a change made meanwhile is counted
+    const {connections, project: projectState, spot: spotState} = store.getState();
+    const id = String(serverDataset.id);
+    const localDataset = projectState.datasets[id];
+    if (!localDataset) return true;  // Deleted here meanwhile, which the next sync sends
+    // A dataset's name is the one field of its own edited, and nothing records which side renamed it
+    if ('name' in serverDataset && serverDataset.name !== localDataset.name) return false;
+    const {conflictSpotIds, newRecords, spotIds, spotsToTake} = mergeDatasetSpots({
+      base: connections.lastSyncedDatasetTimestamps[id],
+      deletedSpotIds: projectState.deletedSpotsToUpload.filter(deleted => isSameId(deleted.datasetId, id))
+        .map(deleted => deleted.spotId),
+      expectedTimestamps: projectState.expectedServerTimestamps.spots,
+      localSpotIds: localDataset.spotIds || [],
+      movedSpots: projectState.movedSpotsToUpload,
+      serverSpots: featureCollection?.features || [],
+      spots: spotState.spots,
+    });
+    if (!isEmpty(conflictSpotIds)) return false;
+    dispatch(addedSpotsFromServer(spotsToTake));
+    dispatch(mergedDatasetFromServer({
+      id: localDataset.id,
+      modified_timestamp: Math.max(localDataset.modified_timestamp, serverDataset.modified_timestamp + 1),
+      newRecords: newRecords,
+      spotIds: spotIds,
+    }));
+    dispatch(setLastSyncedDatasetTimestamps({[id]: serverDataset.modified_timestamp}));
+    // Loads don't flag a device save (listenerMiddleware), but this lands in the open project
+    dispatch(setLocalSaveNeeded());
+    return true;
+  };
+
+  // Fetch the server datasets and route each one via classifyDatasetChange (see syncConflicts.helpers). One changed on
+  // both sides is merged Spot by Spot, and a conflict only when that can't be done. Read live from the store, login
+  // included, so a stale closure can't misjudge or send a login since replaced. Returns the ids of the datasets in
+  // conflict and of those merged, and the server's copies of those to pull.
   const classifyServerDatasets = async () => {
     const {project: projectState, user: liveUser} = store.getState();
-    if (!liveUser.encoded_login || isEmpty(projectState.project)) return {conflictIds: [], toPull: []};
+    if (!liveUser.encoded_login || isEmpty(projectState.project)) return {conflictIds: [], mergedIds: [], toPull: []};
     let res;
     try {
       res = await getDatasets(projectState.project.id, liveUser.encoded_login);
@@ -279,6 +329,7 @@ const useUpload = () => {
     const livePendingIds = selectPendingUploadDatasetIds(liveState);
     const baseTimestamps = connections.lastSyncedDatasetTimestamps;
     const conflictIds = [];
+    const toMerge = [];
     const toPull = [];
     // Not yet checked and found still to be what the server has, so that is their base from now on
     const checkedBaseTimestamps = {};
@@ -295,7 +346,9 @@ const useUpload = () => {
         base: isUnchecked ? base ?? localDataset.modified_timestamp : base,
         isPendingLocalEdit: isUnchecked || livePendingIds.includes(id),
       });
-      if (status === DATASET_STATUS.CONFLICT) conflictIds.push(id);
+      // One not yet checked has no base to tell what changed on which side, so it stays whole for the user
+      if (status === DATASET_STATUS.CONFLICT && isUnchecked) conflictIds.push(id);
+      else if (status === DATASET_STATUS.CONFLICT) toMerge.push(serverDataset);
       else if (status === DATASET_STATUS.PULL) toPull.push(serverDataset);
       else if (isUnchecked) checkedBaseTimestamps[id] = serverDataset.modified_timestamp;
     });
@@ -309,7 +362,14 @@ const useUpload = () => {
         .filter(id => !serverDatasetIds.has(id) && localDatasets[id] && baseTimestamps[id] != null)
         .forEach(id => conflictIds.push(id));
     }
-    return {conflictIds, toPull};
+    const mergedIds = [];
+    for (const serverDataset of toMerge) {
+      // A project opened meanwhile has none of these datasets, so there is nothing left to merge them into
+      if (store.getState().project.project?.id !== projectState.project.id) break;
+      if (await mergeServerDataset(serverDataset, liveUser.encoded_login)) mergedIds.push(String(serverDataset.id));
+      else conflictIds.push(String(serverDataset.id));
+    }
+    return {conflictIds, mergedIds, toPull};
   };
 
   // Asks the server which datasets it changed since this device last synced them, the same check auto sync makes. One

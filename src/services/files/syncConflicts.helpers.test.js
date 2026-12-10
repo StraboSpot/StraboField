@@ -1,4 +1,4 @@
-import {getDatasetTimestamps, selectPendingUploadDatasetIds} from './syncConflicts.helpers';
+import {getDatasetTimestamps, mergeDatasetSpots, selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 
 describe('the datasets with changes to upload', () => {
   const getPending = (datasets, lastSyncedDatasetTimestamps, uncheckedDatasetTimestamps = {}) => (
@@ -35,4 +35,83 @@ it('gives each dataset\'s timestamp by its id', () => {
 // A saved project can hold an empty entry for a dataset, which has no id to give
 it('skips an empty dataset', () => {
   expect(getDatasetTimestamps({12: {id: 12, modified_timestamp: 5}, 13: {}})).toEqual({12: 5});
+});
+
+// A dataset changed on both sides is merged Spot by Spot; only a Spot changed on both is left for the user
+describe('merging a dataset changed on both sides', () => {
+  const BASE = 100;  // The dataset's timestamp when this device last synced it
+  const makeSpot = (id, timestamp) => ({properties: {id: id, modified_timestamp: timestamp}, type: 'Feature'});
+
+  // Each Spot here is given as [id, timestamp here or none, timestamp there or none, record or none]
+  const merge = (spotsGiven, {deletedSpotIds = [], movedSpots = []} = {}) => {
+    const local = spotsGiven.filter(([, here]) => here !== undefined);
+    return mergeDatasetSpots({
+      base: BASE,
+      deletedSpotIds: deletedSpotIds,
+      expectedTimestamps: Object.fromEntries(spotsGiven.filter(given => given.length > 3)
+        .map(([id, , , record]) => [id, record])),
+      localSpotIds: local.filter(([id]) => !movedSpots.some(move => move.spotId === id && move.datasetId !== 12))
+        .map(([id]) => id),
+      movedSpots: movedSpots,
+      serverSpots: spotsGiven.filter(([, , there]) => there !== undefined).map(([id, , there]) => makeSpot(id, there)),
+      spots: Object.fromEntries(local.map(([id, here]) => [id, makeSpot(id, here)])),
+    });
+  };
+
+  it('takes a Spot changed or added only on the server, and drops one deleted there', () => {
+    const {conflictSpotIds, spotIds, spotsToTake} = merge([[1, 50, 150], [2, undefined, 180], [3, 40, undefined]]);
+    expect(conflictSpotIds).toEqual([]);
+    expect(spotIds).toEqual([1, 2]);
+    expect(spotsToTake.map(spot => spot.properties.id)).toEqual([1, 2]);
+  });
+
+  it('keeps a Spot changed only here, for the upload to send', () => {
+    const {conflictSpotIds, spotIds, spotsToTake} = merge([[1, 200, 50, 50], [2, 210, undefined, null]]);
+    expect(conflictSpotIds).toEqual([]);
+    expect(spotIds).toEqual([1, 2]);
+    expect(spotsToTake).toEqual([]);
+  });
+
+  it('leaves a Spot changed on both sides to the user', () => {
+    expect(merge([[1, 200, 160, 50]]).conflictSpotIds).toEqual(['1']);
+  });
+
+  it('leaves a Spot edited here and deleted there, or made here with an id the server has, to the user', () => {
+    expect(merge([[1, 200, undefined, 50], [2, 210, 220, null]]).conflictSpotIds).toEqual(['1', '2']);
+  });
+
+  it('keeps a Spot deleted here, unless the server changed it meanwhile', () => {
+    const deleted = merge([[1, undefined, 50, 50], [2, undefined, 170, 50], [3, undefined, undefined, 50]],
+      {deletedSpotIds: [1, 2, 3]});
+    expect(deleted.conflictSpotIds).toEqual(['2']);
+    expect(deleted.spotIds).toEqual([]);
+  });
+
+  it('keeps a Spot moved out of the dataset, or into it, unless the server changed it meanwhile', () => {
+    const moves = [{datasetId: 13, spotId: 1}, {datasetId: 13, spotId: 2}, {datasetId: 12, spotId: 3}];
+    const moved = merge([[1, 50, 50, 50], [2, 50, 170, 50], [3, 60, undefined, 60]], {movedSpots: moves});
+    expect(moved.conflictSpotIds).toEqual(['2']);
+    expect(moved.spotIds).toEqual([3]);
+  });
+
+  it('keeps the Spots both sides have the same', () => {
+    expect(merge([[1, 200, 200, 50]])).toEqual({conflictSpotIds: [], newRecords: {}, spotIds: [1], spotsToTake: []});
+  });
+
+  // Changed before the app kept a record, so judged by when the dataset was last synced
+  describe('with no record of a Spot', () => {
+    // Recorded as kept, since once the server's copy is the dataset's base its timestamp no longer shows the change
+    it('keeps one edited here since, unless the server changed it since too', () => {
+      const {conflictSpotIds, newRecords} = merge([[1, 130, 40], [2, 130, 140]]);
+      expect(conflictSpotIds).toEqual(['2']);
+      expect(newRecords).toEqual({1: 40});
+    });
+
+    it('keeps one made here since, but asks about one older that the server no longer has', () => {
+      const {conflictSpotIds, newRecords, spotIds} = merge([[2000, 200, undefined], [500, 130, undefined]]);
+      expect(conflictSpotIds).toEqual(['500']);
+      expect(spotIds).toEqual([2000]);
+      expect(newRecords).toEqual({2000: null});
+    });
+  });
 });

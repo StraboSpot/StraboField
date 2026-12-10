@@ -343,8 +343,10 @@ const useDownload = () => {
 
   // Download + merge the given server datasets' spots, then (when applyProject is set) fetch and apply
   // the project properties. Callers pass only datasets that are safe to overwrite (no pending local edits), unless
-  // overwriteLocalEdits: the user chose the server's copy over this one.
-  const applyServerDownloads = async (staleDatasets, {applyProject = false, overwriteLocalEdits = false} = {}) => {
+  // overwriteLocalEdits: the user chose the server's copy over this one. hasMergedSpots says Spots already came from
+  // the server another way (a dataset merged Spot by Spot), so their images are looked for too.
+  const applyServerDownloads = async (staleDatasets,
+    {applyProject = false, hasMergedSpots = false, overwriteLocalEdits = false} = {}) => {
     // A download can replace the open project while this is fetching, and what was fetched belongs to the old one
     const projectId = project.id;
     const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
@@ -376,7 +378,7 @@ const useDownload = () => {
 
     // Check for missing images when something downloaded or a prior attempt left some pending
     // (retries transient failures). Respect wifi-only since images are large/numerous.
-    if ((staleDatasets.length || isPendingImagesChanges) && Platform.OS !== 'web'
+    if ((staleDatasets.length || hasMergedSpots || isPendingImagesChanges) && Platform.OS !== 'web'
       && (connectionType === 'wifi' || !isWifiOnlyForImages)) {
       try {
         // Read live spots: addedSpotsFromServer above isn't reflected in the `spots` selector yet.

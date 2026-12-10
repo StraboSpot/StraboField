@@ -15,9 +15,10 @@ import homeReducer from '../../modules/home/home.slice';
 import projectReducer, {
   addedProjectFromServer,
   deletedDataset,
+  mergedDatasetFromServer,
   movedSpotIdBetweenDatasets,
 } from '../../modules/project/projects.slice';
-import spotReducer, {deletedSpot, editedSpotProperties} from '../../modules/spots/spots.slice';
+import spotReducer, {addedSpotsFromServer, deletedSpot, editedSpotProperties} from '../../modules/spots/spots.slice';
 import listenerMiddleware from '../../store/listenerMiddleware';
 import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps';
 
@@ -25,6 +26,7 @@ const mockServer = {
   addDatasetToProject: jest.fn(),
   deleteDatasetSpot: jest.fn(),
   getDatasets: jest.fn(),
+  getDatasetSpots: jest.fn(),
   moveSpotToDataset: jest.fn(),
   updateDataset: jest.fn(),
   updateProject: jest.fn(),
@@ -38,9 +40,10 @@ jest.mock('./useUploadImages', () => () => ({initializeImageUpload: jest.fn()}))
 jest.mock('../../modules/project/useProject', () => () => ({checkValidDateTime: () => {}}));
 jest.mock('../../store/ConfigureStore', () => ({store: {getState: () => mockStore.getState()}}));
 
-const makeSpot = id => ({
+// Spot 1 is the edit that left dataset 12 changed here, so it carries the dataset's timestamp
+const makeSpot = (id, timestamp = 5) => ({
   geometry: {coordinates: [0, 0], type: 'Point'},
-  properties: {date: '2026-01-01', id: id, modified_timestamp: 1, name: 'Spot ' + id, time: '2026-01-01'},
+  properties: {date: '2026-01-01', id: id, modified_timestamp: timestamp, name: 'Spot ' + id, time: '2026-01-01'},
   type: 'Feature',
 });
 
@@ -97,7 +100,12 @@ beforeEach(() => {
   mockServer.updateProjectDatasetsSpots.mockResolvedValue({});
   mockServer.updateProject.mockResolvedValue({});
   serverHas(SYNCED_TIMESTAMPS);
+  serverSpotsAre([makeSpot(1, 9)]);
 });
+
+// The Spots the server has in a dataset changed there too. By default Spot 1 changed there as well as here.
+const serverSpotsAre = spots => mockServer.getDatasetSpots.mockResolvedValue(
+  {features: spots, type: 'FeatureCollection'});
 
 const getPendingIds = store => selectPendingUploadDatasetIds(store.getState());
 
@@ -127,6 +135,58 @@ it('records a dataset changed here and on the server as a conflict for the user 
   expect(conflictIds).toEqual(['12']);
   expect(store.getState().connections.conflictedDatasetIds).toEqual(['12']);
   expect(getPendingIds(store)).toEqual(['12']);
+});
+
+// Two devices changing different Spots of one dataset is the usual case, and nothing for the user to decide
+describe('a dataset changed here and on the server', () => {
+  // Spot 1 was edited here (5) and is still on the server as last synced (1); the server added Spot 2 and Spot 3
+  // is one it deleted that this device never changed
+  const checkMerge = async ({serverDatasetName} = {}) => {
+    mockServer.getDatasets.mockResolvedValue({datasets: [
+      {id: 12, modified_timestamp: 9, ...(serverDatasetName && {name: serverDatasetName})},
+      {id: 13, modified_timestamp: 5},
+    ]});
+    serverSpotsAre([makeSpot(1, 1), makeSpot(2, 9)]);
+    const {getHook, store} = renderHook();
+    ReactTestRenderer.act(() => {
+      store.dispatch(addedSpotsFromServer([makeSpot(3, 2)]));
+      store.dispatch(mergedDatasetFromServer({id: 12, modified_timestamp: 5, spotIds: [1, 3]}));
+    });
+    const checked = await checkThenUploadDatasets(getHook);
+    return {...checked, store};
+  };
+
+  it('takes the server\'s changes and keeps this device\'s, then uploads only those', async () => {
+    const {conflictIds, store, uploadedIds} = await checkMerge();
+    expect(conflictIds).toEqual([]);
+    const {datasets} = store.getState().project;
+    expect(datasets[12].spotIds).toEqual([1, 2]);
+    expect(store.getState().spot.spots[2].properties.modified_timestamp).toBe(9);
+    expect(uploadedIds).toContain(12);
+    const sentSpots = mockServer.updateProjectDatasetsSpots.mock.calls[0][0].project.datasets[0].spots.features;
+    expect(sentSpots.map(spot => spot.properties.id)).toEqual([1]);
+  });
+
+  // The server only takes a copy newer than its own
+  it('gives the merged dataset a timestamp later than the server\'s, as changed since that copy', async () => {
+    await checkMerge();
+    expect(mockServer.updateDataset.mock.calls.find(([dataset]) => dataset.id === 12)[0].modified_timestamp)
+      .toBeGreaterThan(9);
+  });
+
+  // The server's copy is the dataset's base once merged, so the Spot's timestamp no longer shows it changed here
+  it('records what the server has of a Spot changed here with no record yet, until it is sent', async () => {
+    mockServer.updateDataset.mockResolvedValue({modified_on_server: false});  // So the Spot stays unsent
+    const {store} = await checkMerge();
+    expect(store.getState().project.expectedServerTimestamps.spots).toEqual({1: 1});
+  });
+
+  // Nothing records which side renamed it
+  it('is a conflict when the dataset was renamed on the server', async () => {
+    const {conflictIds, store} = await checkMerge({serverDatasetName: 'Renamed there'});
+    expect(conflictIds).toEqual(['12']);
+    expect(store.getState().project.datasets[12].spotIds).toEqual([1, 3]);
+  });
 });
 
 // A project not yet uploaded is one the server has never heard of, and the upload is what puts it there
@@ -420,7 +480,7 @@ describe('sending Spots', () => {
     expect(store.getState().project.movedSpotsToUpload).toEqual([{datasetId: 13, spotId: 1}]);
     await uploadDatasets(getHook, [12, 13]);
     expect(mockServer.updateDataset.mock.calls.map(([dataset]) => dataset.id)).toEqual([13, 12]);
-    expect(mockServer.moveSpotToDataset).toHaveBeenCalledWith(1, 13, 1);  // The Spot's own timestamp
+    expect(mockServer.moveSpotToDataset).toHaveBeenCalledWith(1, 13, 5);  // The Spot's own timestamp
     expect(mockServer.moveSpotToDataset.mock.invocationCallOrder[0])
       .toBeLessThan(mockServer.updateProjectDatasetsSpots.mock.invocationCallOrder[0]);
     expect(store.getState().project.movedSpotsToUpload).toEqual([]);
