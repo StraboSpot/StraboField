@@ -1,4 +1,5 @@
 import React from 'react';
+import {Linking} from 'react-native';
 
 import {configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
@@ -15,6 +16,16 @@ import userReducer from '../user/userProfile.slice';
 // A real toast keeps a timer running past the end of the test, and what matters here is only whether one was shown
 const mockToastShow = jest.fn();
 jest.mock('react-native-toast-notifications', () => ({useToast: () => ({show: mockToastShow})}));
+// Signed in to the website without a request, so the sample page opens under the path it is given
+jest.mock('../../services/network/useServerRequests', () => {
+  const useServerRequests = jest.requireActual('../../services/network/useServerRequests').default;
+  return () => ({...useServerRequests(), getSignedInWebUrl: async path => `https://strabospot.org${path}`});
+});
+// The user's StraboSpot id, which the sample page opens under, as if their profile had loaded
+jest.mock('../user/useUserProfile', () => () => ({getStraboUserId: async () => 7}));
+// Only whether an alert was shown, and which
+const mockAlert = jest.fn();
+jest.mock('../../shared/ui/alert', () => (...args) => mockAlert(...args));
 
 const parentId = 1756000000001;
 const sampleId = 1756000000002;
@@ -25,11 +36,16 @@ const parent = {
 };
 const sample = {id: sampleId, sample_id_name: 'Sample 1'};
 
-beforeEach(() => mockToastShow.mockClear());
+beforeEach(() => {
+  mockAlert.mockClear();
+  mockToastShow.mockClear();
+});
 
 // The hook's functions are exercised through a probe component holding a real store - what matters is the state
 // they leave behind, not which actions they dispatched to get there.
-const renderSamplesApi = ({datasets, readOnlyDatasetsIds, selectedAttributes = [], selectedSpot = {}, spots, tags = []}) => {
+const renderSamplesApi = ({
+  datasets, readOnlyDatasetsIds, selectedAttributes = [], selectedSpot = {}, spots, tags = [], user,
+}) => {
   const store = configureStore({
     preloadedState: {
       home: {activeModal: null, hiddenWarnings: {}, loading: {home: false}},
@@ -44,6 +60,7 @@ const renderSamplesApi = ({datasets, readOnlyDatasetsIds, selectedAttributes = [
         targetDatasetId: 13,
       },
       spot: {recentViews: [], selectedAttributes: selectedAttributes, selectedSpot: selectedSpot, spots: spots},
+      ...(user && {user: {...userReducer(undefined, {type: 'init'}), ...user}}),
     },
     reducer: {
       connections: connectionsReducer,
@@ -66,7 +83,8 @@ const renderSamplesApi = ({datasets, readOnlyDatasetsIds, selectedAttributes = [
       </Provider>,
     );
   });
-  return {samplesApi: samplesApi, store: store};
+  // The functions as of the latest render, for a call that follows one that changed the store
+  return {getSamplesApi: () => samplesApi, samplesApi: samplesApi, store: store};
 };
 
 describe('createRichSample', () => {
@@ -232,5 +250,197 @@ describe('deleteRichSample', () => {
     expect(state.spot.spots).toEqual(spots);
     expect(state.project.datasets).toEqual(datasets);
     expect(mockToastShow).toHaveBeenCalledWith(expect.stringContaining('Unable to delete'), expect.anything());
+  });
+});
+
+// strabospot.org keeps a linked sample's page under its StraboSamples id, so the Field sample's own id isn't found
+describe('openSamplePage', () => {
+  const viewer = {encoded_login: 'login', straboUserId: 7};
+  const linkedSpot = {properties: {id: sampleId, isSample: true, samples: [{...sample, strabosamples_id: '15237'}]}};
+
+  beforeEach(() => {
+    jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    Linking.openURL.mockClear();
+  });
+
+  const pressIGSN = async (spots, uploadSpotId = sampleId) => {
+    const {samplesApi} = renderSamplesApi({datasets: {}, spots: spots, user: viewer});
+    await ReactTestRenderer.act(async () => {
+      await samplesApi.openSamplePage(sampleId, jest.fn(), uploadSpotId);
+    });
+  };
+
+  it('opens an unlinked sample under its own id', async () => {
+    await pressIGSN({[sampleId]: {properties: {id: sampleId, isSample: true, samples: [sample]}}});
+    expect(Linking.openURL).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/7/${sampleId}$`)));
+  });
+
+  it('opens a linked Sample Spot under its StraboSamples id', async () => {
+    await pressIGSN({[sampleId]: linkedSpot});
+    expect(Linking.openURL).toHaveBeenCalledWith(expect.stringMatching(/\/7\/15237$/));
+  });
+
+  it('opens a linked sample kept on its parent under its StraboSamples id', async () => {
+    const parentWithSample = {...parent,
+      properties: {...parent.properties, samples: [{...sample, strabosamples_id: '15237'}]}};
+    await pressIGSN({[parentId]: parentWithSample}, parentId);
+    expect(Linking.openURL).toHaveBeenCalledWith(expect.stringMatching(/\/7\/15237$/));
+  });
+
+  it('opens a linked sample after an upload under its StraboSamples id', async () => {
+    const {samplesApi} = renderSamplesApi({datasets: {}, spots: {[sampleId]: linkedSpot}, user: viewer});
+    await ReactTestRenderer.act(async () => {
+      await samplesApi.openUploadedSamplePage(sampleId);
+    });
+    expect(Linking.openURL).toHaveBeenCalledWith(expect.stringMatching(/\/7\/15237$/));
+  });
+});
+
+// Linking and unlinking change the sample as the server has it, so until the project is uploaded the IGSN button asks
+// for an upload rather than open a page the server can't find the sample on
+describe('linking and unlinking an uploaded sample', () => {
+  const viewer = {encoded_login: 'login', straboUserId: 7};
+  const strabosample = {id: 'abc-123', name: 'Sample 1'};
+  const sampleSpot = sampleRecord => ({
+    geometry: {coordinates: [-105, 40], type: 'Point'},
+    properties: {id: sampleId, isSample: true, name: 'Sample 1', samples: [sampleRecord]},
+    type: 'Feature',
+  });
+
+  beforeEach(() => {
+    jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    Linking.openURL.mockClear();
+  });
+
+  const renderSelected = (selectedSpot, selectedAttributes = []) => renderSamplesApi({
+    datasets: {12: {id: 12, spotIds: [selectedSpot.properties.id]}},
+    selectedAttributes: selectedAttributes,
+    selectedSpot: selectedSpot,
+    spots: {[selectedSpot.properties.id]: selectedSpot},
+    user: viewer,
+  });
+
+  const pressIGSN = async (getSamplesApi, uploadSpotId) => {
+    await ReactTestRenderer.act(async () => {
+      await getSamplesApi().openSamplePage(sampleId, jest.fn(), uploadSpotId);
+    });
+  };
+
+  const isAskedToUpload = () => mockAlert.mock.calls.some(([title]) => title === 'Upload Project First');
+
+  it('opens the page of an uploaded sample left as it is', async () => {
+    const {getSamplesApi} = renderSelected(sampleSpot(sample));
+    await pressIGSN(getSamplesApi, sampleId);
+    expect(Linking.openURL).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/7/${sampleId}$`)));
+  });
+
+  it('asks for an upload after a Sample Spot is linked', async () => {
+    const {getSamplesApi, store} = renderSelected(sampleSpot(sample));
+    ReactTestRenderer.act(() => {
+      getSamplesApi().linkSample(strabosample);
+    });
+    expect(store.getState().spot.spots[sampleId].properties.samples[0].strabosamples_id).toBe('abc-123');
+    expect(store.getState().project.sampleSpotIdsToUpload).toEqual([sampleId]);
+    await pressIGSN(getSamplesApi, sampleId);
+    expect(isAskedToUpload()).toBe(true);
+    expect(Linking.openURL).not.toHaveBeenCalled();
+  });
+
+  it('asks for an upload after a Sample Spot is unlinked', async () => {
+    const {getSamplesApi, store} = renderSelected(sampleSpot({...sample, strabosamples_id: 'abc-123'}));
+    ReactTestRenderer.act(() => {
+      getSamplesApi().unlinkSample();
+    });
+    expect(store.getState().spot.spots[sampleId].properties.samples[0].strabosamples_id).toBeUndefined();
+    expect(store.getState().project.sampleSpotIdsToUpload).toEqual([sampleId]);
+    await pressIGSN(getSamplesApi, sampleId);
+    expect(isAskedToUpload()).toBe(true);
+    expect(Linking.openURL).not.toHaveBeenCalled();
+  });
+
+  // A legacy sample is uploaded as part of its parent, so the parent is what waits for the upload
+  it('asks for an upload after a sample kept on its parent is unlinked', async () => {
+    const linkedSample = {...sample, strabosamples_id: 'abc-123'};
+    const parentWithSample = {...parent, properties: {...parent.properties, samples: [linkedSample]}};
+    const {getSamplesApi, store} = renderSelected(parentWithSample, [linkedSample]);
+    ReactTestRenderer.act(() => {
+      getSamplesApi().unlinkSample();
+    });
+    expect(store.getState().spot.spots[parentId].properties.samples[0].strabosamples_id).toBeUndefined();
+    expect(store.getState().project.sampleSpotIdsToUpload).toEqual([parentId]);
+    await pressIGSN(getSamplesApi, parentId);
+    expect(isAskedToUpload()).toBe(true);
+    expect(Linking.openURL).not.toHaveBeenCalled();
+  });
+});
+
+// The server keeps only one Field sample's link to a StraboSamples sample, so linking one moves the link to it
+describe('linking a sample another sample in the project is linked to', () => {
+  const otherSampleSpotId = 1756000000003;
+  const legacySampleId = 1756000000004;
+  const strabosample = {experimental_data: {id: 'e1'}, id: 'abc-123', name: 'Sample 1'};
+  const sampleSpot = {properties: {id: sampleId, isSample: true, samples: [sample]}, type: 'Feature'};
+  const otherSampleSpot = {
+    properties: {
+      experimental_data: {id: 'e1'}, id: otherSampleSpotId, isSample: true,
+      samples: [{id: otherSampleSpotId, sample_id_name: 'Sample 2', strabosamples_id: 'abc-123'}],
+    },
+    type: 'Feature',
+  };
+  const parentWithLinkedSample = {...parent, properties: {...parent.properties, samples: [
+    {id: sampleId}, {id: legacySampleId, sample_id_name: 'Sample 3', strabosamples_id: 'abc-123'},
+  ]}};
+
+  const linkSampleSpot = (spots) => {
+    const {getSamplesApi, store} = renderSamplesApi({
+      datasets: {12: {id: 12, spotIds: Object.keys(spots).map(Number)}}, selectedSpot: sampleSpot, spots: spots,
+    });
+    ReactTestRenderer.act(() => {
+      getSamplesApi().linkSample(strabosample);
+    });
+    return store.getState();
+  };
+
+  it('unlinks the other Sample Spot, clears its Experimental data and marks it for upload', () => {
+    const state = linkSampleSpot({[sampleId]: sampleSpot, [otherSampleSpotId]: otherSampleSpot});
+    expect(state.spot.spots[sampleId].properties.samples[0].strabosamples_id).toBe('abc-123');
+    expect(state.spot.spots[otherSampleSpotId].properties.samples[0]).toEqual(
+      {id: otherSampleSpotId, sample_id_name: 'Sample 2'});
+    expect(state.spot.spots[otherSampleSpotId].properties.experimental_data).toBeUndefined();
+    expect(state.project.sampleSpotIdsToUpload).toEqual(expect.arrayContaining([sampleId, otherSampleSpotId]));
+  });
+
+  it('unlinks a sample kept on its parent, leaving the parent\'s other samples alone', () => {
+    const state = linkSampleSpot({[sampleId]: sampleSpot, [parentId]: parentWithLinkedSample});
+    expect(state.spot.spots[parentId].properties.samples).toEqual(
+      [{id: sampleId}, {id: legacySampleId, sample_id_name: 'Sample 3'}]);
+    expect(state.project.sampleSpotIdsToUpload).toEqual(expect.arrayContaining([sampleId, parentId]));
+  });
+
+  // Linking a sample kept on its parent turns it into a stub there, which moving the link must not undo
+  it('keeps the stub when the parent holds both the sample being linked and the one losing the link', () => {
+    const legacySample = {id: sampleId, sample_id_name: 'Sample 1'};
+    const parentWithBoth = {...parent, properties: {...parent.properties, samples: [
+      legacySample, {id: legacySampleId, sample_id_name: 'Sample 3', strabosamples_id: 'abc-123'},
+    ]}};
+    const {getSamplesApi, store} = renderSamplesApi({
+      datasets: {12: {id: 12, spotIds: [parentId]}}, selectedAttributes: [legacySample], selectedSpot: parentWithBoth,
+      spots: {[parentId]: parentWithBoth},
+    });
+    ReactTestRenderer.act(() => {
+      getSamplesApi().linkSample(strabosample);
+    });
+    const state = store.getState();
+    expect(state.spot.spots[sampleId].properties.samples[0].strabosamples_id).toBe('abc-123');
+    expect(state.spot.spots[parentId].properties.samples).toEqual(
+      [{id: sampleId}, {id: legacySampleId, sample_id_name: 'Sample 3'}]);
+  });
+
+  it('leaves samples linked to other StraboSamples samples alone', () => {
+    const linkedElsewhere = {...otherSampleSpot, properties: {...otherSampleSpot.properties,
+      samples: [{id: otherSampleSpotId, strabosamples_id: 'other'}]}};
+    const state = linkSampleSpot({[sampleId]: sampleSpot, [otherSampleSpotId]: linkedElsewhere});
+    expect(state.spot.spots[otherSampleSpotId]).toEqual(linkedElsewhere);
+    expect(state.project.sampleSpotIdsToUpload).toEqual([sampleId]);
   });
 });

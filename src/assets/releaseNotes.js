@@ -75,6 +75,25 @@ const RELEASE_NOTES = [
     ],
   },
   {
+    version: '2.33.4',
+    groups: [
+      {
+        title: 'Samples',
+        items: [
+          {
+            text: 'Linked samples: the IGSN button opens a sample linked to StraboSamples on its own page instead of showing "Sample not found", and asks you to upload first after linking or unlinking',
+            commit: '2d2c1c139',
+            play: 'Fixed "Sample not found" when opening a linked sample\'s IGSN page',
+          },
+          {
+            text: 'Moving a link: linking a StraboSamples sample that another sample in the project already holds moves the link to the new sample, instead of leaving it stuck on "Not uploaded yet"',
+            commit: '2d2c1c139',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.33.2',
     groups: [
       {
