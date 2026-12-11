@@ -6,6 +6,12 @@
 
   message = 'A new version is available on TestFlight!'
 
+  # The Slack webhook is a secret: Slack revokes any webhook URL it finds in a public repo, so it
+  # lives in the gitignored fastlane/.env.secret as SLACK_URL=https://hooks.slack.com/services/...
+  # Without it, the Slack step is skipped.
+  secret_env = File.expand_path('.env.secret', __dir__)
+  Dotenv.load(secret_env) if File.exist?(secret_env)
+
 # Lanes
   desc 'Android: Increment versionCode and set versionName to package.json version.'
   package = load_json(json_path: './package.json')
@@ -76,15 +82,25 @@
 
   desc 'Send a message to group on Slack'
   lane :slack_message do |options|
-    slack(
-    message: message,
-    slack_url: 'https://hooks.slack.com/services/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',
-    default_payloads: [],
-    payload: {
-      'Build Date' => Time.new.to_s,
-      'Version' => options[:version],
-    }
-  )
+    slack_url = ENV['SLACK_URL'].to_s.strip
+    if slack_url.empty?
+      UI.important('Skipping Slack: set SLACK_URL in fastlane/.env.secret to post release messages.')
+      next
+    end
+    # A failed Slack post must not fail a lane whose upload already went through.
+    begin
+      slack(
+        message: message,
+        slack_url: slack_url,
+        default_payloads: [],
+        payload: {
+          'Build Date' => Time.new.to_s,
+          'Version' => options[:version],
+        }
+      )
+    rescue => e
+      UI.important("Slack message not sent: #{e.message}")
+    end
   end
 
   error do |lane, exception, options|
@@ -92,10 +108,12 @@
       if options[:debug]
         puts "RAISED AN ERROR!!!"
         puts exception
-        slack(
-          message: exception.message,
-          slack_url: 'https://hooks.slack.com/services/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',
-          success: false
-        )
+        unless ENV['SLACK_URL'].to_s.strip.empty?
+          slack(
+            message: exception.message,
+            slack_url: ENV['SLACK_URL'].strip,
+            success: false
+          )
+        end
       end
     end
