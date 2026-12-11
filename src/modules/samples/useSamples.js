@@ -2,7 +2,7 @@ import {Linking, Platform} from 'react-native';
 
 import * as turf from '@turf/turf';
 import {useToast} from 'react-native-toast-notifications';
-import {useDispatch, useSelector} from 'react-redux';
+import {useDispatch, useSelector, useStore} from 'react-redux';
 
 import {SAMPLE_LOCATION_KEY, STRABOSAMPLES_LINKED_DATA_KEYS} from './samples.constants';
 import {
@@ -40,6 +40,7 @@ const useSamples = () => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
+  const reduxStore = useStore();
   const datasets = useSelector(state => state.project.datasets);
   const encodedLogin = useSelector(state => state.user?.encoded_login);
   const projectOwnerId = useSelector(state => state.project.project?.owner_straboUserId);
@@ -88,6 +89,9 @@ const useSamples = () => {
       dispatch(editedSpotProperties({field: PAGE_KEYS.SAMPLES, value: samples}));
       dispatch(setSelectedAttributes([editedSample]));
     }
+    // Linking and unlinking change the sample as the server has it, so its IGSN page waits for an upload, as after a
+    // save from the sample form
+    if (Platform.OS !== 'web') dispatch(addedSampleSpotIdToUpload(selectedSpot.properties.id));
   };
 
   // Keep what StraboMicro and StraboExperimental hold for a linked sample on its Sample Spot, or clear it when none
@@ -216,6 +220,21 @@ const useSamples = () => {
   // Link the selected sample, taking the StraboSamples values for the keys picked. Linking adds data to the sample, so
   // one kept on its parent Spot is made a Sample Spot of its own with the linked record. False if it could not be.
   // The StraboSamples location is taken too if picked, which moves the Sample Spot there.
+  // Unlink every other sample in the project linked to this StraboSamples sample. The server keeps only one Field
+  // sample's link, so linking one sample moves the link to it. Each Spot changed waits for an upload, like the one
+  // linked. Read from the store, as the link just made may have changed a Spot since this render.
+  const unlinkOtherSamplesLinkedTo = (strabosamplesId, fieldSampleId) => Object.values(reduxStore.getState().spot.spots)
+    .forEach((spot) => {
+    const samples = spot.properties?.[PAGE_KEYS.SAMPLES] || [];
+    if (!samples.some(sample => sample.strabosamples_id === strabosamplesId && sample.id !== fieldSampleId)) return;
+    const spotId = spot.properties.id;
+    const editedSamples = samples.map(sample => sample.strabosamples_id === strabosamplesId
+      && sample.id !== fieldSampleId ? getUnlinkedSample(sample) : sample);
+    dispatch(editedSpotProperties({field: PAGE_KEYS.SAMPLES, value: editedSamples, spotId: spotId}));
+    if (spot.properties.isSample) setLinkedData(spotId);
+    if (Platform.OS !== 'web') dispatch(addedSampleSpotIdToUpload(spotId));
+    });
+
   // What StraboMicro and StraboExperimental hold for the sample is kept on the Sample Spot, beside the sample record
   // rather than in it, so it isn't sent back as part of the Field sample.
   const linkSample = (strabosample, keysToTake = []) => {
@@ -230,6 +249,7 @@ const useSamples = () => {
     else if (!createRichSample(selectedSpot, linkedSample, [], geometry)) return false;
     // A rich sample's Spot shares the sample's id. Any key the sample no longer has is cleared from a relink.
     setLinkedData(linkedSample.id, strabosample);
+    unlinkOtherSamplesLinkedTo(linkedSample.strabosamples_id, linkedSample.id);
     return true;
   };
 
@@ -239,9 +259,18 @@ const useSamples = () => {
   // neither known it is the user's own.
   const getSampleOwnerId = spotId => getDatasetOwnerId(datasets?.[getDatasetIdFromSpotId(spotId)], projectOwnerId);
 
+  // strabospot.org keeps a sample linked to StraboSamples under the StraboSamples id, not the Field sample's own id.
+  // The sample is found on its own Sample Spot, or for one kept on its parent, on the Spot holding it.
+  const getSamplePageId = (sampleId, uploadSpotId) => {
+    const sample = spots?.[sampleId]?.properties?.isSample ? getSampleMetadata(spots[sampleId])
+      : spots?.[uploadSpotId]?.properties?.samples?.find(s => s.id === sampleId);
+    return isEmpty(sample?.strabosamples_id) ? sampleId : sample.strabosamples_id;
+  };
+
   // Opened signed in, so the user isn't asked to sign in to the website again
-  const openSampleUrl = async (sampleId, ownerId) => {
-    const samplePath = `${SAMPLES_PATHS.WEB_SAMPLE_PATH}${encodeURIComponent(ownerId)}/${encodeURIComponent(sampleId)}`;
+  const openSampleUrl = async (sampleId, ownerId, uploadSpotId) => {
+    const pageId = getSamplePageId(sampleId, uploadSpotId);
+    const samplePath = `${SAMPLES_PATHS.WEB_SAMPLE_PATH}${encodeURIComponent(ownerId)}/${encodeURIComponent(pageId)}`;
     Linking.openURL(await getSignedInWebUrl(samplePath));
   };
 
@@ -258,7 +287,7 @@ const useSamples = () => {
     }
     const datasetOwnerId = getSampleOwnerId(uploadSpotId);
     const ownerId = isEmpty(datasetOwnerId) ? await getStraboUserId() : datasetOwnerId;
-    if (ownerId) await openSampleUrl(sampleId, ownerId);
+    if (ownerId) await openSampleUrl(sampleId, ownerId, uploadSpotId);
     else {
       alert('Sample Page Unavailable',
         'Your StraboSpot account details could not be loaded. Check your connection and try again.');
@@ -268,7 +297,7 @@ const useSamples = () => {
   // After an upload, so the user's id is already loaded for when the dataset's owner isn't known
   const openUploadedSamplePage = async (sampleId, uploadSpotId = sampleId) => {
     const datasetOwnerId = getSampleOwnerId(uploadSpotId);
-    await openSampleUrl(sampleId, isEmpty(datasetOwnerId) ? straboUserId : datasetOwnerId);
+    await openSampleUrl(sampleId, isEmpty(datasetOwnerId) ? straboUserId : datasetOwnerId, uploadSpotId);
   };
 
   const unlinkSample = () => {

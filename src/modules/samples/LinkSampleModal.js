@@ -20,7 +20,7 @@ import sampleStyles from './samples.styles';
 import useSamples from './useSamples';
 import useServerRequests from '../../services/network/useServerRequests';
 import commonStyles from '../../shared/common.styles';
-import {isEmpty} from '../../shared/helpers';
+import {isEmpty, joinNamesWithMore} from '../../shared/helpers';
 import {PRIMARY_ACCENT_COLOR} from '../../shared/styles.constants';
 import FlatListItemSeparator from '../../shared/ui/FlatListItemSeparator';
 import ListEmptyText from '../../shared/ui/ListEmptyText';
@@ -31,6 +31,7 @@ import ConnectionRequiredMessage from '../../shared/ui/text/ConnectionRequiredMe
 import {LABEL_DICTIONARY} from '../form/form.constants';
 import useForm from '../form/useForm';
 import useMicro from '../micro/useMicro';
+import useSpots from '../spots/useSpots';
 import useUserProfile from '../user/useUserProfile';
 
 const LinkSampleModal = ({closeModal, isVisible}) => {
@@ -44,6 +45,7 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
   const {getLabel} = useForm();
   const {downloadMicroProjectIfMissingOrOutdated} = useMicro();
   const {getSelectedSample, getSelectedSampleGeometry, linkSample} = useSamples();
+  const {isSpotReadOnly} = useSpots();
   const {getStraboUserId} = useUserProfile();
   const toast = useToast();
 
@@ -88,7 +90,11 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
       if (isEmpty(strabosample?.id) || getStraboSamplesId(strabosample) !== getStraboSamplesId(item)) {
         throw new Error('StraboSamples returned a different sample than the one picked.');
       }
-      const warnings = getLinkWarnings(strabosample);
+      const {error, warnings} = getLinkCheck(strabosample);
+      if (error) {
+        setErrorMessage(error);
+        return;
+      }
       const differences = getSampleDifferences(fieldSample, strabosample, getSelectedSampleGeometry());
       if (isEmpty(warnings) && isEmpty(differences)) link(strabosample, []);
       else {
@@ -121,16 +127,30 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
     return [].concat(value).map(v => LABEL_DICTIONARY[category]?.[name]?.[v] ?? String(v)).join(', ');
   };
 
-  const getLinkWarnings = (strabosample) => {
-    const warnings = getSamplesLinkedTo(spots, getStraboSamplesId(strabosample), fieldSample.id).map(
-      sample => `${getSampleTitle(sample)} in this project is already linked to this sample.`);
-    // The server knows a link by the Spot holding the sample, which is the Spot open in the notebook either way: a rich
-    // sample's own Spot, or the parent of a sample kept on it. Linking moves that sample to a Spot of its own under its
-    // own id, so a link to either one is this sample's.
-    if (isEmpty(warnings) && isLinkedToOtherFieldSpot(strabosample, [selectedSpot.properties.id, fieldSample.id])) {
-      warnings.push('StraboSamples already has this sample linked to a different Field sample.');
+  // The server keeps only one Field sample's link, so linking moves it here from any other sample in the project,
+  // which is unlinked. It can't be moved from a sample the user can't change, or from one in another project, which
+  // has to be unlinked there first. The reason it can't, or else a warning naming what will be unlinked.
+  const getLinkCheck = (strabosample) => {
+    const strabosamplesId = getStraboSamplesId(strabosample);
+    const holders = Object.values(spots).filter(spot => !isEmpty(getSamplesLinkedTo({[spot.properties.id]: spot},
+      strabosamplesId, fieldSample.id)));
+    const readOnlyHolder = holders.find(spot => isSpotReadOnly(spot));
+    if (readOnlyHolder) {
+      return {error: `${readOnlyHolder.properties.name || 'A Spot'} holds the link to this sample in a dataset you`
+          + ' can\'t change, so the link can\'t be moved here.'};
     }
-    return warnings;
+    // The server knows a link by the Spot holding the sample, which is the Spot open in the notebook either way: a rich
+    // sample's own Spot, or the parent of a sample kept on it. A link to any Spot in this project can be moved here.
+    if (isLinkedToOtherFieldSpot(strabosample,
+      [selectedSpot.properties.id, fieldSample.id, ...Object.keys(spots)])) {
+      return {error: 'StraboSamples has this sample linked to a Field sample in another project. Unlink it there'
+          + ' first.'};
+    }
+    const linkedSamples = getSamplesLinkedTo(spots, strabosamplesId, fieldSample.id);
+    return {
+      warnings: isEmpty(linkedSamples) ? [] : [`${joinNamesWithMore(linkedSamples.map(getSampleTitle), 3)} in this`
+      + ' project is linked to this sample. Linking moves the link here and unlinks it.'],
+    };
   };
 
   const link = (strabosample, keys) => {
@@ -203,11 +223,6 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
       {sampleToReview.warnings.map(warning => (
         <Text key={warning} style={commonStyles.importantText}>{warning}</Text>
       ))}
-      {!isEmpty(sampleToReview.warnings) && (
-        <Text style={commonStyles.listItemTitle}>
-          Only one Field sample can hold the link. Whichever is uploaded last takes it.
-        </Text>
-      )}
       {!isEmpty(sampleToReview.differences) && (
         <>
           <Text style={commonStyles.listItemTitle}>
@@ -297,7 +312,7 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
 
   return (
     <ModalWrapper
-      actionTitle={isEmpty(sampleToReview?.warnings) ? 'Link' : 'Link Sample'}
+      actionTitle={isEmpty(sampleToReview?.warnings) ? 'Link' : 'Move Link'}
       closeModal={closeModal}
       headerTitle={'Link Sample'}
       isChildrenFilled
