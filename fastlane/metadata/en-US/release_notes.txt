@@ -1,3 +1,8 @@
-Stability and reliability improvements.
+SAMPLES
+• Linked samples: the IGSN button opens a sample linked to StraboSamples on its own page instead of showing "Sample not found", and asks you to upload first after linking or unlinking
+• Moving a link: linking a StraboSamples sample that another sample in the project already holds moves the link to the new sample, instead of leaving it stuck on "Not uploaded yet"
+
+STABILITY IMPROVEMENTS
+• Stability Improvements. No user facing changes
 
 Thanks for using StraboSpot!
