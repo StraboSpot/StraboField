@@ -91,8 +91,8 @@ export const getSamplesDeletedWithSpotMessage = (samples, maxNamed = 3) => {
   return `Its ${samples.length} Samples (${namesText}) will be deleted with it.`;
 };
 
-// The other Field samples in the project already linked to this StraboSamples sample. Only one of them can own the
-// link - the last one uploaded wins - so the user is warned before a second is linked.
+// The other Field samples in the project already linked to this StraboSamples sample. The server keeps only one Field
+// sample's link, so linking another moves the link to it and these are unlinked.
 export const getSamplesLinkedTo = (spots, strabosamplesId, fieldSampleId) => Object.values(spots).flatMap(
   spot => (spot.properties?.samples || []).filter(
     sample => sample.strabosamples_id === strabosamplesId && sample.id !== fieldSampleId,

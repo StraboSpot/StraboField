@@ -2,7 +2,8 @@ import {useEffect} from 'react';
 
 import {useSelector} from 'react-redux';
 
-import {getStraboSampleFromResponse, isLinkedToFieldSpot} from './samples.helpers';
+import {LINK_STATUS, LINKED_ELSEWHERE_MESSAGE} from './samples.constants';
+import {getStraboSampleFromResponse, isLinkedToFieldSpot, isLinkedToOtherFieldSpot} from './samples.helpers';
 import {SAMPLES_PATHS} from '../../services/network/urls.constants';
 import useServerRequests from '../../services/network/useServerRequests';
 import {isEmpty, openUrl} from '../../shared/helpers';
@@ -35,12 +36,14 @@ const useStraboSampleWebPage = () => {
     ? `${SAMPLES_PATHS.WEB_SAMPLE}${encodeURIComponent(straboUserId)}/${encodeURIComponent(strabosamplesId)}`
     : undefined;
 
-  // Whether the server has the link yet, which it only does once the Spot holding the sample has been uploaded. The
-  // server knows the link by that Spot: a rich sample's own, or the parent of a sample kept on it. Only the user's own
-  // samples can be linked, so the user is the owner.
-  const getIsLinkUploaded = async (strabosamplesId, spotId) => {
+  // Whether the server has the link yet, which it only does once the Spot holding the sample has been uploaded:
+  // 'uploaded', 'notUploaded', or 'elsewhere' when it has the link on a different Field sample's Spot, which only one
+  // can hold. The server knows the link by that Spot: a rich sample's own, or the parent of a sample kept on it. Only
+  // the user's own samples can be linked, so the user is the owner.
+  const getLinkStatus = async (strabosamplesId, spotId) => {
     const strabosample = getStraboSampleFromResponse(await getStraboSample(strabosamplesId, straboUserId)) ?? {};
-    return isLinkedToFieldSpot(strabosample, spotId);
+    if (isLinkedToFieldSpot(strabosample, spotId)) return LINK_STATUS.UPLOADED;
+    return isLinkedToOtherFieldSpot(strabosample, spotId) ? LINK_STATUS.ELSEWHERE : LINK_STATUS.NOT_UPLOADED;
   };
 
   // Whether the Spot holding the sample has been edited since it was last uploaded, so the page would show it as it was
@@ -57,7 +60,12 @@ const useStraboSampleWebPage = () => {
       return;
     }
     try {
-      if (!await getIsLinkUploaded(strabosamplesId, spotId)) {
+      const linkStatus = await getLinkStatus(strabosamplesId, spotId);
+      if (linkStatus === LINK_STATUS.ELSEWHERE) {
+        alert('Linked to Another Sample', LINKED_ELSEWHERE_MESSAGE);
+        return;
+      }
+      if (linkStatus === LINK_STATUS.NOT_UPLOADED) {
         alert('Link Not Uploaded', 'This sample\'s link to StraboSamples hasn\'t been uploaded yet. Upload the'
           + ' project, then try again.');
         return;
@@ -79,7 +87,7 @@ const useStraboSampleWebPage = () => {
 
   return {
     getHasChangesToUpload: getHasChangesToUpload,
-    getIsLinkUploaded: getIsLinkUploaded,
+    getLinkStatus: getLinkStatus,
     getStraboSampleUrl: getStraboSampleUrl,
     openStraboSampleWebPage: openStraboSampleWebPage,
   };
