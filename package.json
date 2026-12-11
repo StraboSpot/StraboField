@@ -1,6 +1,6 @@
 {
   "name": "strabospot2",
-  "version": "2.33.3",
+  "version": "2.33.4",
   "private": true,
   "scripts": {
     "android": "npx react-native run-android --active-arch-only",
