@@ -181,6 +181,58 @@ it('runs a Sync Now asked for during a sync once that sync ends', async () => {
   expect(mockStore.getState().connections.isManualSyncRequested).toBe(false);
 });
 
+// A system screen such as a permission request sends the app to the background for a moment, which isn't leaving it
+describe('coming back to the foreground on a device', () => {
+  const START = 1000000;
+  let now;
+  let onAppStateChange;
+  // At a time this many milliseconds after the start
+  const changeAppStateAt = (ms, appState) => ReactTestRenderer.act(async () => {
+    now = START + ms;
+    await onAppStateChange(appState);
+  });
+
+  beforeEach(async () => {
+    now = START;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    await renderHook();
+    onAppStateChange = AppState.addEventListener.mock.calls.filter(([type]) => type === 'change').at(-1)[1];
+    mockUpload.classifyServerDatasets.mockClear();
+  });
+
+  afterEach(() => {
+    Date.now.mockRestore();
+  });
+
+  it('doesn\'t sync after a moment away', async () => {
+    await changeAppStateAt(0, 'background');
+    await changeAppStateAt(1000, 'active');
+    expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+  });
+
+  it('syncs after 30 seconds away', async () => {
+    await changeAppStateAt(0, 'background');
+    await changeAppStateAt(30000, 'active');
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+  });
+
+  // iOS passes through 'inactive' on its way to 'background'
+  it('times the time away from the first state away', async () => {
+    await changeAppStateAt(0, 'inactive');
+    await changeAppStateAt(20000, 'background');
+    await changeAppStateAt(30000, 'active');
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+  });
+
+  it('times each time away on its own', async () => {
+    await changeAppStateAt(0, 'background');
+    await changeAppStateAt(1000, 'active');
+    await changeAppStateAt(40000, 'background');
+    await changeAppStateAt(41000, 'active');
+    expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+  });
+});
+
 // The web has no other way to save a change to the server, so it syncs on its own after each, auto sync on or off
 describe('on the web', () => {
   // The tests run without a DOM, so the page's listeners are kept here

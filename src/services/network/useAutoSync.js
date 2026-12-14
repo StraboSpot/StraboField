@@ -30,6 +30,9 @@ const WEB_SYNC_DELAY_MS = 1500;
 const WEB_RETRY_DELAYS_MS = [5000, 15000, 60000];
 // The web also asks the server for what other devices have sent, this long after each sync, while the page is seen
 const WEB_PULL_INTERVAL_MS = 30000;
+// A device back in the foreground sooner than this was away for a system screen (a permission request, the camera,
+// a picker) rather than left, so it doesn't sync. The web always does: a pull skipped while hidden waits for it.
+const FOREGROUND_SYNC_MIN_AWAY_MS = 30000;
 
 const useAutoSync = () => {
   /* Data Hooks */
@@ -63,6 +66,8 @@ const useAutoSync = () => {
   // A Sync Now asked for while a sync runs, kept to run once that one ends
   const isSyncNowWaitingRef = useRef(false);
   const prevOnlineRef = useRef(false);
+  // When the app last left the foreground, or null while it is in it
+  const leftForegroundAtRef = useRef(null);
   // The functions trySync calls carry the login they were made with, which signing in again changes on its own, so
   // the listener and the timer call the latest trySync rather than the one they started with
   const trySyncRef = useRef(null);
@@ -277,10 +282,17 @@ const useAutoSync = () => {
     prevOnlineRef.current = isOnline;
   }, [isOnline]);
 
-  // Sync when app comes to foreground
+  // Sync when app comes to foreground, unless a device was away only briefly. Timed from the first state away, as iOS
+  // passes through 'inactive' on its way to 'background'.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (appState) => {
-      if (appState === 'active') trySyncRef.current();
+      if (appState !== 'active') {
+        leftForegroundAtRef.current ??= Date.now();
+        return;
+      }
+      const leftAt = leftForegroundAtRef.current;
+      leftForegroundAtRef.current = null;
+      if (isWeb || leftAt === null || Date.now() - leftAt >= FOREGROUND_SYNC_MIN_AWAY_MS) trySyncRef.current();
     });
     return () => sub.remove();
   }, []);
