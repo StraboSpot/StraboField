@@ -12,7 +12,7 @@ import {getTimestampFromId} from '../../shared/helpers';
 export const getImageVersion = image => Number(image.modified_timestamp) || getTimestampFromId(image.id);
 
 // The version of the file here: as recorded, or with no record, the one its Spot gives
-const getFileVersion = (image, fileVersions) => fileVersions[image.id] ?? getImageVersion(image);
+export const getFileVersion = (image, fileVersions) => fileVersions[image.id] ?? getImageVersion(image);
 
 // Every image in the Spots and memos given
 export const getImagesOf = (spots, memos) => [

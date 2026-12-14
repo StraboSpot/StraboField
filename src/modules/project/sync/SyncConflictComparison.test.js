@@ -16,8 +16,8 @@ jest.mock('../../../services/network/useServerRequests', () => () => mockServer)
 
 const makeSpot = (id, modifiedTimestamp) => ({properties: {id: id, modified_timestamp: modifiedTimestamp, name: 'Spot ' + id}});
 
-// Dataset 12 holds Spots 1 and 2 on this device
-const renderComparison = async ({isOnline = true} = {}) => {
+// Dataset 12 holds Spots 1 and 2 on this device, Spot 2 with any properties given
+const renderComparison = async ({isOnline = true, spot2Properties = {}} = {}) => {
   const store = configureStore({
     preloadedState: {
       connections: {
@@ -31,7 +31,10 @@ const renderComparison = async ({isOnline = true} = {}) => {
       },
       spot: {
         ...spotReducer(undefined, {type: 'init'}),
-        spots: {1: makeSpot(1, 5), 2: {properties: {...makeSpot(2, 9).properties, notes: 'Fault gouge'}}},
+        spots: {
+          1: makeSpot(1, 5),
+          2: {properties: {...makeSpot(2, 9).properties, notes: 'Fault gouge', ...spot2Properties}},
+        },
       },
       user: {encoded_login: 'login'},
     },
@@ -82,8 +85,73 @@ it('lays out what differs with this device on the left and the server on the rig
   const spotIndex = lines.indexOf('Spot 2');
   expect(lines.slice(spotIndex, spotIndex + 4)).toEqual(['Spot 2', 'Last changed',
     expect.stringMatching(/ \(newer\)$/), expect.not.stringContaining('newer')]);
-  expectRow(lines, 'Notes', '"Fault gouge"', '"Fault gouge, red"');
+  expectRow(lines, 'Notes', 'Fault gouge', 'Fault gouge, red');
   expectRow(lines, 'Measurements', 'nothing', '2 entries');
+});
+
+// A conflict inside a measurement shows the values that differ, under the measurement's name on each side, so they read
+// as one measurement even when its name is what changed
+// Fields and choices go by their labels in the measurement's own form: feature_type is labeled differently by each
+it('groups the values that differ inside a measurement under its name, leaving out the rest of it', async () => {
+  const planar = {dip: 30, feature_type: 'fault', id: 'p1', label: 'Fault', strike: 120, type: 'planar_orientation'};
+  const serverSpot2 = makeSpot(2, 7);
+  serverSpot2.properties.notes = 'Fault gouge';
+  serverSpot2.properties.orientation_data = [{...planar, feature_type: 'shear_zone', label: 'Shear Zone', strike: 125}];
+  mockServer.getDatasetSpots.mockResolvedValue({features: [serverSpot2, makeSpot(3, 5)]});
+  const lines = await renderComparison({spot2Properties: {orientation_data: [planar]}});
+  const titleIndex = lines.indexOf('Measurements');
+  expect(lines.slice(titleIndex, titleIndex + 12)).toEqual(['Measurements', '', '',
+    'Label', 'Fault', 'Shear Zone', 'Planar Feature Type', 'fault', 'shear zone', 'Strike', '120', '125']);
+  expect(lines).not.toContain('Dip');
+});
+
+// Under one title, each measurement's values after its name, and two with the same name told apart by their places
+it('heads several measurements once, telling apart two of the same name by their places', async () => {
+  const first = {id: 'b1', label: 'Bedding', strike: 10};
+  const second = {id: 'b2', label: 'Bedding', strike: 20};
+  const serverSpot2 = makeSpot(2, 7);
+  serverSpot2.properties.notes = 'Fault gouge';
+  serverSpot2.properties.orientation_data = [{...first, strike: 11}, {...second, strike: 21}];
+  mockServer.getDatasetSpots.mockResolvedValue({features: [serverSpot2, makeSpot(3, 5)]});
+  const lines = await renderComparison({spot2Properties: {orientation_data: [first, second]}});
+  expect(lines.filter(line => line === 'Measurements')).toHaveLength(1);
+  const titleIndex = lines.indexOf('Measurements');
+  expect(lines.slice(titleIndex + 3, titleIndex + 15)).toEqual([
+    'Label', 'Bedding (1 of 2)', 'Bedding (1 of 2)', 'Strike', '10', '11',
+    'Label', 'Bedding (2 of 2)', 'Bedding (2 of 2)', 'Strike', '20', '21',
+  ]);
+});
+
+// Only a value picked from a list goes by its label: typed text is shown as typed, even when it reads as a choice's name
+it('shows typed text as typed, even where it matches a choice', async () => {
+  const serverSpot2 = makeSpot(2, 7);
+  serverSpot2.properties.notes = 'shear_zone';
+  mockServer.getDatasetSpots.mockResolvedValue({features: [serverSpot2, makeSpot(3, 5)]});
+  const lines = await renderComparison({spot2Properties: {notes: 'constructor'}});
+  expectRow(lines, 'Notes', 'constructor', 'shear_zone');
+});
+
+// Changed on both but only reordered, which loses no data whichever copy is kept
+it('says when nothing entered differs between the two copies of a Spot', async () => {
+  const first = {id: 'b1', label: 'Bedding', strike: 10};
+  const second = {id: 'b2', label: 'Joint', strike: 20};
+  const serverSpot2 = makeSpot(2, 7);
+  serverSpot2.properties.notes = 'Fault gouge';
+  serverSpot2.properties.orientation_data = [second, first];
+  mockServer.getDatasetSpots.mockResolvedValue({features: [serverSpot2, makeSpot(3, 5)]});
+  const lines = await renderComparison({spot2Properties: {orientation_data: [first, second]}});
+  expect(lines).toContain('Nothing entered differs. Either copy keeps the same data.');
+  expect(lines).not.toContain('Measurements');
+});
+
+it('shows a measurement on only one side by its name, with nothing on the other', async () => {
+  const serverSpot2 = makeSpot(2, 7);
+  serverSpot2.properties.notes = 'Fault gouge';
+  serverSpot2.properties.orientation_data = [{id: 'p1', label: 'Bedding', strike: 10}];
+  mockServer.getDatasetSpots.mockResolvedValue({features: [serverSpot2, makeSpot(3, 5)]});
+  const lines = await renderComparison({spot2Properties: {orientation_data: []}});
+  expectRow(lines, 'Label', 'nothing', 'Bedding');
+  expect(lines).not.toContain('Strike');
 });
 
 it('says when the server no longer has the dataset', async () => {

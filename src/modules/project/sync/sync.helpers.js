@@ -1,8 +1,81 @@
 import {isEmpty, isEqual} from '../../../shared/helpers';
+import {getFileVersion, getImageVersion} from '../../images/imageFileVersions.helpers';
 
 // Spot properties the app keeps for itself rather than what the user entered, so they say nothing about which copy
-// to keep. notesTimestamp changes with every notes edit, and self is the server's own address for the Spot.
+// to keep. notesTimestamp changes with every notes edit, and self is the server's own address for the Spot. The same
+// go for the records inside a Spot, such as its measurements.
 const SPOT_KEYS_NOT_COMPARED = ['id', 'modified_timestamp', 'notesTimestamp', 'self'];
+
+const isPlainObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
+
+// Lists of records, such as measurements or features, each with an id to match it on the other side by
+const isRecordList = (...lists) => lists.every(Array.isArray)
+  && lists.flat().every(item => isPlainObject(item) && item.id !== undefined && item.id !== null);
+
+// The fields a record in a list is named by, the first it has going
+const RECORD_NAME_KEYS = ['label', 'name'];
+
+// Which field a record is named by, if any
+const getRecordNameKey = record => RECORD_NAME_KEYS.find(key => record[key]);
+
+// What a record in a list is called: its label or name, else its place in the list
+const getRecordName = (record, index) => record[getRecordNameKey(record)] || String(index + 1);
+
+// The records of two lists paired by id, matched as strings as the server can give ids either way: each record of this
+// device's list with the server's of the same id, then the server's no record here has, each with its place in its list
+// (undefined on a side without it)
+const pairById = (deviceList, serverList) => {
+  const serverIndexesById = new Map(serverList.map((record, index) => [String(record.id), index]));
+  const deviceIds = new Set(deviceList.map(record => String(record.id)));
+  return [
+    ...deviceList.map((record, deviceIndex) => ({deviceIndex, serverIndex: serverIndexesById.get(String(record.id))})),
+    ...serverList.flatMap((record, serverIndex) => (deviceIds.has(String(record.id)) ? [] : [{serverIndex}])),
+  ];
+};
+
+// A record in a list as a step of a path (getNestedDifferences), from its place in each side's list (undefined where
+// that side has none). Its name on each side comes from nameKey, which the field holding the name is to be left out of
+// what differs by, as the name is shown with the record.
+const getRecordStep = (device, deviceIndex, server, serverIndex) => {
+  const deviceRecord = device[deviceIndex];
+  const serverRecord = server[serverIndex];
+  return {
+    deviceCount: device.length,
+    deviceName: deviceRecord ? getRecordName(deviceRecord, deviceIndex) : null,
+    devicePosition: deviceRecord ? deviceIndex + 1 : null,
+    id: (deviceRecord ?? serverRecord).id,
+    nameKey: getRecordNameKey(deviceRecord ?? {}) ?? getRecordNameKey(serverRecord ?? {}),
+    serverCount: server.length,
+    serverName: serverRecord ? getRecordName(serverRecord, serverIndex) : null,
+    serverPosition: serverRecord ? serverIndex + 1 : null,
+    type: deviceRecord?.type ?? serverRecord?.type,
+  };
+};
+
+// Each value that differs between two copies of a field, however deep, with the path to it: {key} for an object's
+// field, and for a record in a list its id, its name and place on each side (null where it is not there) of how many
+// (deviceCount, serverCount), and its type, which names the form it was entered with where it has one (a measurement's
+// planar_orientation). Records are matched by id, and one on only one side is given whole (isRecord), with null on the
+// other. Their order is not compared, as no data is lost whichever copy's order is kept. A field left out on one side
+// and emptied on the other holds nothing on either.
+export const getNestedDifferences = (device, server, path = []) => {
+  if (isRecordList(device, server)) {
+    return pairById(device, server).flatMap(({deviceIndex, serverIndex}) => {
+      const recordPath = [...path, getRecordStep(device, deviceIndex, server, serverIndex)];
+      const deviceRecord = device[deviceIndex] ?? null;
+      const serverRecord = server[serverIndex] ?? null;
+      return deviceRecord && serverRecord ? getNestedDifferences(deviceRecord, serverRecord, recordPath)
+        : [{device: deviceRecord, isRecord: true, path: recordPath, server: serverRecord}];
+    });
+  }
+  if (isPlainObject(device) && isPlainObject(server)) {
+    return [...new Set([...Object.keys(device), ...Object.keys(server)])]
+      .filter(key => !SPOT_KEYS_NOT_COMPARED.includes(key))
+      .sort()
+      .flatMap(key => getNestedDifferences(device[key], server[key], [...path, {key}]));
+  }
+  return isEqual(device, server) || (isEmpty(device) && isEmpty(server)) ? [] : [{device, path, server}];
+};
 
 // What differs between a dataset's Spots on this device and on the server, for the user choosing which copy to keep:
 // the Spots only on this device, only on the server, and on both but changed since (their timestamps differ), given
@@ -20,9 +93,26 @@ export const compareDatasetSpots = (deviceSpots, serverSpots) => {
   };
 };
 
-// The fields that differ between two copies of a Spot, each with its value in either copy, in key order. The location
-// is given as geometry.
-export const getSpotDifferences = (deviceSpot, serverSpot) => {
+// The images that differ between two copies of a Spot, paired by id ({deviceImage, serverImage}, either null where the
+// image is only on the other side): those on one side only, those whose file is not the same version on both, and those
+// whose details differ, compared as any record is (getNestedDifferences), which leaves out the id the server gives as a
+// string and the version, which is compared on its own as the server gives that of the file it has rather than the one
+// its Spot was sent with. fileVersions (imageFileVersions) gives this device's file's version where its Spot does not.
+export const getImagesThatDiffer = (deviceImages, serverImages, fileVersions = {}) => {
+  const deviceList = deviceImages ?? [];
+  const serverList = serverImages ?? [];
+  return pairById(deviceList, serverList)
+    .map(({deviceIndex, serverIndex}) => ({deviceImage: deviceList[deviceIndex] ?? null,
+      serverImage: serverList[serverIndex] ?? null}))
+    .filter(({deviceImage, serverImage}) => !deviceImage || !serverImage
+      || getFileVersion(deviceImage, fileVersions) !== getImageVersion(serverImage)
+      || !isEmpty(getNestedDifferences(deviceImage, serverImage)));
+};
+
+// The fields that differ between two copies of a Spot, each with its value in either copy and what differs inside it,
+// in key order, so it is worked out once: the location as geometry, the images as getImagesThatDiffer finds them, given
+// fileVersions (imageFileVersions), and any other field as getNestedDifferences finds (differences).
+export const getSpotDifferences = (deviceSpot, serverSpot, fileVersions = {}) => {
   const differences = [];
   if (!isEqual(deviceSpot.geometry, serverSpot.geometry)) {
     differences.push({device: deviceSpot.geometry, key: 'geometry', server: serverSpot.geometry});
@@ -33,8 +123,14 @@ export const getSpotDifferences = (deviceSpot, serverSpot) => {
   keys.forEach((key) => {
     const device = deviceSpot.properties[key];
     const server = serverSpot.properties[key];
-    // A field left out on one side and emptied on the other holds nothing on either
-    if (!isEqual(device, server) && !(isEmpty(device) && isEmpty(server))) differences.push({device, key, server});
+    if (key === 'images') {
+      const imagesThatDiffer = getImagesThatDiffer(device, server, fileVersions);
+      if (!isEmpty(imagesThatDiffer)) differences.push({device, imagesThatDiffer, key, server});
+    }
+    else {
+      const nestedDifferences = getNestedDifferences(device, server, [{key}]);
+      if (!isEmpty(nestedDifferences)) differences.push({device, differences: nestedDifferences, key, server});
+    }
   });
   return differences;
 };
