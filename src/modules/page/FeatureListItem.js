@@ -7,7 +7,7 @@ import {PAGE_KEYS} from './pageKeys.constants';
 import commonStyles from '../../shared/common.styles';
 import {MEDIUMGREY} from '../../shared/styles.constants';
 import {getLabel} from '../form/form.helpers';
-import useSed from '../sed/useSed';
+import {getStratSectionTitle} from '../sed/sed.helpers';
 
 const FeatureListItem = ({
                          drag,
@@ -17,10 +17,6 @@ const FeatureListItem = ({
                          item,
                          page,
                        }) => {
-  /* Data Hooks */
-
-  const {getStratSectionTitle} = useSed();
-
   /* Logic Helpers */
 
   // getFeatureTitle gives what the item itself is called. The positions an untitled row falls back to below belong

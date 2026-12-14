@@ -15,6 +15,7 @@ import {
 } from './sed.constants';
 import {isEmpty, toTitleCase} from '../../shared/helpers';
 import {getLabel, getLabels} from '../form/form.helpers';
+import {PAGE_KEYS} from '../page/pageKeys.constants';
 import {isStratInterval} from '../spots/spots.helpers';
 
 /* Internal Functions */
@@ -80,6 +81,13 @@ export const getInterpretationTitle = (interpretation) => {
   return typesText && typesText + ' Interpretation';
 };
 
+export const getIntervalTitle = (character, interval) => {
+  const formName = ['sed', 'interval'];
+  return (interval.interval_thickness ? getLabel(interval.interval_thickness, formName) : 'Unknown Thickness')
+    + (interval.thickness_units ? getLabel(interval.thickness_units, formName) : ' Unknown Units')
+    + (character ? ' ' + getLabel(character, formName) : ' Unknown Character');
+};
+
 // The fields a lithology has to answer when the Spot it belongs to is an interval mapped on a strat section. Their
 // surveys mark them optional because a lithology on an ordinary Spot does not need them - it is the interval that
 // makes them required, and a survey rule cannot see the Spot it is being filled in for. The same rules are reported
@@ -138,6 +146,16 @@ export const getSiliciclasticGrainSizeKey = (siliciclasticType) => {
     default:
       return undefined;
   }
+};
+
+export const getStratSectionTitle = (inStratSection) => {
+  const formName = ['sed', PAGE_KEYS.STRAT_SECTION];
+  const columnProfile = inStratSection.column_profile ? getLabel(inStratSection.column_profile, formName)
+    : 'Unknown Profile';
+  const columnYUnits = inStratSection.column_y_axis_units
+    ? getLabel(inStratSection.column_y_axis_units, formName) : 'Unknown Units';
+  return (inStratSection.section_well_name || 'Unknown Section/Well Name') + ' - ' + columnProfile
+    + ' (' + columnYUnits + ')';
 };
 
 export const getStructureTitle = structure => getFilledSectionsTitle(STRUCTURE_TABS, structure);

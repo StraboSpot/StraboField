@@ -218,23 +218,6 @@ const useSed = () => {
     return true;
   };
 
-  const getIntervalTitle = (character, interval) => {
-    const formName = ['sed', 'interval'];
-    return (interval.interval_thickness ? getLabel(interval.interval_thickness, formName) : 'Unknown Thickness')
-      + (interval.thickness_units ? getLabel(interval.thickness_units, formName) : ' Unknown Units')
-      + (character ? ' ' + getLabel(character, formName) : ' Unknown Character');
-  };
-
-  const getStratSectionTitle = (inStratSection) => {
-    const formName = ['sed', PAGE_KEYS.STRAT_SECTION];
-    const columnProfile = inStratSection.column_profile ? getLabel(inStratSection.column_profile, formName)
-      : 'Unknown Profile';
-    const columnYUnits = inStratSection.column_y_axis_units
-      ? getLabel(inStratSection.column_y_axis_units, formName) : 'Unknown Units';
-    return (inStratSection.section_well_name || 'Unknown Section/Well Name') + ' - ' + columnProfile
-      + ' (' + columnYUnits + ')';
-  };
-
   const saveSedBedFeature = async (key, spot, formCurrent, previousFeature) => {
     return saveSedFeature(key, spot, formCurrent, 'beds', previousFeature);
   };
@@ -350,8 +333,6 @@ const useSed = () => {
 
   return {
     deleteSedFeature,
-    getIntervalTitle,
-    getStratSectionTitle,
     saveSedBedFeature,
     saveSedFeature,
     saveSedFeatureValuesFromTemplates,
