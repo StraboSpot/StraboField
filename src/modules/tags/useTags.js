@@ -1,15 +1,12 @@
-import React, {useMemo} from 'react';
-import {Text} from 'react-native';
+import {useMemo} from 'react';
 
 import {useDispatch, useSelector} from 'react-redux';
 
 import {TAG_TYPES} from './tags.constants';
 import {getFeatureLabel, getTagTitle, tagSpotExists} from './tags.helpers';
 import {deepFindFeatureById, isEmpty} from '../../shared/helpers';
-import MeasurementLabel from '../measurements/MeasurementLabel';
 import {getMemosToList, getMemosWithTag} from '../memos/memos.helpers';
-import OtherFeatureLabel from '../other-features/OtherFeatureLabel';
-import {MODAL_KEYS, PAGE_KEYS} from '../page/pageKeys.constants';
+import {MODAL_KEYS} from '../page/pageKeys.constants';
 import {
   addedRemovedTagIdOnMemo,
   addedSpotToTags,
@@ -19,7 +16,6 @@ import {
   updatedProject,
 } from '../project/projects.slice';
 import {setSelectedAttributes} from '../spots/spots.slice';
-import ThreeDStructureLabel from '../three-d-structures/ThreeDStructureLabel';
 
 const useTags = () => {
   /* Data Hooks */
@@ -186,19 +182,6 @@ const useTags = () => {
     return allTaggedFeatures;
   };
 
-  const getFeatureDisplayComponent = (featureType, spotFeature) => {
-    switch (featureType) {
-      case PAGE_KEYS.MEASUREMENTS:
-        return <MeasurementLabel item={spotFeature}/>;
-      case PAGE_KEYS.THREE_D_STRUCTURES:
-        return <ThreeDStructureLabel item={spotFeature}/>;
-      case PAGE_KEYS.OTHER_FEATURES:
-        return <OtherFeatureLabel item={spotFeature}/>;
-      default:
-        return <Text>{spotFeature.label}</Text>;
-    }
-  };
-
   const getGeologicUnitFeatureTagsAtSpot = (featuresAtSpot) => {
     const featureTagsAtSpot = getFeatureTagsAtSpot(featuresAtSpot);
     return featureTagsAtSpot.filter(tag => tag.type === TAG_TYPES.GEOLOGIC_UNIT);
@@ -302,7 +285,6 @@ const useTags = () => {
     deleteFeatureTags,
     deleteTag,
     getAllTaggedFeatures,
-    getFeatureDisplayComponent,
     getGeologicUnitFeatureTagsAtSpot,
     getGeologicUnitTagsAtSpot,
     getMemosWithThisTag,

@@ -4,6 +4,7 @@ import {FlatList, View} from 'react-native';
 import {Icon, ListItem} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
+import TagFeatureLabel from './TagFeatureLabel';
 import useTags from './useTags';
 import commonStyles from '../../shared/common.styles';
 import {deepFindFeatureTypeById, isEmpty} from '../../shared/helpers';
@@ -24,7 +25,7 @@ const AddRemoveTagFeatures = () => {
   const spots = useSelector(state => state.spot.spots);
 
   const {getAllFeaturesFromSpot, isSpotReadOnly} = useSpots();
-  const {addRemoveSpotFeatureFromTag, getFeatureDisplayComponent} = useTags();
+  const {addRemoveSpotFeatureFromTag} = useTags();
 
   /* Render Functions */
 
@@ -44,7 +45,7 @@ const AddRemoveTagFeatures = () => {
           <NotebookPageAvatar pageKey={featureType}/>
           <ListItem.Content>
             <ListItem.Title style={commonStyles.listItemTitle}>
-              {getFeatureDisplayComponent(featureType, feature)}
+              <TagFeatureLabel feature={feature} featureType={featureType}/>
             </ListItem.Title>
             <ListItem.Subtitle>{spot.properties.name || spotId}</ListItem.Subtitle>
           </ListItem.Content>
