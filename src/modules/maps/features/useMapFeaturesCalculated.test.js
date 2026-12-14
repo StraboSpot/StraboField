@@ -17,7 +17,6 @@ const mockStoredSpots = {1: pointNearPress, 2: pointLabelAtPress, 3: lineAtPress
 const screenPoints = {'-105,40': [105, 96], '-104,40': [150, 100]};
 
 jest.mock('./useMapFeatures', () => () => ({isSpotOnCurrentMap: () => true}));
-jest.mock('../view/useMapCoords', () => () => ({getPressBBox: ([x, y], r) => [y + r, x + r, y - r, x - r]}));
 jest.mock('../../nesting/useNesting', () => () => ({}));
 jest.mock('../../spots/useSpots', () => () => ({getSpotsByIds: ids => ids.map(id => mockStoredSpots[id])}));
 

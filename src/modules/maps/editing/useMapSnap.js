@@ -4,7 +4,7 @@ import {useSelector} from 'react-redux';
 
 import {getSnappedCoord} from './editing.helpers';
 import useMapFeaturesCalculated from '../features/useMapFeaturesCalculated';
-import useMapCoords from '../view/useMapCoords';
+import {convertImagePixelsToLatLong} from '../maps.helpers';
 
 // Snaps a vertex being placed or moved onto a nearby Spot, when Snap to Spots is on (Adding New Spots)
 const useMapSnap = (mapRef) => {
@@ -14,7 +14,6 @@ const useMapSnap = (mapRef) => {
   const snapping = useSelector(state => state.map.snapping);
   const stratSection = useSelector(state => state.map.stratSection);
 
-  const {convertImagePixelsToLatLong} = useMapCoords();
   const {getSpotsNearPress} = useMapFeaturesCalculated(mapRef);
 
   /* Exported Functions */

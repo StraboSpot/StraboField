@@ -11,7 +11,11 @@ import useProject from '../../project/useProject';
 import {clearedSelectedSpots, setSelectedSpot} from '../../spots/spots.slice';
 import useMapFeatures from '../features/useMapFeatures';
 import {GEO_LAT_LNG_PROJECTION, MAP_MODES, PIXEL_PROJECTION} from '../maps.constants';
-import {getClosestSpotDistanceAndIndex} from '../maps.helpers';
+import {
+  convertFeatureGeometryToImagePixels,
+  convertImagePixelsToLatLong,
+  getClosestSpotDistanceAndIndex,
+} from '../maps.helpers';
 import {
   deleteVertexFromGeometry,
   extendLineAtEndpoint,
@@ -20,7 +24,6 @@ import {
 } from './editing.helpers';
 import useMapSnap from './useMapSnap';
 import {clearedVertexes, setVertexStartCoords} from '../maps.slice';
-import useMapCoords from '../view/useMapCoords';
 
 // Owns the in-progress edit session: which Spot/vertex is being edited, the exploded draw-vertex overlay it
 // projects onto the draw layer, and every geometry-mutation primitive (move/add/delete/split/extend a vertex).
@@ -41,7 +44,6 @@ const useMapEditVertex = ({
   const stratSection = useSelector(state => state.map.stratSection);
   const vertexEndCoords = useSelector(state => state.map.vertexEndCoords);
 
-  const {convertFeatureGeometryToImagePixels, convertImagePixelsToLatLong} = useMapCoords();
   const {getAllMappedSpots} = useMapFeatures();
   const {snapCoord} = useMapSnap(mapRef);
   const {getDatasetIdFromSpotId, isSpotInReadOnlyDataset} = useProject();

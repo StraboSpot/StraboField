@@ -5,19 +5,7 @@ import * as turf from '@turf/turf';
 import {useToast} from 'react-native-toast-notifications';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {
-  getImageBasemapsInSpot,
-  getSpotGeometryIconSource,
-  isOnGeoMap,
-  isOnImageBasemap,
-  isOnSameImageBasemap,
-  isOnSameStratSection,
-  isOnStratSection,
-  isStratInterval,
-  sortSpotsAlphabetically,
-  sortSpotsByDateCreated,
-  sortSpotsByDateLastModified,
-} from './spots.helpers';
+import {getImageBasemapsInSpot, isOnGeoMap, isOnImageBasemap, isOnStratSection, isStratInterval} from './spots.helpers';
 import {
   clearedSelectedSpots,
   deletedSpot,
@@ -637,8 +625,6 @@ const useSpots = () => {
     return undefined;
   };
 
-  const getSampleSpotIconSource = () => require('../../assets/icons/SampleRound.png');
-
   const getSpotById = (spotId) => {
     if (spots[spotId]) return spots[spotId];
     else Sentry.captureMessage(`Missing Spot ${spotId}`);
@@ -775,10 +761,8 @@ const useSpots = () => {
     getRecentSpots,
     getRootSpot,
     getRootSpotGeoCoords,
-    getSampleSpotIconSource,
     getSpotById,
     getSpotByImageId,
-    getSpotGeometryIconSource,
     getSpotsByIds,
     getSpotsInMapExtent,
     getSpotsWithKey,
@@ -788,17 +772,8 @@ const useSpots = () => {
     getVisibleSpots,
     handleSpotSelected,
     isCurrentMapReadOnly,
-    isOnGeoMap,
-    isOnImageBasemap,
-    isOnSameImageBasemap,
-    isOnSameStratSection,
-    isOnStratSection,
     isSpotOnReadOnlyMap,
     isSpotReadOnly,
-    isStratInterval,
-    sortSpotsAlphabetically,
-    sortSpotsByDateCreated,
-    sortSpotsByDateLastModified,
     sortSpotsByRecentlyViewed,
   };
 };

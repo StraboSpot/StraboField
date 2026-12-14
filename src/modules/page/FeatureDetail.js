@@ -29,7 +29,7 @@ import {addedSampleSpotIdToUpload} from '../project/projects.slice';
 import {SAMPLE_IGSN_KEY, SAMPLES_PAGE_URL} from '../samples/samples.constants';
 import sampleStyles from '../samples/samples.styles';
 import {LITHOLOGY_SUBPAGES} from '../sed/sed.constants';
-import {getRequiredLithologyKeys, hasOtherLithologyTabData} from '../sed/sed.helpers';
+import {getRequiredLithologyKeys, hasOtherLithologyTabData, setSedFieldValue} from '../sed/sed.helpers';
 import SedRockLithologyNote from '../sed/SedRockLithologyNote';
 import useSed from '../sed/useSed';
 import {deselectedAttributes, editedSpotProperties, setSelectedAttributes} from '../spots/spots.slice';
@@ -78,7 +78,7 @@ const FeatureDetail = ({
   // Save on the way out is this page's Save, held for the same reasons, so a value that needs fixing keeps the page
   // open to fix it. A template (saveTemplate given) registers with TemplatesPicker's gate instead.
   const formRef = useRef(null);
-  const {deleteSedFeature, saveSedBedFeature, saveSedFeature, setSedFieldValue} = useSed();
+  const {deleteSedFeature, saveSedBedFeature, saveSedFeature} = useSed();
   const {checkSampleName} = useSpots();
   const {deleteFeatureTags} = useTags();
   const toast = useToast();

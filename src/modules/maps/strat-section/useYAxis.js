@@ -7,7 +7,7 @@ import useStratSection from './useStratSection';
 import {Y_MULTIPLIER} from '../../sed/sed.constants';
 import useSpots from '../../spots/useSpots';
 import {PIXEL_PROJECTION, GEO_LAT_LNG_PROJECTION} from '../maps.constants';
-import useMapCoords from '../view/useMapCoords';
+import {convertImagePixelsToLatLong} from '../maps.helpers';
 
 const AXIS_BUFFER = Y_MULTIPLIER / 2; // pixels beyond outermost tick mark
 
@@ -15,7 +15,6 @@ const useYAxis = () => {
   /* Data Hooks */
 
   const stratSection = useSelector(state => state.map.stratSection);
-  const {convertImagePixelsToLatLong} = useMapCoords();
   const {getAllIntervalSpotsOnStratSection} = useSpots();
   const {isNegativeColumn} = useStratSection();
 

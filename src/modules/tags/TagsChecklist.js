@@ -7,7 +7,7 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import TagDetailModal from './detail/TagDetailModal';
 import {TAG_TYPES} from './tags.constants';
-import {getTagTitle} from './tags.helpers';
+import {filterTagsByTagType, getTagTitle} from './tags.helpers';
 import TagsListItem from './TagsListItem';
 import useTags from './useTags';
 import commonStyles from '../../shared/common.styles';
@@ -46,7 +46,7 @@ const TagsChecklist = ({
   const tags = useSelector(state => state.project.project?.tags) || [];
 
   const {setPointAtCurrentLocation} = useMapLocation();
-  const {addRemoveTag, addSpotsToTags, filterTagsByTagType, getTagLabel, saveTag} = useTags();
+  const {addRemoveTag, addSpotsToTags, getTagLabel, saveTag} = useTags();
   const toast = useToast();
 
   /* Local State */

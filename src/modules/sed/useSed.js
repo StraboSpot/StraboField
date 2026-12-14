@@ -10,7 +10,7 @@ import {
   STRUCTURE_SUBPAGES,
   Y_MULTIPLIER,
 } from './sed.constants';
-import {isLithologyRequiredForInterval, setSedFieldValue} from './sed.helpers';
+import {isLithologyRequiredForInterval} from './sed.helpers';
 import useSedValidation from './useSedValidation';
 import {getNewUUID, isEmpty, roundToDecimalPlaces} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
@@ -20,6 +20,7 @@ import {clearedStratSection, setStratSection} from '../maps/maps.slice';
 import useStratSectionCalculations from '../maps/strat-section/useStratSectionCalculations';
 import {getDefaultLabel, resolveLabelOnSave} from '../page/featureLabels.helpers';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
+import {isStratInterval} from '../spots/spots.helpers';
 import {editedOrCreatedSpot, editedSpotProperties} from '../spots/spots.slice';
 import useSpots from '../spots/useSpots';
 
@@ -31,7 +32,7 @@ const useSed = () => {
 
   const {submitAndShowErrors} = useForm();
   const {validateSedData} = useSedValidation();
-  const {getAllSpotsOnStratSection, getSpotWithThisStratSection, isStratInterval} = useSpots();
+  const {getAllSpotsOnStratSection, getSpotWithThisStratSection} = useSpots();
   const {moveSpotsUpOrDownByPixels, recalculateIntervalGeometry} = useStratSectionCalculations();
 
   /* Internal Functions */
@@ -354,7 +355,6 @@ const useSed = () => {
     saveSedBedFeature,
     saveSedFeature,
     saveSedFeatureValuesFromTemplates,
-    setSedFieldValue,
     toggleStratSection,
   };
 };

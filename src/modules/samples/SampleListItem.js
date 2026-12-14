@@ -17,6 +17,7 @@ import CheckboxList from '../../shared/ui/CheckboxList';
 import UploadModal from '../project/backup/UploadModal';
 import useBackupUpload from '../project/backup/useBackupUpload';
 import SpotDataIcons from '../spots/SpotDataIcons';
+import {getSampleSpotIconSource} from '../spots/spots.helpers';
 import useSpots from '../spots/useSpots';
 import useTags from '../tags/useTags';
 
@@ -39,7 +40,7 @@ const SampleListItem = ({
 
   const {closeUploadModal, isUploadAutoStart, isUploadModalVisible, startUploadFromStatus} = useBackupUpload();
   const {openSamplePage, openUploadedSamplePage} = useSamples();
-  const {getSampleSpotIconSource, isSpotReadOnly} = useSpots();
+  const {isSpotReadOnly} = useSpots();
   const {getStraboSampleUrl, openStraboSampleWebPage} = useStraboSampleWebPage();
   const {addRemoveSpotFromTag} = useTags();
 

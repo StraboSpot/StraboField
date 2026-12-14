@@ -47,6 +47,8 @@ export const getImageBasemapsInSpot = (spot) => {
 export const getImagesCount = (spotIds, spots) =>
   (spotIds || []).reduce((count, id) => count + (spots[id]?.properties?.images?.length || 0), 0);
 
+export const getSampleSpotIconSource = () => require('../../assets/icons/SampleRound.png');
+
 export const getSpotGeometryIconSource = (spot) => {
   if (spot?.geometry?.type === 'Point') {
     if (spot.properties?.image_basemap) return require('../../assets/icons/ImagePoint_pressed.png');

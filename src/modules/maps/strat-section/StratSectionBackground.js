@@ -8,7 +8,7 @@ import XAxes from './XAxes';
 import YAxis from './YAxis';
 import {getLocalImageURI} from '../../images/imageURIs.helpers';
 import useSpots from '../../spots/useSpots';
-import useMapCoords from '../view/useMapCoords';
+import {getCoordQuad} from '../view/view.helpers';
 
 const StratSectionBackground = () => {
   console.log('Rendering StratSectionBackground...');
@@ -17,7 +17,6 @@ const StratSectionBackground = () => {
 
   const stratSection = useSelector(state => state.map.stratSection);
 
-  const {getCoordQuad} = useMapCoords();
   const {getSpotWithThisStratSection} = useSpots();
 
   /* Render Functions */

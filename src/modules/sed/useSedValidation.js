@@ -4,12 +4,13 @@ import {isEmpty} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {getLabel} from '../form/form.helpers';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
+import {isStratInterval} from '../spots/spots.helpers';
 import useSpots from '../spots/useSpots';
 
 const useSedValidation = () => {
   /* Data Hooks */
 
-  const {getSpotWithThisStratSection, isStratInterval} = useSpots();
+  const {getSpotWithThisStratSection} = useSpots();
 
   /* Internal Functions */
 

@@ -4,7 +4,7 @@ import {Text} from 'react-native';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {TAG_FORM_NAMES, TAG_TYPES} from './tags.constants';
-import {filterTagsByTagType, getFeatureLabel, getTagTitle, tagSpotExists} from './tags.helpers';
+import {getFeatureLabel, getTagTitle, tagSpotExists} from './tags.helpers';
 import {deepFindFeatureById, isEmpty} from '../../shared/helpers';
 import {getLabel} from '../form/form.helpers';
 import MeasurementLabel from '../measurements/MeasurementLabel';
@@ -308,7 +308,6 @@ const useTags = () => {
     addTag,
     deleteFeatureTags,
     deleteTag,
-    filterTagsByTagType,
     getAllTaggedFeatures,
     getFeatureDisplayComponent,
     getGeologicUnitFeatureTagsAtSpot,
@@ -325,7 +324,6 @@ const useTags = () => {
     getTagSpotsCount,
     saveTag,
     setFeaturesSelectedForMultiTagging,
-    tagSpotExists,
     toggleContinuousTagging,
   };
 };

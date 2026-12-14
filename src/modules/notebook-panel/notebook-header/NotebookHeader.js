@@ -21,7 +21,12 @@ import useMapLocation from '../../maps/view/useMapLocation';
 import {PAGE_KEYS} from '../../page/pageKeys.constants';
 import projectStyles from '../../project/project.styles';
 import {getSampleParent} from '../../samples/samples.helpers';
-import {isLineSpot, isPolygonSpot} from '../../spots/spots.helpers';
+import {
+  getSampleSpotIconSource,
+  getSpotGeometryIconSource,
+  isLineSpot,
+  isPolygonSpot,
+} from '../../spots/spots.helpers';
 import {editedOrCreatedSpot, editedSpotProperties, setSelectedSpot} from '../../spots/spots.slice';
 import useSpots from '../../spots/useSpots';
 import {getTraceSurfaceFeatureText} from '../../trace-surface-feature/traceSurfaceFeature.helpers';
@@ -54,8 +59,6 @@ const NotebookHeader = ({
     checkSpotName,
     getReadOnlyReason,
     getRootSpotGeoCoords,
-    getSampleSpotIconSource,
-    getSpotGeometryIconSource,
     getSpotWithThisImage,
     handleSpotSelected,
     isCurrentMapReadOnly,

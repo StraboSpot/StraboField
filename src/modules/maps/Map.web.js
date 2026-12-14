@@ -8,10 +8,9 @@ import useMapMouseActions from './interactions/useMapMouseActions.web';
 import useMapMoveEvents from './interactions/useMapMoveEvents';
 import MapLayers from './layers/MapLayers';
 import {LAYER_IDS_NOT_SELECTED, LAYER_IDS_SELECTED, MAP_MODES, MAPBOX_TOKEN} from './maps.constants';
-import {getMapStyle} from './maps.helpers';
+import {getMapStyle, isDrawMode} from './maps.helpers';
 import {STRAT_PATTERNS} from './strat-section/stratSection.constants';
 import {MAP_SYMBOLS} from './symbology/mapSymbology.constants';
-import useMap from './useMap';
 import useMapView from './view/useMapView';
 import {SMALL_SCREEN, SMALL_SCREEN_MAP_STACK} from '../../shared/styles.constants';
 import FreehandSketch from '../sketch/FreehandSketch';
@@ -52,7 +51,6 @@ const Map = ({
   const isDragIntervalMode = useSelector(state => state.map.isDragIntervalMode);
   const stratSection = useSelector(state => state.map.stratSection);
 
-  const {isDrawMode} = useMap();
   const {cursor, handleMouseEnter, handleMouseLeave} = useMapMouseActions({editFeatureVertex, mapRef, mapMode});
 
   const [viewState, setViewState] = useState({});

@@ -10,7 +10,7 @@ import {
 } from './stratSection.constants';
 import {getChoices, getChoicesByKey, getSurvey} from '../../form/form.helpers';
 import useSpots from '../../spots/useSpots';
-import useMapCoords from '../view/useMapCoords';
+import {convertImagePixelsToLatLong} from '../maps.helpers';
 
 const s = 20; // spacing between multiple x axes
 const xCa = 23.3; // Horizontal space between carbonate tick marks
@@ -22,7 +22,6 @@ const useXAxis = (n) => {
 
   const stratSection = useSelector(state => state.map.stratSection);
 
-  const {convertImagePixelsToLatLong} = useMapCoords();
   const {getAllIntervalSpotsOnStratSection} = useSpots();
 
   /* Derived Variables */

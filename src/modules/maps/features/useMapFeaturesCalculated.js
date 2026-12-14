@@ -8,8 +8,8 @@ import {isEmpty} from '../../../shared/helpers';
 import useNesting from '../../nesting/useNesting';
 import useSpots from '../../spots/useSpots';
 import {PRESS_BOX_PADDING, PRESS_BOX_PADDING_PRECISE} from '../maps.constants';
-import {getClosestSpotDistanceAndIndex} from '../maps.helpers';
-import useMapCoords from '../view/useMapCoords';
+import {convertImagePixelsToLatLong, getClosestSpotDistanceAndIndex} from '../maps.helpers';
+import {getPressBBox} from '../view/view.helpers';
 
 const SPOT_LAYERS = ['pointLayerNotSelected', 'lineLayerNotSelected', 'lineLayerNotSelectedDotted',
   'lineLayerNotSelectedDashed', 'lineLayerNotSelectedDotDashed', 'polygonLayerNotSelected',
@@ -25,7 +25,6 @@ const useMapFeaturesCalculated = (mapRef) => {
   const spots = useSelector(state => state.spot.spots);
   const stratSection = useSelector(state => state.map.stratSection);
 
-  const {convertImagePixelsToLatLong, getPressBBox} = useMapCoords();
   const {isSpotOnCurrentMap} = useMapFeatures();
   const {getChildrenGenerationsSpots} = useNesting();
   const {getSpotsByIds} = useSpots();

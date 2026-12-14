@@ -14,8 +14,14 @@ import {
   ZOOM,
   ZOOM_STRAT_SECTION,
 } from '../maps.constants';
-import useMapCoords from './useMapCoords';
-import {hasValidCoords, isOnGeoMap, isOnImageBasemap, isOnStratSection} from '../maps.helpers';
+import {getBoundsPadded} from './view.helpers';
+import {
+  convertImagePixelsToLatLong,
+  hasValidCoords,
+  isOnGeoMap,
+  isOnImageBasemap,
+  isOnStratSection,
+} from '../maps.helpers';
 import {setCenter, setZoom} from '../maps.slice';
 
 const STRAT_SECTION_CENTER = [0.001, 0.0007];
@@ -30,7 +36,6 @@ const useMapView = () => {
   const stratSection = useSelector(state => state.map.stratSection);
   const zoom = useSelector(state => state.map.zoom);
 
-  const {convertImagePixelsToLatLong, getBoundsPadded} = useMapCoords();
   const toast = useToast();
 
   /* Exported Functions */
@@ -145,7 +150,6 @@ const useMapView = () => {
     getCenterCoordinates,
     getInitialViewState,
     getZoomLevel,
-    isOnGeoMap,
     setMapView,
     zoomToSpotsNow,
   };
