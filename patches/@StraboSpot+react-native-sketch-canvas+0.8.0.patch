@@ -1,3 +1,18 @@
+diff --git a/node_modules/@StraboSpot/react-native-sketch-canvas/src/handlePermissions.js b/node_modules/@StraboSpot/react-native-sketch-canvas/src/handlePermissions.js
+index 1234567..abcdefg 100644
+--- a/node_modules/@StraboSpot/react-native-sketch-canvas/src/handlePermissions.js
++++ b/node_modules/@StraboSpot/react-native-sketch-canvas/src/handlePermissions.js
+@@ -2,6 +2,10 @@ import { PermissionsAndroid, Platform } from 'react-native';
+
+ export const requestPermissions = async (permissionDialogTitle, permissionDialogMessage) => {
+     if (Platform.OS === 'android') {
++        // Android 13+ never grants WRITE_EXTERNAL_STORAGE, so every request briefly opens the system permission
++        // activity with no dialog, sending the app to the background and back. Writes to the app's own files in
++        // Pictures need no permission there, so skip the request.
++        if (Platform.Version >= 33) return true;
+         const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE, {
+             title: permissionDialogTitle,
+             message: permissionDialogMessage,
 diff --git a/node_modules/@StraboSpot/react-native-sketch-canvas/src/SketchCanvas.js b/node_modules/@StraboSpot/react-native-sketch-canvas/src/SketchCanvas.js
 index 1234567..abcdefg 100644
 --- a/node_modules/@StraboSpot/react-native-sketch-canvas/src/SketchCanvas.js
