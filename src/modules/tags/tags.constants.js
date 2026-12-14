@@ -19,7 +19,8 @@ export const TAG_SECTIONS = {
     {title: 'Rosetta', key: TAG_TYPES.ROSETTA},
     {title: 'Experimental Apparatus', key: TAG_TYPES.EXPERIMENTAL_APPARATUS},
     {title: 'Other', key: TAG_TYPES.OTHER},
-    {title: 'No Type Specified', key: undefined},
+    // Its title already starts with No, so its empty text is its own rather than No before the title
+    {title: 'No Type Specified', key: undefined, emptyText: 'No Tags Without a Type'},
   ],
 };
 

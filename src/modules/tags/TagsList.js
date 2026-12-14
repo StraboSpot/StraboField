@@ -45,10 +45,11 @@ const TagsList = ({scopeText, tagsListed, type}) => {
   const hasActiveFilters = !isEmpty(scopeText);
   const scopeSuffix = scopeText ? ` ${scopeText}` : '';
 
-  const dataSectioned = Object.values(SECTIONS).reduce((acc, {title, key}) => {
+  const dataSectioned = Object.values(SECTIONS).reduce((acc, {emptyText, title, key}) => {
     const data = tagsListed.filter(d => d.type === key);
     // With filters active, hide empty type sections; unfiltered, keep them (they show a "No <type>" footer).
-    return hasActiveFilters && isEmpty(data) ? acc : [...acc, {title: title, data: data}];
+    return hasActiveFilters && isEmpty(data) ? acc
+      : [...acc, {data: data, emptyText: emptyText || 'No ' + title, title: title}];
   }, []);
 
   const renderSectionHeader = title => <SectionDivider dividerText={title}/>;
@@ -110,8 +111,8 @@ const TagsList = ({scopeText, tagsListed, type}) => {
         ListEmptyComponent={<ListEmptyText text={`No ${label}${scopeSuffix}`}/>}
         keyExtractor={(item, index) => item + index}
         renderItem={({item}) => renderTag(item)}
-        renderSectionFooter={({section: {data, title}}) => {
-          return data.length === 0 && <ListEmptyText text={'No ' + title}/>;
+        renderSectionFooter={({section: {data, emptyText}}) => {
+          return data.length === 0 && <ListEmptyText text={emptyText}/>;
         }}
         renderSectionHeader={({section: {title}}) => renderSectionHeader(title)}
         sections={dataSectioned}
