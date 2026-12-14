@@ -3,10 +3,9 @@ import {Text} from 'react-native';
 
 import {useDispatch, useSelector} from 'react-redux';
 
-import {TAG_FORM_NAMES, TAG_TYPES} from './tags.constants';
+import {TAG_TYPES} from './tags.constants';
 import {getFeatureLabel, getTagTitle, tagSpotExists} from './tags.helpers';
 import {deepFindFeatureById, isEmpty} from '../../shared/helpers';
-import {getLabel} from '../form/form.helpers';
 import MeasurementLabel from '../measurements/MeasurementLabel';
 import {getMemosToList, getMemosWithTag} from '../memos/memos.helpers';
 import OtherFeatureLabel from '../other-features/OtherFeatureLabel';
@@ -240,12 +239,6 @@ const useTags = () => {
     return validSpots.reduce((acc, spotId) => acc + tag.features[spotId].length, 0);
   };
 
-  const getTagLabel = (key) => {
-    const formName = key && key === PAGE_KEYS.GEOLOGIC_UNITS ? TAG_FORM_NAMES.GEOLOGIC_UNIT : TAG_FORM_NAMES.TAGS;
-    if (key) return getLabel(key, formName);
-    return 'No Type Specified';
-  };
-
   // The tags attached to one feature of a Spot.
   const getTagsAtFeature = (spotId, featureId) => {
     if (!spotId && !isEmpty(selectedSpot)) spotId = selectedSpot.properties.id;
@@ -318,7 +311,6 @@ const useTags = () => {
     getSamplesWithThisTag,
     getSpotsWithThisTagCount,
     getTagFeaturesCount,
-    getTagLabel,
     getTagsAtFeature,
     getTagsAtSpot,
     getTagSpotsCount,
