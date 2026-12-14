@@ -13,9 +13,8 @@ export const getFeatureLabel = (feature) => {
 };
 
 export const getTagLabel = (key) => {
-  const formName = key && key === PAGE_KEYS.GEOLOGIC_UNITS ? TAG_FORM_NAMES.GEOLOGIC_UNIT : TAG_FORM_NAMES.TAGS;
-  if (key) return getLabel(key, formName);
-  return 'No Type Specified';
+  if (!key) return 'No Type Specified';
+  return getLabel(key, key === PAGE_KEYS.GEOLOGIC_UNITS ? TAG_FORM_NAMES.GEOLOGIC_UNIT : TAG_FORM_NAMES.TAGS);
 };
 
 export const getTagTitle = tag => tag.name || '';
