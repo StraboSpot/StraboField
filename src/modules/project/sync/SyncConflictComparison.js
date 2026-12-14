@@ -11,7 +11,7 @@ import commonStyles from '../../../shared/common.styles';
 import {isEmpty, toError} from '../../../shared/helpers';
 import {LIST_BORDER_COLOR, PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE} from '../../../shared/styles.constants';
 import useIsConnectionAvailable from '../../connections/useConnectionStatus';
-import {getChoiceLabel, getFormLabel} from '../../form/form.constants';
+import {getChoiceLabel, getFormLabel} from '../../form/form.helpers';
 import ImageThumbnail from '../../images/ImageThumbnail';
 import {getImageThumbnailURI} from '../../images/imageURIs.helpers';
 import useImageThumbnails from '../../images/useImageThumbnails';

@@ -8,13 +8,12 @@ import commonStyles from '../../../shared/common.styles';
 import {isEmpty, toTitleCase} from '../../../shared/helpers';
 import TagColorIcon from '../color/TagColorIcon';
 import {TAG_TYPES} from '../tags.constants';
+import {getTagLabel} from '../tags.helpers';
 import tagsStyles from '../tags.styles';
-import useTags from '../useTags';
 
 const TagDetailSummaryText = ({onPress}) => {
   /* Data Hooks */
   const selectedTag = useSelector(state => state.project.selectedTag);
-  const {getTagLabel} = useTags();
 
   /* Derived Variables */
 

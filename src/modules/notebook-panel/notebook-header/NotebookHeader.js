@@ -13,7 +13,6 @@ import {MEDIUM_TEXT_SIZE, PRIMARY_TEXT_COLOR, SMALL_SCREEN} from '../../../share
 import ClearButton from '../../../shared/ui/buttons/ClearButton';
 import IconButton from '../../../shared/ui/buttons/IconButton';
 import TextInput from '../../../shared/ui/TextInput';
-import useForm from '../../form/useForm';
 import {openedMessageModal} from '../../home/home.slice';
 import {MAIN_MENU_ITEMS} from '../../main-menu-panel/mainMenu.constants';
 import {setMenuSelectionPage, setSidePanelVisible} from '../../main-menu-panel/mainMenuPanel.slice';
@@ -22,7 +21,12 @@ import useMapLocation from '../../maps/view/useMapLocation';
 import {PAGE_KEYS} from '../../page/pageKeys.constants';
 import projectStyles from '../../project/project.styles';
 import {getSampleParent} from '../../samples/samples.helpers';
-import {isLineSpot, isPolygonSpot} from '../../spots/spots.helpers';
+import {
+  getSampleSpotIconSource,
+  getSpotGeometryIconSource,
+  isLineSpot,
+  isPolygonSpot,
+} from '../../spots/spots.helpers';
 import {editedOrCreatedSpot, editedSpotProperties, setSelectedSpot} from '../../spots/spots.slice';
 import useSpots from '../../spots/useSpots';
 import {getTraceSurfaceFeatureText} from '../../trace-surface-feature/traceSurfaceFeature.helpers';
@@ -49,15 +53,12 @@ const NotebookHeader = ({
   const selectedAttributes = useSelector(state => state.spot.selectedAttributes);
   const spot = useSelector(state => state.spot.selectedSpot);
   const spots = useSelector(state => state.spot.spots);
-  const {getLabel} = useForm();
   const {getCurrentLocation, showLocationError} = useMapLocation();
   const navigation = useNavigation();
   const {
     checkSpotName,
     getReadOnlyReason,
     getRootSpotGeoCoords,
-    getSampleSpotIconSource,
-    getSpotGeometryIconSource,
     getSpotWithThisImage,
     handleSpotSelected,
     isCurrentMapReadOnly,
@@ -139,7 +140,7 @@ const NotebookHeader = ({
         else return getCoordText(lat, lng);
       }
       // Lines and polygons are too many coordinates to show, so they are named by what was mapped instead
-      const traceSurfaceFeatureText = getTraceSurfaceFeatureText(spot, getLabel);
+      const traceSurfaceFeatureText = getTraceSurfaceFeatureText(spot);
       if (traceSurfaceFeatureText) return traceSurfaceFeatureText;
       else if (isLineSpot(spot)) return 'Line';
       else if (isPolygonSpot(spot)) return 'Polygon';

@@ -10,7 +10,7 @@ import FlatListItemSeparator from '../../shared/ui/FlatListItemSeparator';
 import ListEmptyText from '../../shared/ui/ListEmptyText';
 import SectionDivider from '../../shared/ui/SectionDivider';
 import SectionDividerWithRightButton from '../../shared/ui/SectionDividerWithRightButton';
-import useForm from '../form/useForm';
+import {getLabel} from '../form/form.helpers';
 import {setActiveModal, setModalValues} from '../home/home.slice';
 import FeatureDetail from '../page/FeatureDetail';
 import PageHeader from '../page/PageHeader';
@@ -24,7 +24,6 @@ const ThreeDStructuresPage = ({isReadOnly, page}) => {
   const spot = useSelector(state => state.spot.selectedSpot);
 
   const {closeDetailView, isDetailView, openDetailView, selectedFeature} = useFeatureDetailView();
-  const {getLabel} = useForm();
 
   /* Logic Helpers */
 

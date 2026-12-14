@@ -23,7 +23,7 @@ import {
   getSampleTitle,
 } from '../../samples/samples.helpers';
 import useSamples from '../../samples/useSamples';
-import {isOnGeoMap} from '../../spots/spots.helpers';
+import {isOnGeoMap, isStratInterval} from '../../spots/spots.helpers';
 import useSpots from '../../spots/useSpots';
 import {setNotebookPageVisible} from '../notebook.slice';
 import notebookStyles from '../notebook.styles';
@@ -47,7 +47,7 @@ const NotebookMenu = ({
 
   const navigation = useNavigation();
   const {deleteLegacySample, deleteRichSample} = useSamples();
-  const {checkIsSafeDelete, copySpot, deleteSpot, isSpotOnReadOnlyMap, isStratInterval} = useSpots();
+  const {checkIsSafeDelete, copySpot, deleteSpot, isSpotOnReadOnlyMap} = useSpots();
   const {deleteInterval} = useStratSection();
 
   /* Local State */

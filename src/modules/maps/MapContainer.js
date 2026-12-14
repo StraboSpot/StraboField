@@ -14,12 +14,12 @@ import useMapPressEvents from './interactions/useMapPressEvents';
 import {MacrostratContext} from './macrostrat/MacrostratContext';
 import Map from './Map';
 import {DEFAULT_GEOM_VIEW_SHARE, SPOTS_EXTENT_ZOOM_DELAY, ZOOM} from './maps.constants';
+import {convertFeatureGeometryToImagePixels} from './maps.helpers';
 import {setSpotsInMapExtentIds} from './maps.slice';
 import useMapsOffline from './offline-maps/useMapsOffline';
 import StackedSpotsPicker from './stacked-spots/StackedSpotsPicker';
 import useStratSection from './strat-section/useStratSection';
 import useMap from './useMap';
-import useMapCoords from './view/useMapCoords';
 import useMapLocation from './view/useMapLocation';
 import useMapView from './view/useMapView';
 import useServerRequests from '../../services/network/useServerRequests';
@@ -60,7 +60,6 @@ const MapContainer = forwardRef(({
 
   const {setImageHeightAndWidth} = useImageSize();
   const {getExtentAndZoomCall, setBasemap} = useMap();
-  const {convertFeatureGeometryToImagePixels} = useMapCoords();
   const mapRef = useRef(null);
   const [isShowVertexActionsModal, setIsShowVertexActionsModal] = useState(false);
   const [vertexActionValues, setVertexActionValues] = useState(null);

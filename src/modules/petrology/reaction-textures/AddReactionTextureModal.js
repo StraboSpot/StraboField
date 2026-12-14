@@ -10,9 +10,9 @@ import LittleSpacer from '../../../shared/ui/LittleSpacer';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import ChoiceButtons from '../../form/ChoiceButtons';
 import Form from '../../form/Form';
+import {getChoices, getRelevantFields, getSurvey} from '../../form/form.helpers';
 import formStyles from '../../form/form.styles';
 import FormikWrapper from '../../form/FormikWrapper';
-import useForm from '../../form/useForm';
 import {setActiveModal, setModalValues} from '../../home/home.slice';
 import {PAGE_KEYS} from '../../page/pageKeys.constants';
 import usePetrology from '../usePetrology';
@@ -25,7 +25,6 @@ const AddReactionTextureModal = () => {
   const dispatch = useDispatch();
   const spot = useSelector(state => state.spot.selectedSpot);
 
-  const {getChoices, getRelevantFields, getSurvey} = useForm();
   const {savePetFeature} = usePetrology();
 
   /* Local State */

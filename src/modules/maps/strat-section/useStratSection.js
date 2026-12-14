@@ -4,7 +4,7 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import useStratSectionCalculations from './useStratSectionCalculations';
 import {getNewUUID, isEmpty, isSameId} from '../../../shared/helpers';
-import useForm from '../../form/useForm';
+import {getSurvey} from '../../form/form.helpers';
 import {setActiveDatasets} from '../../project/projects.slice';
 import useSpots from '../../spots/useSpots';
 import {clearedSpotsInMapExtentIds} from '../maps.slice';
@@ -17,7 +17,6 @@ const useStratSection = () => {
   const datasets = useSelector(state => state.project.datasets) || {};
   const stratSection = useSelector(state => state.map.stratSection);
 
-  const {getSurvey} = useForm();
   const {
     deleteSpot,
     getAllIntervalSpotsOnStratSection,

@@ -16,6 +16,7 @@ import {getSampleParent} from '../../samples/samples.helpers';
 import SamplesSectionList from '../../samples/SamplesSectionList';
 import SpotsListItem from '../../spots/SpotsListItem';
 import useSpots from '../../spots/useSpots';
+import TagFeatureLabel from '../TagFeatureLabel';
 import {TAG_TYPES} from '../tags.constants';
 import useTags from '../useTags';
 
@@ -36,7 +37,7 @@ const TagDetail = ({
   const spots = useSelector(state => state.spot.spots);
 
   const {getSpotById, isSpotReadOnly} = useSpots();
-  const {getAllTaggedFeatures, getFeatureDisplayComponent, getMemosWithThisTag} = useTags();
+  const {getAllTaggedFeatures, getMemosWithThisTag} = useTags();
 
   /* Derived Variables */
 
@@ -90,7 +91,7 @@ const TagDetail = ({
           <NotebookPageAvatar pageKey={featureType}/>
           <ListItem.Content>
             <ListItem.Title style={commonStyles.listItemTitle}>
-              {getFeatureDisplayComponent(featureType, feature)}
+              <TagFeatureLabel feature={feature} featureType={featureType}/>
             </ListItem.Title>
             <ListItem.Subtitle>{spot.properties.name}</ListItem.Subtitle>
           </ListItem.Content>

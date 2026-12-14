@@ -2,15 +2,15 @@ import {LITHOLOGY_INTERVAL_CHARACTERS} from './sed.constants';
 import {getSiliciclasticGrainSize, getSiliciclasticGrainSizeKey} from './sed.helpers';
 import {isEmpty} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
-import useForm from '../form/useForm';
+import {getLabel} from '../form/form.helpers';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
+import {isStratInterval} from '../spots/spots.helpers';
 import useSpots from '../spots/useSpots';
 
 const useSedValidation = () => {
   /* Data Hooks */
 
-  const {getLabel} = useForm();
-  const {getSpotWithThisStratSection, isStratInterval} = useSpots();
+  const {getSpotWithThisStratSection} = useSpots();
 
   /* Internal Functions */
 

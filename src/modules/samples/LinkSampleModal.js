@@ -29,8 +29,9 @@ import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import ListQueryBar from '../../shared/ui/query/ListQueryBar';
 import ConnectionRequiredMessage from '../../shared/ui/text/ConnectionRequiredMessage';
 import {LABEL_DICTIONARY} from '../form/form.constants';
-import useForm from '../form/useForm';
+import {getLabel} from '../form/form.helpers';
 import useMicro from '../micro/useMicro';
+import useSpots from '../spots/useSpots';
 import useUserProfile from '../user/useUserProfile';
 
 const LinkSampleModal = ({closeModal, isVisible}) => {
@@ -39,32 +40,31 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
   const {isConnected, isInternetReachable} = useSelector(state => state.connections.isOnline);
   const selectedSpot = useSelector(state => state.spot.selectedSpot);
   const spots = useSelector(state => state.spot.spots);
-
-  const {getMySamples, getStraboSample} = useServerRequests();
-  const {getLabel} = useForm();
   const {downloadMicroProjectIfMissingOrOutdated} = useMicro();
   const {getSelectedSample, getSelectedSampleGeometry, linkSample} = useSamples();
-  const {getStraboUserId} = useUserProfile();
+  const {getMySamples, getStraboSample} = useServerRequests();
+  const {isSpotReadOnly} = useSpots();
   const toast = useToast();
+  const {getStraboUserId} = useUserProfile();
 
   /* Local State */
 
   const [errorMessage, setErrorMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [samples, setSamples] = useState([]);
-  const [searchText, setSearchText] = useState('');
   // The StraboSamples keys whose values are taken over the Field sample's, picked while reviewing
   const [keysToTake, setKeysToTake] = useState([]);
+  const [samples, setSamples] = useState([]);
   // A picked sample held for review, until the user has seen any warnings and picked between the values that differ
   const [sampleToReview, setSampleToReview] = useState(null);
+  const [searchText, setSearchText] = useState('');
 
   /* Derived Variables */
 
-  const isOnline = isConnected && isInternetReachable;
   const fieldSample = getSelectedSample() ?? {};
   const searchTextLowerCase = searchText.trim().toLowerCase();
   const filteredSamples = isEmpty(searchTextLowerCase) ? samples
     : samples.filter(sample => sample.name?.toLowerCase().includes(searchTextLowerCase));
+  const isOnline = isConnected && isInternetReachable;
   const isReviewing = !isLoading && !isEmpty(sampleToReview);
 
   /* Side Effects */
@@ -88,7 +88,11 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
       if (isEmpty(strabosample?.id) || getStraboSamplesId(strabosample) !== getStraboSamplesId(item)) {
         throw new Error('StraboSamples returned a different sample than the one picked.');
       }
-      const warnings = getLinkWarnings(strabosample);
+      const {error, warnings} = getLinkCheck(strabosample);
+      if (error) {
+        setErrorMessage(error);
+        return;
+      }
       const differences = getSampleDifferences(fieldSample, strabosample, getSelectedSampleGeometry());
       if (isEmpty(warnings) && isEmpty(differences)) link(strabosample, []);
       else {
@@ -121,16 +125,30 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
     return [].concat(value).map(v => LABEL_DICTIONARY[category]?.[name]?.[v] ?? String(v)).join(', ');
   };
 
-  const getLinkWarnings = (strabosample) => {
-    const warnings = getSamplesLinkedTo(spots, getStraboSamplesId(strabosample), fieldSample.id).map(
-      sample => `${getSampleTitle(sample)} in this project is already linked to this sample.`);
-    // The server knows a link by the Spot holding the sample, which is the Spot open in the notebook either way: a rich
-    // sample's own Spot, or the parent of a sample kept on it. Linking moves that sample to a Spot of its own under its
-    // own id, so a link to either one is this sample's.
-    if (isEmpty(warnings) && isLinkedToOtherFieldSpot(strabosample, [selectedSpot.properties.id, fieldSample.id])) {
-      warnings.push('StraboSamples already has this sample linked to a different Field sample.');
+  // The server keeps only one Field sample's link, so linking moves it here from any other sample in the project,
+  // which is unlinked. It can't be moved from a sample the user can't change, or from one in another project, which
+  // has to be unlinked there first. The reason it can't, or else a warning naming what will be unlinked.
+  const getLinkCheck = (strabosample) => {
+    const strabosamplesId = getStraboSamplesId(strabosample);
+    const holders = Object.values(spots).filter(spot => !isEmpty(getSamplesLinkedTo({[spot.properties.id]: spot},
+      strabosamplesId, fieldSample.id)));
+    const readOnlyHolder = holders.find(spot => isSpotReadOnly(spot));
+    if (readOnlyHolder) {
+      return {error: `${readOnlyHolder.properties.name || 'A Spot'} holds the link to this sample in a dataset you`
+          + ' can\'t change, so the link can\'t be moved here.'};
     }
-    return warnings;
+    // The server knows a link by the Spot holding the sample, which is the Spot open in the notebook either way: a rich
+    // sample's own Spot, or the parent of a sample kept on it. A link to any Spot in this project can be moved here.
+    if (isLinkedToOtherFieldSpot(strabosample,
+      [selectedSpot.properties.id, fieldSample.id, ...Object.keys(spots)])) {
+      return {error: 'StraboSamples has this sample linked to a Field sample in another project. Unlink it there'
+          + ' first.'};
+    }
+    const linkedSamples = getSamplesLinkedTo(spots, strabosamplesId, fieldSample.id);
+    return {
+      warnings: isEmpty(linkedSamples) ? [] : [`${linkedSamples.map(getSampleTitle).join(', ')} in this`
+      + ' project is linked to this sample. Linking moves the link here and unlinks it.'],
+    };
   };
 
   const link = (strabosample, keys) => {
@@ -181,50 +199,6 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
 
   /* Render Functions */
 
-  const renderDifference = ({fieldValue, key, strabosamplesValue}) => {
-    const isTaking = keysToTake.includes(key);
-    return (
-      <View key={key} style={{paddingVertical: 5}}>
-        <Text
-          style={[commonStyles.listItemTitle, {fontWeight: 'bold'}]}>{key === SAMPLE_LOCATION_KEY ? 'Location (Latitude, Longitude)'
-          : getLabel(key, SAMPLE_FORM_NAME)}
-        </Text>
-        {renderValueOption(key, false, !isTaking, 'This Sample', fieldValue)}
-        {renderValueOption(key, true, isTaking, 'StraboSamples', strabosamplesValue)}
-      </View>
-    );
-  };
-
-  const renderReview = () => (
-    <ScrollView contentContainerStyle={{padding: 10, gap: 10}}>
-      <Text style={commonStyles.listItemTitle}>
-        Link to <Text style={{fontWeight: 'bold'}}>{sampleToReview.strabosample.name}</Text>?
-      </Text>
-      {sampleToReview.warnings.map(warning => (
-        <Text key={warning} style={commonStyles.importantText}>{warning}</Text>
-      ))}
-      {!isEmpty(sampleToReview.warnings) && (
-        <Text style={commonStyles.listItemTitle}>
-          Only one Field sample can hold the link. Whichever is uploaded last takes it.
-        </Text>
-      )}
-      {!isEmpty(sampleToReview.differences) && (
-        <>
-          <Text style={commonStyles.listItemTitle}>
-            These fields differ. Pick the value to keep for each. Fields StraboSamples leaves empty keep this
-            sample's value.
-          </Text>
-          {sampleToReview.differences.map(renderDifference)}
-        </>
-      )}
-      <Pressable onPress={() => setSampleToReview(null)}>
-        <Text style={[commonStyles.listItemTitle, {color: PRIMARY_ACCENT_COLOR, paddingTop: 5}]}>
-          Choose a Different Sample
-        </Text>
-      </Pressable>
-    </ScrollView>
-  );
-
   const renderContent = () => {
     if (!isOnline) return <ConnectionRequiredMessage actionText={'link a sample'} isInternetRequired/>;
     if (isLoading) return <Loading isLoading style={{position: 'relative', flex: 1}}/>;
@@ -260,6 +234,45 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
       </>
     );
   };
+
+  const renderDifference = ({fieldValue, key, strabosamplesValue}) => {
+    const isTaking = keysToTake.includes(key);
+    return (
+      <View key={key} style={{paddingVertical: 5}}>
+        <Text
+          style={[commonStyles.listItemTitle, {fontWeight: 'bold'}]}>{key === SAMPLE_LOCATION_KEY ? 'Location (Latitude, Longitude)'
+          : getLabel(key, SAMPLE_FORM_NAME)}
+        </Text>
+        {renderValueOption(key, false, !isTaking, 'This Sample', fieldValue)}
+        {renderValueOption(key, true, isTaking, 'StraboSamples', strabosamplesValue)}
+      </View>
+    );
+  };
+
+  const renderReview = () => (
+    <ScrollView contentContainerStyle={{padding: 10, gap: 10}}>
+      <Text style={commonStyles.listItemTitle}>
+        Link to <Text style={{fontWeight: 'bold'}}>{sampleToReview.strabosample.name}</Text>?
+      </Text>
+      {sampleToReview.warnings.map(warning => (
+        <Text key={warning} style={commonStyles.importantText}>{warning}</Text>
+      ))}
+      {!isEmpty(sampleToReview.differences) && (
+        <>
+          <Text style={commonStyles.listItemTitle}>
+            These fields differ. Pick the value to keep for each. Fields StraboSamples leaves empty keep this
+            sample's value.
+          </Text>
+          {sampleToReview.differences.map(renderDifference)}
+        </>
+      )}
+      <Pressable onPress={() => setSampleToReview(null)}>
+        <Text style={[commonStyles.listItemTitle, {color: PRIMARY_ACCENT_COLOR, paddingTop: 5}]}>
+          Choose a Different Sample
+        </Text>
+      </Pressable>
+    </ScrollView>
+  );
 
   const renderSampleItem = ({item}) => {
     // moment() of nothing is now, so a sample without a date shows none
@@ -297,7 +310,7 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
 
   return (
     <ModalWrapper
-      actionTitle={isEmpty(sampleToReview?.warnings) ? 'Link' : 'Link Sample'}
+      actionTitle={isEmpty(sampleToReview?.warnings) ? 'Link' : 'Move Link'}
       closeModal={closeModal}
       headerTitle={'Link Sample'}
       isChildrenFilled

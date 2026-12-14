@@ -1,14 +1,12 @@
 import * as turf from '@turf/turf';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {getBoundsPadded, getCoordQuad, getPressBBox} from './view.helpers';
 import {STRABO_APIS} from '../../../services/network/urls.constants';
 import useServerRequests from '../../../services/network/useServerRequests';
 import {isEmpty} from '../../../shared/helpers';
 import useIsConnectionAvailable from '../../connections/useConnectionStatus';
 import {openedMessageModal} from '../../home/home.slice';
 import {CUSTOM_MAP_SOURCES} from '../custom-maps/customMaps.constants';
-import {convertFeatureGeometryToImagePixels, convertImagePixelsToLatLong} from '../maps.helpers';
 
 const useMapCoords = () => {
   /* Data Hooks */
@@ -52,13 +50,8 @@ const useMapCoords = () => {
   };
 
   return {
-    convertFeatureGeometryToImagePixels,
-    convertImagePixelsToLatLong,
-    getBoundsPadded,
     getCentroidOfSelectedSpot,
-    getCoordQuad,
     getMyMapsBboxCoords,
-    getPressBBox,
   };
 };
 

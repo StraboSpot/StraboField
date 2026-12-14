@@ -1,16 +1,12 @@
-import React, {useMemo} from 'react';
-import {Text} from 'react-native';
+import {useMemo} from 'react';
 
 import {useDispatch, useSelector} from 'react-redux';
 
-import {TAG_FORM_NAMES, TAG_TYPES} from './tags.constants';
-import {filterTagsByTagType, getFeatureLabel, getTagTitle, tagSpotExists} from './tags.helpers';
+import {TAG_TYPES} from './tags.constants';
+import {getFeatureLabel, getTagTitle, tagSpotExists} from './tags.helpers';
 import {deepFindFeatureById, isEmpty} from '../../shared/helpers';
-import useForm from '../form/useForm';
-import MeasurementLabel from '../measurements/MeasurementLabel';
 import {getMemosToList, getMemosWithTag} from '../memos/memos.helpers';
-import OtherFeatureLabel from '../other-features/OtherFeatureLabel';
-import {MODAL_KEYS, PAGE_KEYS} from '../page/pageKeys.constants';
+import {MODAL_KEYS} from '../page/pageKeys.constants';
 import {
   addedRemovedTagIdOnMemo,
   addedSpotToTags,
@@ -20,7 +16,6 @@ import {
   updatedProject,
 } from '../project/projects.slice';
 import {setSelectedAttributes} from '../spots/spots.slice';
-import ThreeDStructureLabel from '../three-d-structures/ThreeDStructureLabel';
 
 const useTags = () => {
   /* Data Hooks */
@@ -35,9 +30,7 @@ const useTags = () => {
   const straboUserId = useSelector(state => state.user?.straboUserId);
   const tags = useSelector(state => state.project.project?.tags) || [];
 
-  const {getLabel} = useForm();
-
-  /* Derived Variables */
+  /* Derived State */
 
   // The sample ids some Spot still holds, gathered once: searching per sample would walk every Spot again for
   // every tag on screen
@@ -189,19 +182,6 @@ const useTags = () => {
     return allTaggedFeatures;
   };
 
-  const getFeatureDisplayComponent = (featureType, spotFeature) => {
-    switch (featureType) {
-      case PAGE_KEYS.MEASUREMENTS:
-        return <MeasurementLabel item={spotFeature}/>;
-      case PAGE_KEYS.THREE_D_STRUCTURES:
-        return <ThreeDStructureLabel item={spotFeature}/>;
-      case PAGE_KEYS.OTHER_FEATURES:
-        return <OtherFeatureLabel item={spotFeature}/>;
-      default:
-        return <Text>{spotFeature.label}</Text>;
-    }
-  };
-
   const getGeologicUnitFeatureTagsAtSpot = (featuresAtSpot) => {
     const featureTagsAtSpot = getFeatureTagsAtSpot(featuresAtSpot);
     return featureTagsAtSpot.filter(tag => tag.type === TAG_TYPES.GEOLOGIC_UNIT);
@@ -240,12 +220,6 @@ const useTags = () => {
   const getTagFeaturesCount = (tag) => {
     const validSpots = isEmpty(tag.features) ? [] : Object.keys(tag.features).filter(spotIds => spots[spotIds]);
     return validSpots.reduce((acc, spotId) => acc + tag.features[spotId].length, 0);
-  };
-
-  const getTagLabel = (key) => {
-    const formName = key && key === PAGE_KEYS.GEOLOGIC_UNITS ? TAG_FORM_NAMES.GEOLOGIC_UNIT : TAG_FORM_NAMES.TAGS;
-    if (key) return getLabel(key, formName);
-    return 'No Type Specified';
   };
 
   // The tags attached to one feature of a Spot.
@@ -310,9 +284,7 @@ const useTags = () => {
     addTag,
     deleteFeatureTags,
     deleteTag,
-    filterTagsByTagType,
     getAllTaggedFeatures,
-    getFeatureDisplayComponent,
     getGeologicUnitFeatureTagsAtSpot,
     getGeologicUnitTagsAtSpot,
     getMemosWithThisTag,
@@ -321,13 +293,11 @@ const useTags = () => {
     getSamplesWithThisTag,
     getSpotsWithThisTagCount,
     getTagFeaturesCount,
-    getTagLabel,
     getTagsAtFeature,
     getTagsAtSpot,
     getTagSpotsCount,
     saveTag,
     setFeaturesSelectedForMultiTagging,
-    tagSpotExists,
     toggleContinuousTagging,
   };
 };

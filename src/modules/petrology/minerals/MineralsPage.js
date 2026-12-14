@@ -10,7 +10,6 @@ import FlatListItemSeparator from '../../../shared/ui/FlatListItemSeparator';
 import ListEmptyText from '../../../shared/ui/ListEmptyText';
 import FormikWrapper from '../../form/FormikWrapper';
 import SelectInputField from '../../form/inputs/SelectInputField';
-import useForm from '../../form/useForm';
 import {setActiveModal} from '../../home/home.slice';
 import FeatureDetail from '../../page/FeatureDetail';
 import {getFeatureTitle} from '../../page/featureLabels.helpers';
@@ -27,7 +26,6 @@ const MineralsPage = ({isReadOnly, page}) => {
   const spot = useSelector(state => state.spot.selectedSpot);
 
   const {closeDetailView, isDetailView, openDetailView, selectedFeature} = useFeatureDetailView();
-  const {getLabel, getLabels} = useForm();
   const {getSpotById, getSpotsWithKey} = useSpots();
 
   /* Local State */
@@ -109,8 +107,7 @@ const MineralsPage = ({isReadOnly, page}) => {
     if (!Array.isArray(mineralData)) mineralData = [];
     // Sorted by what each row shows, so the order matches the list
     const mineralDataSorted = mineralData.slice().sort(
-      (a, b) => getFeatureTitle(page.key, a, getLabel, getLabels)
-        .localeCompare(getFeatureTitle(page.key, b, getLabel, getLabels)));
+      (a, b) => getFeatureTitle(page.key, a).localeCompare(getFeatureTitle(page.key, b)));
     return (
       <FlatList
         ItemSeparatorComponent={FlatListItemSeparator}

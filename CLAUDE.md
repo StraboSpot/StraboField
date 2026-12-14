@@ -247,7 +247,10 @@ page only has something of its own to run afterwards. Reach for the override onl
 change — writing a paired field, or clearing around it — and `onValueChanged` otherwise.
 Every setter a page passes is named for the work it adds (`setFieldValueAndKeepProportions`,
 `setFieldValueAndSaveAfterPause`), so no `on*` name in this chain performs a write.
-`useForm().validateForm` returns `{errors, values}` — the values being what to save (trimmed, numbers converted from
+The form engine's plain functions (labels, surveys, choices, relevance, `validateForm`) live in
+`form/form.helpers.js`, and everything imports them from there, components included. `useForm` holds only what
+alerts: `showErrors` and `submitAndShowErrors`. Don't re-export a helper through a hook.
+`validateForm` returns `{errors, values}` — the values being what to save (trimmed, numbers converted from
 text, empty and irrelevant fields dropped). It writes nothing back, and no validate anywhere may modify the values it
 is given: forms are validated as they are typed in, so a rewritten value lands under the cursor.
 

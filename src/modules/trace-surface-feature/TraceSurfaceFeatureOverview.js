@@ -7,18 +7,16 @@ import {getTraceSurfaceFeatureLabel, getTraceSurfaceFeatureText} from './traceSu
 import commonStyles from '../../shared/common.styles';
 import {MEDIUMGREY} from '../../shared/styles.constants';
 import ListEmptyText from '../../shared/ui/ListEmptyText';
-import useForm from '../form/useForm';
 
 const TraceSurfaceFeatureOverview = ({onPress}) => {
   /* Data Hooks */
 
   const spot = useSelector(state => state.spot.selectedSpot);
 
-  const {getLabel} = useForm();
 
   /* Derived Variables */
 
-  const featureText = getTraceSurfaceFeatureText(spot, getLabel);
+  const featureText = getTraceSurfaceFeatureText(spot);
 
   /* View */
 

@@ -10,15 +10,17 @@ import {
   STRUCTURE_SUBPAGES,
   Y_MULTIPLIER,
 } from './sed.constants';
-import {isLithologyRequiredForInterval, setSedFieldValue} from './sed.helpers';
+import {isLithologyRequiredForInterval} from './sed.helpers';
 import useSedValidation from './useSedValidation';
 import {getNewUUID, isEmpty, roundToDecimalPlaces} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
+import {getLabel} from '../form/form.helpers';
 import useForm from '../form/useForm';
 import {clearedStratSection, setStratSection} from '../maps/maps.slice';
 import useStratSectionCalculations from '../maps/strat-section/useStratSectionCalculations';
 import {getDefaultLabel, resolveLabelOnSave} from '../page/featureLabels.helpers';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
+import {isStratInterval} from '../spots/spots.helpers';
 import {editedOrCreatedSpot, editedSpotProperties} from '../spots/spots.slice';
 import useSpots from '../spots/useSpots';
 
@@ -28,9 +30,9 @@ const useSed = () => {
   const dispatch = useDispatch();
   const stratSection = useSelector(state => state.map.stratSection);
 
-  const {getLabel, getLabels, submitAndShowErrors} = useForm();
+  const {submitAndShowErrors} = useForm();
   const {validateSedData} = useSedValidation();
-  const {getAllSpotsOnStratSection, getSpotWithThisStratSection, isStratInterval} = useSpots();
+  const {getAllSpotsOnStratSection, getSpotWithThisStratSection} = useSpots();
   const {moveSpotsUpOrDownByPixels, recalculateIntervalGeometry} = useStratSectionCalculations();
 
   /* Internal Functions */
@@ -216,23 +218,6 @@ const useSed = () => {
     return true;
   };
 
-  const getIntervalTitle = (character, interval) => {
-    const formName = ['sed', 'interval'];
-    return (interval.interval_thickness ? getLabel(interval.interval_thickness, formName) : 'Unknown Thickness')
-      + (interval.thickness_units ? getLabel(interval.thickness_units, formName) : ' Unknown Units')
-      + (character ? ' ' + getLabel(character, formName) : ' Unknown Character');
-  };
-
-  const getStratSectionTitle = (inStratSection) => {
-    const formName = ['sed', PAGE_KEYS.STRAT_SECTION];
-    const columnProfile = inStratSection.column_profile ? getLabel(inStratSection.column_profile, formName)
-      : 'Unknown Profile';
-    const columnYUnits = inStratSection.column_y_axis_units
-      ? getLabel(inStratSection.column_y_axis_units, formName) : 'Unknown Units';
-    return (inStratSection.section_well_name || 'Unknown Section/Well Name') + ' - ' + columnProfile
-      + ' (' + columnYUnits + ')';
-  };
-
   const saveSedBedFeature = async (key, spot, formCurrent, previousFeature) => {
     return saveSedFeature(key, spot, formCurrent, 'beds', previousFeature);
   };
@@ -247,8 +232,7 @@ const useSed = () => {
       const {errors, values} = await submitAndShowErrors(formCurrent);
       // The shared bedding record is not a row in any list - the beds within it are - so it is not labeled
       const editedFeatureData = pageKey === PAGE_KEYS.BEDDING && !subKey ? values
-        : resolveLabelOnSave({pageKey: pageKey, previousFeature: previousFeature, values: values,
-          getLabel: getLabel, getLabels: getLabels});
+        : resolveLabelOnSave({pageKey: pageKey, previousFeature: previousFeature, values: values});
       let editedSpot = JSON.parse(JSON.stringify(spot));
       let editedSedData = editedSpot.properties.sed ? JSON.parse(JSON.stringify(editedSpot.properties.sed)) : {};
       if (subKey) {
@@ -314,7 +298,7 @@ const useSed = () => {
     if (!editedSedData[key] || !Array.isArray(editedSedData[key])) editedSedData[key] = [];
     activeTemplates.forEach((t) => {
       const feature = {...t.values, id: getNewUUID()};
-      feature.label = getDefaultLabel(key, feature, getLabel, getLabels);
+      feature.label = getDefaultLabel(key, feature);
       editedSedData[key].push(feature);
     });
     dispatch(editedSpotProperties({field: 'sed', value: editedSedData}));
@@ -349,12 +333,9 @@ const useSed = () => {
 
   return {
     deleteSedFeature,
-    getIntervalTitle,
-    getStratSectionTitle,
     saveSedBedFeature,
     saveSedFeature,
     saveSedFeatureValuesFromTemplates,
-    setSedFieldValue,
     toggleStratSection,
   };
 };

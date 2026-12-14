@@ -13,10 +13,10 @@ import {
 } from './samples.constants';
 import {PRIMARY_ACCENT_COLOR, PRIMARY_TEXT_COLOR, SMALL_TEXT_SIZE} from '../../shared/styles.constants';
 import Form from '../form/Form';
+import {getChoices, getRelevantFields, getSurvey} from '../form/form.helpers';
 import FormikWrapper from '../form/FormikWrapper';
 import FormSlider from '../form/FormSlider';
 import MainButtons from '../form/MainButtons';
-import useForm from '../form/useForm';
 
 const SampleModalForm = ({
                            choicesViewKey,
@@ -27,10 +27,6 @@ const SampleModalForm = ({
                            setIsFormInvalid,
                            startingNumber,
                          }) => {
-  /* Data Hooks */
-
-  const {getChoices, getRelevantFields, getSurvey} = useForm();
-
   /* Derived Variables */
 
   const choices = getChoices(SAMPLE_FORM_NAME);

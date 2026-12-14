@@ -1,7 +1,7 @@
 import {createContext, useContext, useEffect, useRef, useState} from 'react';
 
 import {isEqual} from '../../shared/helpers';
-import useForm from '../form/useForm';
+import {getErrorMessages} from '../form/form.helpers';
 
 // The leave-page gate from useLeavePage, provided by HomeContainer to everything that can leave a notebook page
 export const LeavePageContext = createContext(null);
@@ -17,7 +17,6 @@ export const useUnsavedFormChanges = ({formRef, getMessage, getSaveHeldReason, i
 
   const leavePage = useContext(LeavePageContext);
 
-  const {getErrorMessages} = useForm();
 
   /* Local State */
 

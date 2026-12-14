@@ -15,10 +15,9 @@ import useMapFeatures from '../features/useMapFeatures';
 import useMapFeaturesCalculated from '../features/useMapFeaturesCalculated';
 import {MapEditContext} from '../MapEditContext';
 import {MAP_MODES} from '../maps.constants';
-import {convertImagePixelsToLatLong} from '../maps.helpers';
+import {convertImagePixelsToLatLong, isDrawMode} from '../maps.helpers';
 import {setIntervalDragState} from '../maps.slice';
 import {getSpotMeantAtPress} from '../stacked-spots/stackedSpots.helpers';
-import useMap from '../useMap';
 import useMapMeasure from '../useMapMeasure';
 import {getPressScreenPoint} from '../view/view.helpers';
 
@@ -53,7 +52,6 @@ const useMapPressEvents = ({
   const isDragIntervalMode = useSelector(state => state.map.isDragIntervalMode);
   const stratSection = useSelector(state => state.map.stratSection);
 
-  const {isDrawMode} = useMap();
   const {getAllMappedSpots} = useMapFeatures();
   const {getDrawFeatureAtPress, getSpotAtPress, getSpotsAtPress} = useMapFeaturesCalculated(mapRef);
   const {getMeasureFeatures} = useMapMeasure(mapRef);

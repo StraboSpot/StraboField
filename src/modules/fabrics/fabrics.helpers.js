@@ -1,8 +1,8 @@
 import {ADD_FABRIC_FIELDS, DEFAULT_FABRIC_TYPE, DEPRECATED_FABRIC_TYPE} from './fabric.constants';
 import {isEmpty, toTitleCase} from '../../shared/helpers';
+import {getLabel, getLabels} from '../form/form.helpers';
 
-// getLabel and getLabels are passed in because a plain helper cannot call useForm
-export const getFabricTitle = (fabric, getLabel, getLabels) => {
+export const getFabricTitle = (fabric) => {
   const {type} = fabric;
   if (type === DEPRECATED_FABRIC_TYPE) {
     return fabric.feature_type

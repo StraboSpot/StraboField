@@ -7,12 +7,11 @@ import {isEmpty} from '../../../shared/helpers';
 import {useWindowSize} from '../../../shared/ui/useWindowSize';
 import {getResizedImageURI} from '../../images/imageURIs.helpers';
 import {IMAGE_BASEMAP_SOURCE_ID} from '../maps.constants';
-import useMapCoords from '../view/useMapCoords';
+import {getCoordQuad} from '../view/view.helpers';
 
 const ImageBasemapLayer = () => {
   const {currentImageBasemap} = useSelector(state => state.map);
 
-  const {getCoordQuad} = useMapCoords();
   const {width, height} = useWindowSize();
 
   const coordQuad = getCoordQuad(currentImageBasemap);

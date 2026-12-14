@@ -10,8 +10,6 @@ import spotReducer from '../../spots/spots.slice';
 import {MAP_MODES} from '../maps.constants';
 import mapReducer from '../maps.slice';
 
-jest.mock('../useMap', () => () => ({isDrawMode: () => false}));
-jest.mock('../view/useMapCoords', () => () => ({}));
 jest.mock('../features/useMapFeatures', () => () => ({getAllMappedSpots: () => []}));
 jest.mock('../../project/useProject', () => () => ({isSpotInReadOnlyDataset: () => false}));
 jest.mock('./useMapSnap', () => () => ({snapCoord: (screenPoint, coord) => coord}));

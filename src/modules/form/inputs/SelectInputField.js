@@ -58,7 +58,7 @@ const SelectInputField = ({
   // A saved value these choices don't contain still counts toward the field but renders no row to untick and no
   // tag to remove, so there is no way to clear it. It happens where two forms edit the same field from lists
   // that have drifted apart, and to anything written against an older version of a list. Give it a row of its
-  // own, labeled the way useForm labels an unknown key; deselecting it takes the row away with it
+  // own, labeled the way getLabel labels an unknown key; deselecting it takes the row away with it
   const unlistedChoices = selectedValues.filter(v => !choices.some(choice => choice.value === v)).map(v => ({
     disabled: isFieldDisabled,
     label: String(v).replace(/_/g, ' '),

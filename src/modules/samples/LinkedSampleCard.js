@@ -4,7 +4,7 @@ import {Pressable, Text, View} from 'react-native';
 import {Icon} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {SAMPLE_DETAIL_TABS} from './samples.constants';
+import {LINK_STATUS, SAMPLE_DETAIL_TABS} from './samples.constants';
 import {getSampleMetadata} from './samples.helpers';
 import sampleStyles from './samples.styles';
 import useStraboSampleWebPage from './useStraboSampleWebPage';
@@ -22,7 +22,7 @@ const LinkedSampleCard = ({spot}) => {
 
   const dispatch = useDispatch();
   const spotsUploadedTimestamp = useSelector(state => state.connections.spotsUploadedTimestamp);
-  const {getHasChangesToUpload, getIsLinkUploaded, getStraboSampleUrl, openStraboSampleWebPage} = useStraboSampleWebPage();
+  const {getHasChangesToUpload, getLinkStatus, getStraboSampleUrl, openStraboSampleWebPage} = useStraboSampleWebPage();
 
   /* Derived Variables */
 
@@ -34,17 +34,17 @@ const LinkedSampleCard = ({spot}) => {
 
   /* Local State */
 
-  // Whether the server has the link yet, unknown until asked and while offline
-  const [isLinkUploaded, setIsLinkUploaded] = useState(undefined);
+  // Whether the server has the link yet, or has it on a different Field sample: unknown until asked and while offline
+  const [linkStatus, setLinkStatus] = useState(undefined);
 
   /* Side Effects */
 
   useEffect(() => {
     let isCurrent = true;
-    setIsLinkUploaded(undefined);
+    setLinkStatus(undefined);
     if (sampleUrl) {
-      getIsLinkUploaded(strabosamplesId, spot.properties.id)
-        .then(isUploaded => isCurrent && setIsLinkUploaded(isUploaded))
+      getLinkStatus(strabosamplesId, spot.properties.id)
+        .then(status => isCurrent && setLinkStatus(status))
         .catch(err => console.error('Error checking the sample on StraboSamples', err));
     }
     return () => {
@@ -63,12 +63,22 @@ const LinkedSampleCard = ({spot}) => {
   /* Render Functions */
 
   const renderStatus = () => {
-    if (isLinkUploaded === false || (isLinkUploaded && hasChangesToUpload)) {
+    // A link moved here and not uploaded yet is still on the other sample, which an upload fixes
+    if (linkStatus === LINK_STATUS.ELSEWHERE && !hasChangesToUpload) {
+      return (
+        <View style={sampleStyles.linkedCardStatusContainer}>
+          <Icon color={DARKGREY} name={'alert-circle-outline'} size={18} type={'ionicon'}/>
+          <Text style={sampleStyles.linkedCardStatus}>Linked to a different Field sample</Text>
+        </View>
+      );
+    }
+    const isLinkUploaded = linkStatus === LINK_STATUS.UPLOADED;
+    if ((linkStatus && !isLinkUploaded) || (isLinkUploaded && hasChangesToUpload)) {
       return (
         <View style={sampleStyles.linkedCardStatusContainer}>
           <Icon color={DARKGREY} name={'cloud-upload-outline'} size={18} type={'ionicon'}/>
           <Text style={sampleStyles.linkedCardStatus}>
-            {isLinkUploaded === false ? 'Not uploaded yet' : 'Changes not uploaded'}
+            {isLinkUploaded ? 'Changes not uploaded' : 'Not uploaded yet'}
           </Text>
         </View>
       );

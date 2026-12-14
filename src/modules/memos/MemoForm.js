@@ -4,8 +4,8 @@ import {Text, View} from 'react-native';
 import {MEMO_FORM_NAME, MEMO_MAIN_FORM_KEYS} from './memos.constants';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import Form from '../form/Form';
+import {getRelevantFields, getSurvey} from '../form/form.helpers';
 import FormikWrapper from '../form/FormikWrapper';
-import useForm from '../form/useForm';
 
 // Formik holds whether the form has been typed in, but the modal needs it to decide what its action button
 // says, and a ref would not re-render it. This reports the flag back out as it changes.
@@ -17,9 +17,6 @@ const DirtyReporter = ({isDirty, onDirtyChange}) => {
 };
 
 const MemoForm = forwardRef(({initialValues, isReadOnly, onDirtyChange, setIsFormInvalid}, formRef) => {
-  /* Data Hooks */
-  const {getRelevantFields, getSurvey} = useForm();
-
   /* Local State */
 
   const [choicesViewKey, setChoicesViewKey] = useState(null);
@@ -30,7 +27,7 @@ const MemoForm = forwardRef(({initialValues, isReadOnly, onDirtyChange, setIsFor
 
   const mainFormKeysFields = MEMO_MAIN_FORM_KEYS.map(k => survey.find(f => f.name === k));
 
-  /* Event Handlers */
+  /* Logic Helpers */
 
   const setFieldValueAndCloseChoices = async (name, value) => {
     await formRef.current.setFieldValue(name, value);

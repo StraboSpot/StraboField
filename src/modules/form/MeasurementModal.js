@@ -3,7 +3,7 @@ import {Platform, ScrollView, Text, View} from 'react-native';
 
 import {useSelector} from 'react-redux';
 
-import useForm from './useForm';
+import {getChoices, getChoicesByKey, getSurvey} from './form.helpers';
 import commonStyles from '../../shared/common.styles';
 import {isEmpty} from '../../shared/helpers';
 import ClearButton from '../../shared/ui/buttons/ClearButton';
@@ -27,7 +27,6 @@ const MeasurementModal = ({
   const compassMeasurementTypes = useSelector(state => state.compass.measurementTypes);
   const defaultManualMeasurement = useSelector(state => state.user.default_manual_measurement);
 
-  const {getChoices, getChoicesByKey, getSurvey} = useForm();
 
   /* Local State */
 

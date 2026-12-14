@@ -12,6 +12,7 @@ import {getNewUUID, isEmpty} from '../../shared/helpers';
 import {PRIMARY_ACCENT_COLOR, PRIMARY_TEXT_COLOR, SMALL_SCREEN, SMALL_TEXT_SIZE} from '../../shared/styles.constants';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import Form from '../form/Form';
+import {getChoices, getRelevantFields, getSurvey} from '../form/form.helpers';
 import FormikWrapper from '../form/FormikWrapper';
 import useForm from '../form/useForm';
 import {setActiveModal, setModalValues} from '../home/home.slice';
@@ -26,7 +27,7 @@ const AddFabricModal = () => {
   const modalValues = useSelector(state => state.home.modalValues);
   const spot = useSelector(state => state.spot.selectedSpot);
 
-  const {getChoices, getLabel, getLabels, getRelevantFields, getSurvey, submitAndShowErrors} = useForm();
+  const {submitAndShowErrors} = useForm();
 
   /* Local State */
 
@@ -81,8 +82,7 @@ const AddFabricModal = () => {
   const saveFabric = async () => {
     try {
       const {values} = await submitAndShowErrors(formRef.current);
-      const editedFabricData = resolveLabelOnSave(
-        {pageKey: PAGE_KEYS.FABRICS, values: values, getLabel: getLabel, getLabels: getLabels});
+      const editedFabricData = resolveLabelOnSave({pageKey: PAGE_KEYS.FABRICS, values: values});
       console.log('Saving fabric data to Spot ...');
       let editedFabricsData = spot.properties.fabrics ? JSON.parse(JSON.stringify(spot.properties.fabrics)) : [];
       editedFabricsData.push({...editedFabricData, id: getNewUUID()});

@@ -21,6 +21,7 @@ import LittleSpacer from '../../shared/ui/LittleSpacer';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import {setOrientationFieldValue} from '../compass/compass.helpers';
 import Form from '../form/Form';
+import {getChoices, getRelevantFields, getSurvey, isRelevant} from '../form/form.helpers';
 import FormikWrapper from '../form/FormikWrapper';
 import FormSlider from '../form/FormSlider';
 import MainButtons from '../form/MainButtons';
@@ -41,7 +42,7 @@ const AddEarthquakeModal = () => {
   const dispatch = useDispatch();
   const spot = useSelector(state => state.spot.selectedSpot);
 
-  const {getChoices, getLabel, getLabels, getRelevantFields, getSurvey, isRelevant, submitAndShowErrors} = useForm();
+  const {submitAndShowErrors} = useForm();
 
   /* Local State */
 
@@ -66,12 +67,6 @@ const AddEarthquakeModal = () => {
     return () => dispatch(setModalValues({}));
   }, []);
 
-  /* Event Handlers */
-
-  // Entering a strike fills in the azimuth dip direction and the reverse
-  const setFieldValueAndPairedOrientation = (name, value) => setOrientationFieldValue(formRef.current, name, value,
-    {orientationFields: EARTHQUAKE_ORIENTATION_FIELDS});
-
   /* Logic Helpers */
 
   const closeModal = () => dispatch(setActiveModal({modal: null}));
@@ -79,8 +74,7 @@ const AddEarthquakeModal = () => {
   const saveEarthquake = async () => {
     try {
       const {values} = await submitAndShowErrors(formRef.current);
-      const editedEarthquakeData = resolveLabelOnSave(
-        {pageKey: pageKey, values: values, getLabel: getLabel, getLabels: getLabels});
+      const editedEarthquakeData = resolveLabelOnSave({pageKey: pageKey, values: values});
       console.log('Saving earthquake data to Spot ...');
       let editedEarthquakesData = spot.properties.earthquakes ? JSON.parse(JSON.stringify(spot.properties.earthquakes))
         : [];
@@ -92,6 +86,10 @@ const AddEarthquakeModal = () => {
       console.error('Error submitting form', err);
     }
   };
+
+  // Entering a strike fills in the azimuth dip direction and the reverse
+  const setFieldValueAndPairedOrientation = (name, value) => setOrientationFieldValue(formRef.current, name, value,
+    {orientationFields: EARTHQUAKE_ORIENTATION_FIELDS});
 
   /* Render Functions */
 

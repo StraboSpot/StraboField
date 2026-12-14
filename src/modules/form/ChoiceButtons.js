@@ -3,8 +3,8 @@ import {View} from 'react-native';
 
 import {Button} from '@rn-vui/base';
 
+import {getChoicesByKey} from './form.helpers';
 import formStyles from './form.styles';
-import useForm from './useForm';
 import {PRIMARY_ACCENT_COLOR, SECONDARY_BACKGROUND_COLOR} from '../../shared/styles.constants';
 
 const ChoiceButtons = ({
@@ -15,10 +15,6 @@ const ChoiceButtons = ({
                          size,
                          survey,
                        }) => {
-  /* Data Hooks */
-
-  const {getChoicesByKey} = useForm();
-
   /* Derived Variables */
 
   const buttonStyle = size === 'small' ? formStyles.formButtonSmall

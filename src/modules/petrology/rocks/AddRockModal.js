@@ -19,8 +19,8 @@ import {
 } from '../../../shared/styles.constants';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import Form from '../../form/Form';
+import {getChoices, getRelevantFields, getSurvey} from '../../form/form.helpers';
 import FormikWrapper from '../../form/FormikWrapper';
-import useForm from '../../form/useForm';
 import {setActiveModal, setModalValues} from '../../home/home.slice';
 import {PAGE_KEYS} from '../../page/pageKeys.constants';
 import useSed from '../../sed/useSed';
@@ -36,7 +36,6 @@ const AddRockModal = ({modalKey}) => {
   const spot = useSelector(state => state.spot.selectedSpot);
   const templates = useSelector(state => state.project.project?.templates) || {};
 
-  const {getChoices, getRelevantFields, getSurvey} = useForm();
   const {savePetFeature, savePetFeatureValuesFromTemplates} = usePetrology();
   const {saveSedFeature, saveSedFeatureValuesFromTemplates} = useSed();
 
@@ -55,7 +54,6 @@ const AddRockModal = ({modalKey}) => {
 
   /* Derived Variables */
 
-  const groupKey = modalKey === PAGE_KEYS.ROCK_TYPE_SEDIMENTARY ? 'sed' : 'pet';
   const pageKey = modalKey === PAGE_KEYS.ROCK_TYPE_SEDIMENTARY ? PAGE_KEYS.LITHOLOGIES : modalKey;
   // An igneous rock is keyed by its class. TemplatesPicker needs the key on the first render, before any effect runs.
   const rockKey = pageKey === PAGE_KEYS.ROCK_TYPE_IGNEOUS
@@ -64,6 +62,7 @@ const AddRockModal = ({modalKey}) => {
   // Active templates only count while the key's templates are switched on
   const templatesInUse = getIsTemplateInUse(templates, rockKey) ? getActiveTemplateList(templates, rockKey) : undefined;
   const areMultipleTemplates = templatesInUse?.length > 1;
+  const groupKey = modalKey === PAGE_KEYS.ROCK_TYPE_SEDIMENTARY ? 'sed' : 'pet';
 
   /* Side Effects */
 

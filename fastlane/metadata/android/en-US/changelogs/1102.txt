@@ -1,0 +1,5 @@
+New since 2.33.2:
+• Fixed "Sample not found" when opening a linked sample's IGSN page
+• Plus more fixes and improvements
+
+Thanks for using StraboSpot!

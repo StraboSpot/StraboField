@@ -5,7 +5,7 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import TagColorIcon from './color/TagColorIcon';
 import {TAG_TYPES} from './tags.constants';
-import useTags from './useTags';
+import {getTagLabel} from './tags.helpers';
 import commonStyles from '../../shared/common.styles';
 import {toTitleCase} from '../../shared/helpers';
 import {MAIN_MENU_ITEMS, SIDE_PANEL_VIEWS} from '../main-menu-panel/mainMenu.constants';
@@ -25,8 +25,6 @@ const TagsListItem = ({
 
   const dispatch = useDispatch();
   const isMainMenuPanelVisible = useSelector(state => state.home.isMainMenuPanelVisible);
-
-  const {getTagLabel} = useTags();
 
   /* Logic Helpers */
 

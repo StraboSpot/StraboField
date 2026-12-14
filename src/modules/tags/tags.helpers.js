@@ -1,4 +1,7 @@
+import {TAG_FORM_NAMES} from './tags.constants';
 import {isEmpty} from '../../shared/helpers';
+import {getLabel} from '../form/form.helpers';
+import {PAGE_KEYS} from '../page/pageKeys.constants';
 
 export const filterTagsByTagType = (tags, tagType) => {
   if (isEmpty(tagType)) return tags;
@@ -7,6 +10,11 @@ export const filterTagsByTagType = (tags, tagType) => {
 
 export const getFeatureLabel = (feature) => {
   return feature && (feature.label || feature.name_of_experiment || 'Unknown Name');
+};
+
+export const getTagLabel = (key) => {
+  if (!key) return 'No Type Specified';
+  return getLabel(key, key === PAGE_KEYS.GEOLOGIC_UNITS ? TAG_FORM_NAMES.GEOLOGIC_UNIT : TAG_FORM_NAMES.TAGS);
 };
 
 export const getTagTitle = tag => tag.name || '';

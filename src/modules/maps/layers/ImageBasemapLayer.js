@@ -7,7 +7,7 @@ import {isEmpty} from '../../../shared/helpers';
 import {getDisplayedVersion, getLocalImageURI} from '../../images/imageURIs.helpers';
 import useImages from '../../images/useImages';
 import {IMAGE_BASEMAP_SOURCE_ID} from '../maps.constants';
-import useMapCoords from '../view/useMapCoords';
+import {getCoordQuad} from '../view/view.helpers';
 
 // The image is drawn only once it is known to be on the device, which takes a moment; onImageChecked is given then
 // whether it is, in the same render that adds it if it is there. An image that can't be checked is not drawn.
@@ -15,7 +15,6 @@ const ImageBasemapLayer = ({onImageChecked}) => {
   const {currentImageBasemap} = useSelector(state => state.map);
   const imageFileVersions = useSelector(state => state.connections.imageFileVersions);
 
-  const {getCoordQuad} = useMapCoords();
   const {doesImageExistOnDevice} = useImages();
 
   const [doesImageExist, setDoesImageExist] = useState(false);

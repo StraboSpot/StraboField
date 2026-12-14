@@ -21,7 +21,6 @@ jest.mock('../features/useMapFeaturesCalculated', () => () => ({
   getDrawFeatureAtPress: async () => ({}),
   getSpotsAtPress: async () => mockSpotsAtPress,
 }));
-jest.mock('../useMap', () => () => ({isDrawMode: () => false}));
 jest.mock('../useMapMeasure', () => () => ({}));
 
 // jest.mock factories may only read variables prefixed with mock

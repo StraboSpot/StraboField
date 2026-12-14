@@ -2,8 +2,8 @@ import React, {useEffect} from 'react';
 
 import {Formik} from 'formik';
 
+import {validateForm} from './form.helpers';
 import LiveValidation from './LiveValidation';
-import useForm from './useForm';
 
 // The one place a form is set up. It supplies what every form in the app was repeating - the throwaway onSubmit,
 // the survey validation for its formName, and the status an error message needs to name its field from the label
@@ -36,10 +36,6 @@ const FormikWrapper = ({
                         validate,
                         ...props
                       }) => {
-  /* Data Hooks */
-
-  const {validateForm} = useForm();
-
   /* Derived Variables */
 
   const validateValues = validate

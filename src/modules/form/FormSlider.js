@@ -3,7 +3,7 @@ import {Text, View} from 'react-native';
 
 import {ListItem} from '@rn-vui/base';
 
-import useForm from './useForm';
+import {getChoicesByKey} from './form.helpers';
 import commonStyles from '../../shared/common.styles';
 import {SECONDARY_BACKGROUND_COLOR} from '../../shared/styles.constants';
 import SliderBar from '../../shared/ui/SliderBar';
@@ -22,10 +22,6 @@ const FormSlider = ({
                       survey,
                     }) => {
   // console.log('Rendering FormSlider...');
-
-  /* Data Hooks */
-
-  const {getChoicesByKey} = useForm();
 
   /* Local State */
 

@@ -9,7 +9,7 @@ import useStereonet from './useStereonet';
 import copyToClipboard from '../../shared/copyToClipboard';
 
 jest.mock('../../shared/copyToClipboard', () => jest.fn(() => Promise.resolve(true)));
-jest.mock('../form/useForm', () => () => ({getLabel: name => name}));
+jest.mock('../form/form.helpers', () => ({...jest.requireActual('../form/form.helpers'), getLabel: name => name}));
 
 // A measurement nobody rated must not be exported as the best quality
 describe('getStereonet quality', () => {

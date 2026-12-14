@@ -10,6 +10,7 @@ import {getIsFreehandDrawing} from '../../sketch/FreehandSketch';
 import {setSelectedSpot} from '../../spots/spots.slice';
 import useSpots from '../../spots/useSpots';
 import {MAP_MODES} from '../maps.constants';
+import {convertFeatureGeometryToImagePixels} from '../maps.helpers';
 import {setFreehandFeatureCoords} from '../maps.slice';
 import {
   getScreenExtent,
@@ -19,7 +20,6 @@ import {
 } from './editing.helpers';
 import useMapSnap from './useMapSnap';
 import useMapSymbology from '../symbology/useMapSymbology';
-import useMapCoords from '../view/useMapCoords';
 
 // Smallest geometry worth saving, in screen pixels. Below these the Spot is invisible on the map and can only be
 // reached from the Spots list. A line must span MIN_LINE_EXTENT_PIXELS in at least one dimension; a polygon must
@@ -37,7 +37,6 @@ const useMapDraw = ({applySelectingMode, mapMode, mapRef, onEndDrawPressed, sele
   const freehandVertexSpacing = useSelector(state => state.map.freehandVertexSpacing);
   const stratSection = useSelector(state => state.map.stratSection);
 
-  const {convertFeatureGeometryToImagePixels} = useMapCoords();
   const {snapCoord} = useMapSnap(mapRef);
   const {getSymbology} = useMapSymbology();
   const {createSpot} = useSpots();

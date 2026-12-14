@@ -27,6 +27,7 @@ import Compass from '../compass/Compass';
 import {setCompassMeasurementTypes} from '../compass/compass.slice';
 import compassStyles from '../compass/compass.styles';
 import Form from '../form/Form';
+import {getChoices, getRelevantFields, getSurvey, validateForm} from '../form/form.helpers';
 import FormikWrapper from '../form/FormikWrapper';
 import useForm from '../form/useForm';
 import {setActiveModal, setModalValues} from '../home/home.slice';
@@ -54,7 +55,7 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
   const spot = useSelector(state => state.spot.selectedSpot);
   const templates = useSelector(state => state.project.project?.templates) || {};
 
-  const {getChoices, getLabel, getRelevantFields, getSurvey, showErrors, validateForm} = useForm();
+  const {showErrors} = useForm();
   const {setPointAtCurrentLocation} = useMapLocation();
   const toast = useToast();
 
@@ -80,17 +81,14 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
 
   /* Derived Variables */
 
-  // Is an attitude already selected (like when adding an associated measurement to an already existing attitude)
-  const isSelectedAttitude = !isEmpty(selectedAttributes) && selectedAttributes?.length > 0;
-
-  // The shortcut makes its own Spot at the current location, where the Notebook is editing the Spot it is open on
-  const isShortcutMeasurement = activeModal === MODAL_KEYS.SHORTCUTS.MEASUREMENT;
-
   // Web has no Compass input and no toggle to leave Manual, so Manual is always on there whatever the preference
   // says. Everywhere else follow the shared user preference, so this toggle and the one in User Conventions stay in
   // sync, defaulting to Compass while it is unset.
   const isManualMeasurement = Platform.OS === 'web' || (defaultManualMeasurement ?? false);
-  const setIsManualMeasurement = value => dispatch(setUserData({default_manual_measurement: value}));
+  // Is an attitude already selected (like when adding an associated measurement to an already existing attitude)
+  const isSelectedAttitude = !isEmpty(selectedAttributes) && selectedAttributes?.length > 0;
+  // The shortcut makes its own Spot at the current location, where the Notebook is editing the Spot it is open on
+  const isShortcutMeasurement = activeModal === MODAL_KEYS.SHORTCUTS.MEASUREMENT;
 
   /* Side Effects */
 
@@ -186,14 +184,6 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
   };
 
   /* Logic Helpers */
-
-  // A measurement and each orientation associated with it are separate rows, so each is named for itself
-  const withDefaultLabel = measurement => ({
-    ...measurement,
-    label: measurement.label || getMeasurementTypeText(measurement, getLabel),
-    ...(measurement.associated_orientation
-      && {associated_orientation: measurement.associated_orientation.map(withDefaultLabel)}),
-  });
 
   const saveMeasurement = async () => {
     const typeKey = MEASUREMENT_TYPES[selectedTypeIndex]
@@ -318,6 +308,8 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
     }
   };
 
+  const setIsManualMeasurement = value => dispatch(setUserData({default_manual_measurement: value}));
+
   const setMeasurements = (data) => {
     const typeKey = MEASUREMENT_TYPES[selectedTypeIndex]
     && MEASUREMENT_TYPES[selectedTypeIndex].key === MEASUREMENT_KEYS.PLANAR_LINEAR ? MEASUREMENT_KEYS.PLANAR_LINEAR
@@ -351,6 +343,14 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
     return Object.entries(associatedErrors).reduce(
       (acc, [name, message]) => ({...acc, ['associated_orientation[0].' + name]: message}), errors);
   };
+
+  // A measurement and each orientation associated with it are separate rows, so each is named for itself
+  const withDefaultLabel = measurement => ({
+    ...measurement,
+    label: measurement.label || getMeasurementTypeText(measurement),
+    ...(measurement.associated_orientation
+      && {associated_orientation: measurement.associated_orientation.map(withDefaultLabel)}),
+  });
 
   /* Render Functions */
 

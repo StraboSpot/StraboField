@@ -4,7 +4,7 @@ import {useSelector} from 'react-redux';
 
 import {isEmpty, isEqual} from '../../../shared/helpers';
 import useMapFeatures from '../features/useMapFeatures';
-import useMapCoords from '../view/useMapCoords';
+import {convertImagePixelsToLatLong} from '../maps.helpers';
 
 // Owns the selected/not-selected Spots rendered on the map. The two setters partition Spots into those
 // buckets; the WhileEditing variant keeps the in-progress edit separate from the rest.
@@ -14,7 +14,6 @@ const useMapDisplayedSpots = () => {
   const currentImageBasemap = useSelector(state => state.map.currentImageBasemap);
   const stratSection = useSelector(state => state.map.stratSection);
 
-  const {convertImagePixelsToLatLong} = useMapCoords();
   const {getDisplayedSpots} = useMapFeatures();
 
   /* Local State */

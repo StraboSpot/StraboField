@@ -24,7 +24,7 @@ const useSampleModal = ({openSpotInNotebook, setIsWarningModalVisible, zoomToCur
   const preferences = useSelector(state => state.project.project?.preferences) || {};
   const spot = useSelector(state => state.spot.selectedSpot);
 
-  const {getLabel, getLabels, submitAndShowErrors} = useForm();
+  const {submitAndShowErrors} = useForm();
 
   const {setPointAtCurrentLocation} = useMapLocation();
   const {createRichSample} = useSamples();
@@ -109,8 +109,7 @@ const useSampleModal = ({openSpotInNotebook, setIsWarningModalVisible, zoomToCur
       // The values the survey validates and cleans, rather than what is sitting in the inputs: numbers converted
       // from text, text trimmed, and the fields a choice has made irrelevant left out of the sample
       const {values} = await submitAndShowErrors(formRefCurrent);
-      const sampleValues = resolveLabelOnSave(
-        {pageKey: PAGE_KEYS.SAMPLES, values: values, getLabel: getLabel, getLabels: getLabels});
+      const sampleValues = resolveLabelOnSave({pageKey: PAGE_KEYS.SAMPLES, values: values});
       const date = new Date().toISOString();
       const newId = getNewId();
       const newSample = {

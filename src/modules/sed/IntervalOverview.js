@@ -3,7 +3,7 @@ import React from 'react';
 import {ListItem} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
-import useSed from './useSed';
+import {getIntervalTitle} from './sed.helpers';
 import commonStyles from '../../shared/common.styles';
 import {setNotebookPageVisible} from '../notebook-panel/notebook.slice';
 
@@ -13,8 +13,6 @@ const IntervalOverview = ({page}) => {
   const dispatch = useDispatch();
   const character = useSelector(state => state.spot.selectedSpot.properties.sed?.character) || '';
   const interval = useSelector(state => state.spot.selectedSpot.properties.sed?.interval) || {};
-
-  const {getIntervalTitle} = useSed();
 
   /* View */
 

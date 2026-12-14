@@ -7,9 +7,9 @@ import {PROJECT_DESCRIPTION_FORM_NAME} from './project.constants';
 import {updatedProject} from './projects.slice';
 import alert from '../../shared/ui/alert';
 import Form from '../form/Form';
+import {getLabel, hasErrors, validateForm} from '../form/form.helpers';
 import FormFlatList from '../form/FormFlatList';
 import FormikWrapper from '../form/FormikWrapper';
-import useForm from '../form/useForm';
 
 let timeout;
 
@@ -19,7 +19,6 @@ const ProjectDescription = () => {
   const dispatch = useDispatch();
   const project = useSelector(state => state.project.project);
 
-  const {getLabel, hasErrors, validateForm} = useForm();
   const toast = useToast();
 
   /* Local State */
@@ -46,19 +45,6 @@ const ProjectDescription = () => {
     };
   }, []);
 
-  /* Event Handlers */
-
-  const setFieldValueAndSaveAfterPause = async (name, value) => {
-    await descriptionFormRef.current.setFieldValue(name, value);
-    console.log('updated field value');
-
-    // Wait 2000 milliseconds (2 seconds) from last change before saving
-    if (timeout) clearTimeout(timeout);
-    timeout = setTimeout(async () => {
-      if (!hasErrors(descriptionFormRef.current)) await saveForm(descriptionFormRef.current);
-    }, 2000);
-  };
-
   /* Logic Helpers */
 
   // Every change is written as it is made, so confirm the visit once on the way out rather than field by field
@@ -78,6 +64,17 @@ const ProjectDescription = () => {
     console.log('Saving project description to Project ...', updatedValues);
     dispatch(updatedProject({field: 'description', value: updatedValues}));
     hasSavedRef.current = true;
+  };
+
+  const setFieldValueAndSaveAfterPause = async (name, value) => {
+    await descriptionFormRef.current.setFieldValue(name, value);
+    console.log('updated field value');
+
+    // Wait 2000 milliseconds (2 seconds) from last change before saving
+    if (timeout) clearTimeout(timeout);
+    timeout = setTimeout(async () => {
+      if (!hasErrors(descriptionFormRef.current)) await saveForm(descriptionFormRef.current);
+    }, 2000);
   };
 
   const showErrors = (descriptionCurrent) => {

@@ -1,13 +1,9 @@
 import React from 'react';
 
 import AvatarWrapper from './AvatarWrapper';
-import useSpots from '../../../modules/spots/useSpots';
+import {getSampleSpotIconSource, getSpotGeometryIconSource} from '../../../modules/spots/spots.helpers';
 
 const SpotGeometryAvatar = ({spot}) => {
-  /* Data Hooks */
-
-  const {getSampleSpotIconSource, getSpotGeometryIconSource} = useSpots();
-
   /* View */
 
   return (

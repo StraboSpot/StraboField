@@ -6,9 +6,9 @@ import {useDispatch, useSelector} from 'react-redux';
 import {isEmpty} from '../../../shared/helpers';
 import useSpots from '../../spots/useSpots';
 import {MAP_MODES} from '../maps.constants';
+import {isDrawMode} from '../maps.helpers';
 import {clearedIntervalDragState, setIntervalDragTargetSlot, setVertexEndCoords} from '../maps.slice';
 import useStratSectionCalculations from '../strat-section/useStratSectionCalculations';
-import useMap from '../useMap';
 
 const SNAP_HIT_BUFFER = 12; // pixels
 
@@ -19,7 +19,6 @@ const useMapMouseActions = ({editFeatureVertex, mapRef, mapMode}) => {
   const intervalDragState = useSelector(state => state.map.intervalDragState);
   const selectedSpot = useSelector(state => state.spot.selectedSpot);
 
-  const {isDrawMode} = useMap();
   const {reorderInterval} = useStratSectionCalculations();
   const {getSpotById} = useSpots();
 
