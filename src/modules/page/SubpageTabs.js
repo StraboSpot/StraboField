@@ -6,16 +6,12 @@ import {ButtonGroup} from '@rn-vui/base';
 import {toTitleCase} from '../../shared/helpers';
 import {PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE, WARNING_COLOR} from '../../shared/styles.constants';
 import TruncatedText from '../../shared/ui/TruncatedText';
-import useForm from '../form/useForm';
+import {getSurvey} from '../form/form.helpers';
 
 // The tabs of a feature edited across several subpages. The field in error is not always on the tab being shown -
 // choosing a siliciclastic type on Lithology asks for a grain size over on Texture - so each tab holding one is
 // marked as the place to go and fix it.
 const SubpageTabs = ({formCategory, invalidFields = [], onPress, selectedIndex, subpageKeys}) => {
-  /* Data Hooks */
-
-  const {getSurvey} = useForm();
-
   /* Render Functions */
 
   // The asterisk sits beside the label, not inside it, so truncating a long label cannot cut the mark off

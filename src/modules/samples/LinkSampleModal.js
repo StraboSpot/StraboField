@@ -29,7 +29,7 @@ import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import ListQueryBar from '../../shared/ui/query/ListQueryBar';
 import ConnectionRequiredMessage from '../../shared/ui/text/ConnectionRequiredMessage';
 import {LABEL_DICTIONARY} from '../form/form.constants';
-import useForm from '../form/useForm';
+import {getLabel} from '../form/form.helpers';
 import useMicro from '../micro/useMicro';
 import useSpots from '../spots/useSpots';
 import useUserProfile from '../user/useUserProfile';
@@ -40,33 +40,31 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
   const {isConnected, isInternetReachable} = useSelector(state => state.connections.isOnline);
   const selectedSpot = useSelector(state => state.spot.selectedSpot);
   const spots = useSelector(state => state.spot.spots);
-
-  const {getMySamples, getStraboSample} = useServerRequests();
-  const {getLabel} = useForm();
   const {downloadMicroProjectIfMissingOrOutdated} = useMicro();
   const {getSelectedSample, getSelectedSampleGeometry, linkSample} = useSamples();
+  const {getMySamples, getStraboSample} = useServerRequests();
   const {isSpotReadOnly} = useSpots();
-  const {getStraboUserId} = useUserProfile();
   const toast = useToast();
+  const {getStraboUserId} = useUserProfile();
 
   /* Local State */
 
   const [errorMessage, setErrorMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [samples, setSamples] = useState([]);
-  const [searchText, setSearchText] = useState('');
   // The StraboSamples keys whose values are taken over the Field sample's, picked while reviewing
   const [keysToTake, setKeysToTake] = useState([]);
+  const [samples, setSamples] = useState([]);
   // A picked sample held for review, until the user has seen any warnings and picked between the values that differ
   const [sampleToReview, setSampleToReview] = useState(null);
+  const [searchText, setSearchText] = useState('');
 
   /* Derived Variables */
 
-  const isOnline = isConnected && isInternetReachable;
   const fieldSample = getSelectedSample() ?? {};
   const searchTextLowerCase = searchText.trim().toLowerCase();
   const filteredSamples = isEmpty(searchTextLowerCase) ? samples
     : samples.filter(sample => sample.name?.toLowerCase().includes(searchTextLowerCase));
+  const isOnline = isConnected && isInternetReachable;
   const isReviewing = !isLoading && !isEmpty(sampleToReview);
 
   /* Side Effects */
@@ -201,6 +199,42 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
 
   /* Render Functions */
 
+  const renderContent = () => {
+    if (!isOnline) return <ConnectionRequiredMessage actionText={'link a sample'} isInternetRequired/>;
+    if (isLoading) return <Loading isLoading style={{position: 'relative', flex: 1}}/>;
+    if (sampleToReview) return renderReview();
+    return (
+      <>
+        <View style={sampleStyles.infoCallout}>
+          <Icon color={PRIMARY_ACCENT_COLOR} name={'information-circle-outline'} size={22} type={'ionicon'}/>
+          <Text style={sampleStyles.infoCalloutText}>
+            Linking connects this StraboField sample to one of your StraboSamples samples, so it is shared with the
+            same sample in <Text style={sampleStyles.infoCalloutEmphasis}>StraboMicro</Text> and/or{' '}
+            <Text style={sampleStyles.infoCalloutEmphasis}>StraboExperimental</Text>.
+          </Text>
+        </View>
+        <ListQueryBar onSearchChange={setSearchText} searchValue={searchText}/>
+        {errorMessage ? <Text style={commonStyles.importantText}>{errorMessage}</Text> : null}
+        {!isEmpty(filteredSamples) && (
+          <View style={sampleStyles.linkSampleHeader}>
+            <Text style={[sampleStyles.linkSampleHeaderText, sampleStyles.linkSampleName]}>Sample Name</Text>
+            <Text style={sampleStyles.linkSampleHeaderText}>Last Updated</Text>
+          </View>
+        )}
+        <FlatList
+          ItemSeparatorComponent={FlatListItemSeparator}
+          ListEmptyComponent={errorMessage ? null
+            :            <ListEmptyText text={isEmpty(searchTextLowerCase) ? 'No Samples found' : 'No Samples match your search'}/>}
+          data={filteredSamples}
+          // id may be numeric or a UUID, so it is always kept as a string
+          keyExtractor={item => getStraboSamplesId(item)}
+          keyboardShouldPersistTaps={'handled'}
+          renderItem={renderSampleItem}
+        />
+      </>
+    );
+  };
+
   const renderDifference = ({fieldValue, key, strabosamplesValue}) => {
     const isTaking = keysToTake.includes(key);
     return (
@@ -239,42 +273,6 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
       </Pressable>
     </ScrollView>
   );
-
-  const renderContent = () => {
-    if (!isOnline) return <ConnectionRequiredMessage actionText={'link a sample'} isInternetRequired/>;
-    if (isLoading) return <Loading isLoading style={{position: 'relative', flex: 1}}/>;
-    if (sampleToReview) return renderReview();
-    return (
-      <>
-        <View style={sampleStyles.infoCallout}>
-          <Icon color={PRIMARY_ACCENT_COLOR} name={'information-circle-outline'} size={22} type={'ionicon'}/>
-          <Text style={sampleStyles.infoCalloutText}>
-            Linking connects this StraboField sample to one of your StraboSamples samples, so it is shared with the
-            same sample in <Text style={sampleStyles.infoCalloutEmphasis}>StraboMicro</Text> and/or{' '}
-            <Text style={sampleStyles.infoCalloutEmphasis}>StraboExperimental</Text>.
-          </Text>
-        </View>
-        <ListQueryBar onSearchChange={setSearchText} searchValue={searchText}/>
-        {errorMessage ? <Text style={commonStyles.importantText}>{errorMessage}</Text> : null}
-        {!isEmpty(filteredSamples) && (
-          <View style={sampleStyles.linkSampleHeader}>
-            <Text style={[sampleStyles.linkSampleHeaderText, sampleStyles.linkSampleName]}>Sample Name</Text>
-            <Text style={sampleStyles.linkSampleHeaderText}>Last Updated</Text>
-          </View>
-        )}
-        <FlatList
-          ItemSeparatorComponent={FlatListItemSeparator}
-          ListEmptyComponent={errorMessage ? null
-            :            <ListEmptyText text={isEmpty(searchTextLowerCase) ? 'No Samples found' : 'No Samples match your search'}/>}
-          data={filteredSamples}
-          // id may be numeric or a UUID, so it is always kept as a string
-          keyExtractor={item => getStraboSamplesId(item)}
-          keyboardShouldPersistTaps={'handled'}
-          renderItem={renderSampleItem}
-        />
-      </>
-    );
-  };
 
   const renderSampleItem = ({item}) => {
     // moment() of nothing is now, so a sample without a date shows none

@@ -11,7 +11,7 @@ import {getNewUUID} from '../../shared/helpers';
 import ClearButton from '../../shared/ui/buttons/ClearButton';
 import FlatListItemSeparator from '../../shared/ui/FlatListItemSeparator';
 import ListEmptyText from '../../shared/ui/ListEmptyText';
-import useForm from '../form/useForm';
+import {getSiblingSurvey} from '../form/form.helpers';
 import FeatureDetail from '../page/FeatureDetail';
 import FeatureListItem from '../page/FeatureListItem';
 import PageHeader from '../page/PageHeader';
@@ -26,7 +26,6 @@ const TephraPage = ({isReadOnly, page}) => {
   const spot = useSelector(state => state.spot.selectedSpot);
 
   const {closeDetailView, isDetailView, openDetailView, selectedFeature} = useFeatureDetailView();
-  const {getSiblingSurvey} = useForm();
 
   /* Local State */
 

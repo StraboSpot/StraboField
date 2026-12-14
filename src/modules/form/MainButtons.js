@@ -3,9 +3,8 @@ import {Text, View} from 'react-native';
 
 import {Button} from '@rn-vui/base';
 
-import {isRequired} from './form.helpers';
+import {getLabel, getLabels, getSurvey, isRequired} from './form.helpers';
 import formStyles from './form.styles';
-import useForm from './useForm';
 import {truncateText} from '../../shared/helpers';
 import {PRIMARY_ACCENT_COLOR, SECONDARY_BACKGROUND_COLOR} from '../../shared/styles.constants';
 
@@ -16,10 +15,6 @@ const MainButtons = ({
                        setChoicesViewKey,
                        subkey,
                      }) => {
-  /* Data Hooks */
-
-  const {getLabel, getLabels, getSurvey} = useForm();
-
   /* Derived Variables */
 
   // A subkey'd form edits one nested object, e.g. associated_orientation[0], so the button shows that object's

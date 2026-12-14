@@ -6,14 +6,12 @@ import {useSelector} from 'react-redux';
 import {MEASUREMENT_KEYS} from './measurements.constants';
 import {getMeasurementTypeText, isPlanarType} from './measurements.helpers';
 import {isEmpty, padWithLeadingZeros} from '../../shared/helpers';
-import useForm from '../form/useForm';
 
 const MeasurementLabel = ({isDetail, item}) => {
   /* Data Hooks */
 
   const measurementConvention = useSelector(state => state.user?.measurement_convention);
 
-  const {getLabel} = useForm();
 
   /* Logic Helpers */
 
@@ -39,7 +37,7 @@ const MeasurementLabel = ({isDetail, item}) => {
 
   // The orientation numbers are always read off the measurement, so they keep following the measurement
   // convention setting; a label only ever stands in for the descriptive half
-  const getTypeText = measurement => measurement.label || getMeasurementTypeText(measurement, getLabel);
+  const getTypeText = measurement => measurement.label || getMeasurementTypeText(measurement);
 
   /* View */
 

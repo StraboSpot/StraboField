@@ -17,6 +17,7 @@ import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import overlayStyles from '../../shared/ui/modals/overlay.styles';
 import {setOrientationFieldValue} from '../compass/compass.helpers';
 import Form from '../form/Form';
+import {getSurvey, validateForm} from '../form/form.helpers';
 import FormFlatList from '../form/FormFlatList';
 import FormikWrapper from '../form/FormikWrapper';
 import useForm from '../form/useForm';
@@ -66,21 +67,27 @@ const FeatureDetail = ({
                          }) => {
   /* Data Hooks */
 
+  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
+
   const dispatch = useDispatch();
   const selectedAttributes = useSelector(state => state.spot.selectedAttributes);
   const spot = useSelector(state => state.spot.selectedSpot);
-  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
 
-  const {getLabel, getLabels, getSurvey, showErrors, submitAndShowErrors, validateForm} = useForm();
+  const {showErrors, submitAndShowErrors} = useForm();
   const {deletePetFeature, savePetFeature} = usePetrology();
+  // Save on the way out is this page's Save, held for the same reasons, so a value that needs fixing keeps the page
+  // open to fix it. A template (saveTemplate given) registers with TemplatesPicker's gate instead.
+  const formRef = useRef(null);
   const {deleteSedFeature, saveSedBedFeature, saveSedFeature, setSedFieldValue} = useSed();
   const {checkSampleName} = useSpots();
   const {deleteFeatureTags} = useTags();
   const toast = useToast();
-
-  // Save on the way out is this page's Save, held for the same reasons, so a value that needs fixing keeps the page
-  // open to fix it. A template (saveTemplate given) registers with TemplatesPicker's gate instead.
-  const formRef = useRef(null);
+  const pageKey = page.key === PAGE_KEYS.FABRICS && selectedFeature.type === 'fabric' ? '_3d_structures'
+    : page.key === PAGE_KEYS.ROCK_TYPE_SEDIMENTARY ? PAGE_KEYS.LITHOLOGIES : page.key;
+  const title = groupKey === 'pet' && pageKey === PAGE_KEYS.ROCK_TYPE_IGNEOUS
+  && !selectedFeature.rock_type && selectedFeature.igneous_rock_class
+    ? toTitleCase(selectedFeature.igneous_rock_class.replace('_', ' ') + ' Rock')
+    : page.label_singular || toTitleCase(page.label).slice(0, -1);
   const {
     hasUnsavedChanges,
     isFormDirty,
@@ -99,33 +106,27 @@ const FeatureDetail = ({
 
   // The selection as this view last showed it, which is all it may drop as it closes
   const selectedAttributesRef = useRef(selectedAttributes);
-  selectedAttributesRef.current = selectedAttributes;
 
   const [initialValues, setInitialValues] = useState(selectedFeature);
   const [isDeleteOverlayVisible, setIsDeleteOverlayVisible] = useState(false);
 
   /* Derived Variables */
 
-  const pageKey = page.key === PAGE_KEYS.FABRICS && selectedFeature.type === 'fabric' ? '_3d_structures'
-    : page.key === PAGE_KEYS.ROCK_TYPE_SEDIMENTARY ? PAGE_KEYS.LITHOLOGIES : page.key;
+  selectedAttributesRef.current = selectedAttributes;
   let pageData = pageKey === PAGE_KEYS.NOTES ? {} : [];
   if (spot && spot.properties) {
     if (spot.properties[groupKey] && spot.properties[groupKey][pageKey]) pageData = spot.properties[groupKey][pageKey];
     else if (spot.properties[pageKey]) pageData = spot.properties[pageKey];
   }
   const isTemplate = saveTemplate;
-  // A feature with nothing changed has nothing to save
-  const isFeatureUnchanged = !isFormDirty;
   // An upload brings a sample's changes to strabospot.org but not to SESAR, which the user sends it to from there
   const hasIGSN = pageKey === PAGE_KEYS.SAMPLES && !isTemplate && !!selectedFeature[SAMPLE_IGSN_KEY];
+  // A feature with nothing changed has nothing to save
+  const isFeatureUnchanged = !isFormDirty;
   // Pages whose form fills one orientation field in from another name the pairs it uses
   const orientationFields = page.key === PAGE_KEYS.THREE_D_STRUCTURES ? THREE_D_STRUCTURE_ORIENTATION_FIELDS
     : page.key === PAGE_KEYS.EARTHQUAKES ? EARTHQUAKE_ORIENTATION_FIELDS
       : undefined;
-  const title = groupKey === 'pet' && pageKey === PAGE_KEYS.ROCK_TYPE_IGNEOUS
-  && !selectedFeature.rock_type && selectedFeature.igneous_rock_class
-    ? toTitleCase(selectedFeature.igneous_rock_class.replace('_', ' ') + ' Rock')
-    : page.label_singular || toTitleCase(page.label).slice(0, -1);
 
   /* Side Effects */
 
@@ -209,6 +210,24 @@ const FeatureDetail = ({
     return formName;
   };
 
+  const getIsDisabled = fieldName => isReadOnly || fieldName === SAMPLE_IGSN_KEY;
+
+  // The values the open form would save, for a caller that is about to write them somewhere itself. The samples
+  // footer converts a sample to a rich sample while this form is open (NotebookFooter) and puts these values in
+  // the new sample. They are deliberately not written to this Spot on the way: the conversion replaces the
+  // sample here with nothing but its id a moment later, so saving first only adds a write that is immediately
+  // undone - and on web every write is an upload, of a Spot that is already about to change again.
+  // Refuses the same way a save would, alerting and throwing, so a caller cannot carry a bad value forward.
+  const getOpenFeatureValues = async () => {
+    const formCurrent = formRef.current;
+    if (isReadOnly || isTemplate || !formCurrent?.dirty) return undefined;
+    const errors = await formCurrent.validateForm();
+    const values = showErrors({...formCurrent, errors: errors});
+    // Marks these values as dealt with, so leaving the page does not go on to ask about them
+    markSaved();
+    return values;
+  };
+
   // A lithology in an interval mapped on a strat section has to answer fields its survey marks optional, which a
   // survey rule cannot express because it turns on the Spot rather than the form. The lithology is one record
   // across its tabs, so all of them hold Save until it is complete, while each tab marks the fields it shows.
@@ -217,32 +236,17 @@ const FeatureDetail = ({
     return getRequiredLithologyKeys(values, spot);
   };
 
-  const getIsDisabled = fieldName => isReadOnly || fieldName === SAMPLE_IGSN_KEY;
-
-  // Fields a feature requires beyond its survey are checked with it, so they hold Save the same way
-  const validateFeature = (formName, values) => {
-    const {errors} = validateForm({formName: formName, values: values});
-    // Every tab edits the same record, so a field left unanswered on another tab holds Save just as one here
-    // does, and SubpageTabs marks the tab holding it. Errors only - what a save writes is still cleaned by the
-    // survey of the tab being shown, which is also the reading that wins for a field both tabs define.
-    const siblingErrors = siblingSurvey ? validateForm({survey: siblingSurvey, values: values}).errors : {};
-    const templateErrors = isTemplate ? validateTemplateName(values) : {};
-    return getRequiredFields(values).reduce((acc, key) => (isEmpty(values[key]) ? {...acc, [key]: 'Required'} : acc),
-      {...siblingErrors, ...errors, ...templateErrors});
-  };
-
   const saveButtonOnPress = () => {
     isTemplate ? saveTemplateForm(formRef.current) : saveForm(formRef.current);
   };
 
-  const saveFeature = async (formCurrent) => {
+  async function saveFeature(formCurrent) {
     try {
       const {errors, values} = await submitAndShowErrors(formRef.current || formCurrent);
       // page.key rather than pageKey: a deprecated fabric is stored with the 3D structures but is still titled
       // as a fabric
       const editedFeatureData = resolveLabelOnSave(
-        {pageKey: page.key, previousFeature: selectedFeature, values: values, getLabel: getLabel,
-          getLabels: getLabels});
+        {pageKey: page.key, previousFeature: selectedFeature, values: values});
       console.log('Saving', page.label, 'data', editedFeatureData, 'to Spot', pageData);
       let editedPageData = pageData ? JSON.parse(JSON.stringify(pageData)) : [];
       const i = editedPageData.findIndex(f => f.id === editedFeatureData.id);
@@ -265,26 +269,10 @@ const FeatureDetail = ({
       console.error('Error saving', pageKey, err);
       throw err;
     }
-  };
-
-  // The values the open form would save, for a caller that is about to write them somewhere itself. The samples
-  // footer converts a sample to a rich sample while this form is open (NotebookFooter) and puts these values in
-  // the new sample. They are deliberately not written to this Spot on the way: the conversion replaces the
-  // sample here with nothing but its id a moment later, so saving first only adds a write that is immediately
-  // undone - and on web every write is an upload, of a Spot that is already about to change again.
-  // Refuses the same way a save would, alerting and throwing, so a caller cannot carry a bad value forward.
-  const getOpenFeatureValues = async () => {
-    const formCurrent = formRef.current;
-    if (isReadOnly || isTemplate || !formCurrent?.dirty) return undefined;
-    const errors = await formCurrent.validateForm();
-    const values = showErrors({...formCurrent, errors: errors});
-    // Marks these values as dealt with, so leaving the page does not go on to ask about them
-    markSaved();
-    return values;
-  };
+  }
 
   // Resolves whether the changes were saved
-  const saveForm = async (formCurrent) => {
+  async function saveForm(formCurrent) {
     try {
       console.log('Saving form...', formCurrent);
       let errors;
@@ -310,7 +298,7 @@ const FeatureDetail = ({
       console.error('ERROR saving form', err);
       return false;
     }
-  };
+  }
 
   // Save the open form in place for a parent-owned action that needs the stored record up to date before it goes on
   // (see NotebookMenu's Link Sample), resolving whether it was saved
@@ -329,18 +317,24 @@ const FeatureDetail = ({
   };
 
   // Always resolves true for the gate, which already holds Save while the form has errors
-  const saveTemplateForm = async (formCurrent) => {
+  async function saveTemplateForm(formCurrent) {
     const {values: formValues} = await submitAndShowErrors(formRef.current || formCurrent);
     markSaved();
     saveTemplate(formValues);
     return true;
-  };
-
-  // Expose the values to a parent-owned button that carries this form's edits somewhere (see NotebookFooter)
-  if (registerGetValues) registerGetValues.current = getOpenFeatureValues;
-  if (registerSaveChanges && !isReadOnly) {
-    registerSaveChanges.current = {getHasUnsavedChanges: hasUnsavedChanges, saveChanges: saveOpenChanges};
   }
+
+  // Fields a feature requires beyond its survey are checked with it, so they hold Save the same way
+  const validateFeature = (formName, values) => {
+    const {errors} = validateForm({formName: formName, values: values});
+    // Every tab edits the same record, so a field left unanswered on another tab holds Save just as one here
+    // does, and SubpageTabs marks the tab holding it. Errors only - what a save writes is still cleaned by the
+    // survey of the tab being shown, which is also the reading that wins for a field both tabs define.
+    const siblingErrors = siblingSurvey ? validateForm({survey: siblingSurvey, values: values}).errors : {};
+    const templateErrors = isTemplate ? validateTemplateName(values) : {};
+    return getRequiredFields(values).reduce((acc, key) => (isEmpty(values[key]) ? {...acc, [key]: 'Required'} : acc),
+      {...siblingErrors, ...errors, ...templateErrors});
+  };
 
   /* Render Functions */
 
@@ -398,6 +392,12 @@ const FeatureDetail = ({
   };
 
   /* View */
+
+  // Expose the values to a parent-owned button that carries this form's edits somewhere (see NotebookFooter)
+  if (registerGetValues) registerGetValues.current = getOpenFeatureValues;
+  if (registerSaveChanges && !isReadOnly) {
+    registerSaveChanges.current = {getHasUnsavedChanges: hasUnsavedChanges, saveChanges: saveOpenChanges};
+  }
 
   return (
     <>

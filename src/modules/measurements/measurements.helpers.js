@@ -1,5 +1,6 @@
 import {FIRST_ORDER_CLASS_FIELDS, MEASUREMENT_KEYS, SECOND_ORDER_CLASS_FIELDS} from './measurements.constants';
 import {isEmpty, toTitleCase} from '../../shared/helpers';
+import {getLabel} from '../form/form.helpers';
 
 export const equalsIgnoreOrder = (a, b) => {
   if (a.length !== b.length) return false;
@@ -30,8 +31,7 @@ export const getMeasurementsInSectionOrder = orientationData => Object.values(
 
 // The descriptive half of a measurement's title - what kind of feature it is, without the orientation numbers,
 // which are read off the measurement at render time so they follow the user's measurement convention.
-// getLabel is passed in because a plain helper cannot call useForm.
-export const getMeasurementTypeText = (measurement, getLabel) => {
+export const getMeasurementTypeText = (measurement) => {
   const firstOrderClass = FIRST_ORDER_CLASS_FIELDS.find(firstOrderClassField => measurement[firstOrderClassField]);
   const secondOrderClass = SECOND_ORDER_CLASS_FIELDS.find(
     secondOrderClassField => measurement[secondOrderClassField]);

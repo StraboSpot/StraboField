@@ -13,7 +13,7 @@ import useSamples from './useSamples';
 import commonStyles from '../../shared/common.styles';
 import {truncateText} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
-import useForm from '../form/useForm';
+import {getLabel, getSurvey} from '../form/form.helpers';
 import {setNotebookPageVisible} from '../notebook-panel/notebook.slice';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
 import UploadModal from '../project/backup/UploadModal';
@@ -28,7 +28,6 @@ const SampleDetailOverview = () => {
   const spot = useSelector(state => state.spot.selectedSpot);
 
   const {closeUploadModal, isUploadAutoStart, isUploadModalVisible, startUploadFromStatus} = useBackupUpload();
-  const {getLabel, getSurvey} = useForm();
   const {
     closeLinkSampleModal,
     isLinkOrUnlinkDisabled,
@@ -42,10 +41,6 @@ const SampleDetailOverview = () => {
   /* Derived Variables */
 
   const sampleValues = spot.properties?.samples?.[0];
-  const sampleIGSN = sampleValues?.[SAMPLE_IGSN_KEY];
-  const isReadOnly = isSpotReadOnly(spot);
-  // Viewing an existing IGSN is fine read-only; getting one would change the sample
-  const isGetIGSNHidden = !sampleIGSN && isReadOnly;
 
   let sampleDetail = JSON.parse(JSON.stringify(sampleValues ?? {}));
   delete sampleDetail.id;
@@ -62,13 +57,14 @@ const SampleDetailOverview = () => {
     if (key in sampleDetail) ordered[key] = sampleDetail[key];
     return ordered;
   }, {});
+  const isReadOnly = isSpotReadOnly(spot);
+  const sampleIGSN = sampleValues?.[SAMPLE_IGSN_KEY];
+  // Viewing an existing IGSN is fine read-only; getting one would change the sample
+  const isGetIGSNHidden = !sampleIGSN && isReadOnly;
 
   /* Event Handlers */
 
-  const onViewDetailPressed = () => {
-    dispatch(setSelectedAttributes(spot.properties?.samples?.length > 0 ? [spot.properties.samples[0]] : []));
-    dispatch(setNotebookPageVisible(PAGE_KEYS.SAMPLES));
-  };
+  const onIGSNPressed = () => openSamplePage(spot.properties.id, startUploadFromStatus);
 
   // Unlinking drops the Micro and Experimental data that came with the link, so it is confirmed
   const onUnlinkPressed = () => {
@@ -79,7 +75,10 @@ const SampleDetailOverview = () => {
     ]);
   };
 
-  const onIGSNPressed = () => openSamplePage(spot.properties.id, startUploadFromStatus);
+  const onViewDetailPressed = () => {
+    dispatch(setSelectedAttributes(spot.properties?.samples?.length > 0 ? [spot.properties.samples[0]] : []));
+    dispatch(setNotebookPageVisible(PAGE_KEYS.SAMPLES));
+  };
 
   /* Logic Helpers */
 

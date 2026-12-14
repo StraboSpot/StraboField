@@ -3,18 +3,14 @@ import {Text, View} from 'react-native';
 
 import {FOLD_GEOMETRY_KEYS, FOLD_ICONS} from './fold-geometry.constants';
 import IconButton from '../../../shared/ui/buttons/IconButton';
+import {getChoicesByKey, getRelevantFields} from '../../form/form.helpers';
 import formStyles from '../../form/form.styles';
-import useForm from '../../form/useForm';
 
 const FoldGeometryChoices = ({
                                choices,
                                formProps,
                                survey,
                              }) => {
-  /* Data Hooks */
-
-  const {getChoicesByKey, getRelevantFields} = useForm();
-
   /* Event Handlers */
 
   const onGeometryChoiceButtonPress = (key, value) => {

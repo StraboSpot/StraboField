@@ -8,7 +8,7 @@ import {
   GRAIN_SIZE_KEYS,
   LITHOLOGIES_KEYS,
 } from './stratSection.constants';
-import useForm from '../../form/useForm';
+import {getChoices, getChoicesByKey, getSurvey} from '../../form/form.helpers';
 import useSpots from '../../spots/useSpots';
 import useMapCoords from '../view/useMapCoords';
 
@@ -22,7 +22,6 @@ const useXAxis = (n) => {
 
   const stratSection = useSelector(state => state.map.stratSection);
 
-  const {getChoices, getChoicesByKey, getSurvey} = useForm();
   const {convertImagePixelsToLatLong} = useMapCoords();
   const {getAllIntervalSpotsOnStratSection} = useSpots();
 

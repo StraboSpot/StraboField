@@ -22,6 +22,7 @@ import {COMPASS_TOGGLE_BUTTONS} from '../compass/compass.constants';
 import {setOrientationFieldValue} from '../compass/compass.helpers';
 import {setCompassMeasurements, setCompassMeasurementTypes} from '../compass/compass.slice';
 import Form from '../form/Form';
+import {validateForm} from '../form/form.helpers';
 import FormFlatList from '../form/FormFlatList';
 import FormikWrapper from '../form/FormikWrapper';
 import useForm from '../form/useForm';
@@ -44,18 +45,19 @@ const MeasurementDetail = ({
                            }) => {
   /* Data Hooks */
 
+  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
+
   const dispatch = useDispatch();
   const compassMeasurements = useSelector(state => state.compass.measurements);
   const selectedAttributes = useSelector(state => state.spot.selectedAttributes);
   const spot = useSelector(state => state.spot.selectedSpot);
-  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
 
-  const {getLabel, getLabels, submitAndShowErrors, validateForm} = useForm();
+  const {submitAndShowErrors} = useForm();
   const {deleteMeasurements} = useMeasurements();
-  const toast = useToast();
 
   // A template (saveTemplate given) registers with TemplatesPicker's gate instead
   const formRef = useRef(null);
+  const toast = useToast();
   const {isFormDirty, isFormInvalid, markSaved, setIsFormDirty, setIsFormInvalid} = useUnsavedFormChanges({
     formRef: formRef,
     getMessage: () => (saveTemplate ? 'Your changes to this measurement template haven\'t been saved.'
@@ -68,13 +70,14 @@ const MeasurementDetail = ({
 
   // The selection as this view last showed it, which is all it may drop as it closes
   const selectedAttributesRef = useRef(selectedAttributes);
-  selectedAttributesRef.current = selectedAttributes;
 
   const [formName, setFormName] = useState([]);
   const [isAddingAssociatedMeasurementAfterSave, setIsAddingAssociatedMeasurementAfterSave] = useState(false);
   const [selectedMeasurement, setSelectedMeasurement] = useState(null);
 
   /* Derived Variables */
+
+  selectedAttributesRef.current = selectedAttributes;
 
   const isTemplate = saveTemplate;
   const selectedAttitude = selectedAttributes?.length > 0 ? JSON.parse(JSON.stringify(selectedAttributes[0]))
@@ -150,10 +153,6 @@ const MeasurementDetail = ({
     }
     else addAssociatedMeasurement();
   };
-
-  // Entering a strike fills in the dip direction and the reverse, and a rake the trend and plunge
-  const setFieldValueAndPairedOrientation = (name, value) => setOrientationFieldValue(formRef.current, name, value,
-    {selectedAttitude: selectedAttitude, selectedMeasurement: selectedMeasurement});
 
   // Confirm switch between Planar and Tabular Zone
   const onSwitchPlanarTabular = (i) => {
@@ -258,14 +257,14 @@ const MeasurementDetail = ({
 
   // What comes back says whether the save happened: a refusal has already alerted about the field it stopped on,
   // so the caller stays where it is for that to be fixed rather than carrying on.
-  const saveForm = async (formCurrent) => {
+  async function saveForm(formCurrent) {
     try {
       let {errors, values: formValues} = await submitAndShowErrors(formRef.current || formCurrent);
       // A bulk edit leaves the label out below, along with everything else that names one measurement rather
       // than the group, so only a single measurement is labeled here
       if (selectedAttributes.length === 1) {
         formValues = resolveLabelOnSave({pageKey: PAGE_KEYS.MEASUREMENTS,
-          previousFeature: selectedMeasurement, values: formValues, getLabel: getLabel, getLabels: getLabels});
+          previousFeature: selectedMeasurement, values: formValues});
       }
       console.log('Saving form data to Spot ...');
       let orientationDataCopy = JSON.parse(JSON.stringify(spot.properties.orientation_data));
@@ -315,7 +314,7 @@ const MeasurementDetail = ({
       console.error('Error submitting form.', err);
       return false;
     }
-  };
+  }
 
   // The effect on the selected attributes is what adds the measurement, and a save is what changes them, so the
   // flag has to be set before saving rather than after. A refused save never reaches that dispatch, so clear the
@@ -335,12 +334,16 @@ const MeasurementDetail = ({
   };
 
   // Always resolves true for the gate, which already holds Save while the form has errors
-  const saveTemplateForm = async (formCurrent) => {
+  async function saveTemplateForm(formCurrent) {
     const {values: formValues} = await submitAndShowErrors(formRef.current || formCurrent);
     markSaved();
     await saveTemplate(formValues);
     return true;
-  };
+  }
+
+  // Entering a strike fills in the dip direction and the reverse, and a rake the trend and plunge
+  const setFieldValueAndPairedOrientation = (name, value) => setOrientationFieldValue(formRef.current, name, value,
+    {selectedAttitude: selectedAttitude, selectedMeasurement: selectedMeasurement});
 
   // Switch between Planar and Tabular Zone
   const switchPlanarTabular = (type) => {

@@ -1,6 +1,6 @@
 import moment from 'moment';
 
-import {isNegativeAllowed} from '../src/modules/form/form.helpers';
+import {getErrorMessages, getLabel, isNegativeAllowed, validateForm} from '../src/modules/form/form.helpers';
 import useForm from '../src/modules/form/useForm';
 
 const PLANAR_FORM_NAME = ['measurement', 'planar_orientation'];
@@ -52,7 +52,6 @@ describe('showErrors', () => {
 });
 
 describe('validateForm', () => {
-  const {validateForm} = useForm();
 
   it('reports the constraint message for a value outside its range', () => {
     const {errors} = validateForm({formName: PLANAR_FORM_NAME, values: {strike: '400'}});
@@ -142,7 +141,6 @@ describe('isNegativeAllowed', () => {
 });
 
 describe('getLabel', () => {
-  const {getLabel} = useForm();
 
   afterEach(() => jest.restoreAllMocks());
 
@@ -162,7 +160,6 @@ describe('getLabel', () => {
 
 // The lines the save alerts and the unsaved changes prompt list a form's errors with
 describe('getErrorMessages', () => {
-  const {getErrorMessages} = useForm();
 
   it('names a survey field by its label', () => {
     expect(getErrorMessages({status: {formName: ['sed', 'texture']}, errors: {sand_grain_size: 'Required'}}))

@@ -12,6 +12,7 @@ import {deepObjectExtend, isEmpty} from '../../../shared/helpers';
 import alert from '../../../shared/ui/alert';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import Form from '../../form/Form';
+import {getLabel, getSurvey} from '../../form/form.helpers';
 import FormikWrapper from '../../form/FormikWrapper';
 import SelectInputField from '../../form/inputs/SelectInputField';
 import TextInputField from '../../form/inputs/TextInputField';
@@ -31,7 +32,7 @@ const AddIntervalModal = () => {
   const stratSection = useSelector(state => state.map.stratSection);
   const targetDatasetId = useSelector(state => state.project.targetDatasetId);
 
-  const {getLabel, getSurvey, submitAndShowErrors} = useForm();
+  const {submitAndShowErrors} = useForm();
   const {createSpot, getActiveIntervalSpotsOnStratSection} = useSpots();
   const {createInterval, isNegativeColumn, orderStratSectionIntervals} = useStratSection();
   const {moveIntervalToAfter} = useStratSectionCalculations();

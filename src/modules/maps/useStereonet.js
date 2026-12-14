@@ -3,7 +3,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import {STEREONET_HEADERS} from './maps.constants';
 import copyToClipboard from '../../shared/copyToClipboard';
 import {getTimeAndDateFromModifiedTimestamp, toTitleCase} from '../../shared/helpers';
-import useForm from '../form/useForm';
+import {getLabel} from '../form/form.helpers';
 import {openedMessageModal} from '../home/home.slice';
 import {FIRST_ORDER_CLASS_FIELDS, SECOND_ORDER_CLASS_FIELDS} from '../measurements/measurements.constants';
 
@@ -13,15 +13,14 @@ const useStereonet = () => {
   const dispatch = useDispatch();
   const userName = useSelector(state => state.user?.name);
 
-  const {getLabel} = useForm();
 
   /* Internal Functions */
 
-  // Report the copy result in the app's own modal rather than a native/browser alert.
-  const showResultModal = (title, message) => dispatch(openedMessageModal({message, title}));
-
   // Measurement label for a stored choice name, or '' if there's no value
   const getMeasurementChoiceLabel = name => (name ? getLabel(name, ['measurement']) : '');
+
+  // Report the copy result in the app's own modal rather than a native/browser alert.
+  const showResultModal = (title, message) => dispatch(openedMessageModal({message, title}));
 
   /* Exported Functions */
 

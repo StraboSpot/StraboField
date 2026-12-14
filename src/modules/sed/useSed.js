@@ -14,6 +14,7 @@ import {isLithologyRequiredForInterval, setSedFieldValue} from './sed.helpers';
 import useSedValidation from './useSedValidation';
 import {getNewUUID, isEmpty, roundToDecimalPlaces} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
+import {getLabel} from '../form/form.helpers';
 import useForm from '../form/useForm';
 import {clearedStratSection, setStratSection} from '../maps/maps.slice';
 import useStratSectionCalculations from '../maps/strat-section/useStratSectionCalculations';
@@ -28,7 +29,7 @@ const useSed = () => {
   const dispatch = useDispatch();
   const stratSection = useSelector(state => state.map.stratSection);
 
-  const {getLabel, getLabels, submitAndShowErrors} = useForm();
+  const {submitAndShowErrors} = useForm();
   const {validateSedData} = useSedValidation();
   const {getAllSpotsOnStratSection, getSpotWithThisStratSection, isStratInterval} = useSpots();
   const {moveSpotsUpOrDownByPixels, recalculateIntervalGeometry} = useStratSectionCalculations();
@@ -247,8 +248,7 @@ const useSed = () => {
       const {errors, values} = await submitAndShowErrors(formCurrent);
       // The shared bedding record is not a row in any list - the beds within it are - so it is not labeled
       const editedFeatureData = pageKey === PAGE_KEYS.BEDDING && !subKey ? values
-        : resolveLabelOnSave({pageKey: pageKey, previousFeature: previousFeature, values: values,
-          getLabel: getLabel, getLabels: getLabels});
+        : resolveLabelOnSave({pageKey: pageKey, previousFeature: previousFeature, values: values});
       let editedSpot = JSON.parse(JSON.stringify(spot));
       let editedSedData = editedSpot.properties.sed ? JSON.parse(JSON.stringify(editedSpot.properties.sed)) : {};
       if (subKey) {
@@ -314,7 +314,7 @@ const useSed = () => {
     if (!editedSedData[key] || !Array.isArray(editedSedData[key])) editedSedData[key] = [];
     activeTemplates.forEach((t) => {
       const feature = {...t.values, id: getNewUUID()};
-      feature.label = getDefaultLabel(key, feature, getLabel, getLabels);
+      feature.label = getDefaultLabel(key, feature);
       editedSedData[key].push(feature);
     });
     dispatch(editedSpotProperties({field: 'sed', value: editedSedData}));

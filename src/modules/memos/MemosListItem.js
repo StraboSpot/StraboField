@@ -8,7 +8,7 @@ import {replaceMemo} from './memos.helpers';
 import commonStyles from '../../shared/common.styles';
 import {isEmpty} from '../../shared/helpers';
 import {PRIMARY_TEXT_COLOR} from '../../shared/styles.constants';
-import useForm from '../form/useForm';
+import {getLabel} from '../form/form.helpers';
 import {updatedProject} from '../project/projects.slice';
 import useTags from '../tags/useTags';
 
@@ -28,7 +28,6 @@ const MemosListItem = ({
   const memos = useSelector(state => state.project.project?.reports) || [];
   const selectedSpots = useSelector(state => state.spot.intersectedSpotsForTagging);
 
-  const {getLabel} = useForm();
   const {getTagsAtSpot} = useTags();
 
   /* Local State */
@@ -37,12 +36,12 @@ const MemosListItem = ({
 
   /* Derived Variables */
 
-  const memoTypeLabel = memo.report_type ? getLabel(memo.report_type, MEMO_FORM_NAME) : 'No Type';
   // A caller with its own onChecked is picking memos for something and says which are checked. Without one the
   // list is the Add Spots to Memo flow, which checks a memo as it writes the Spots into it and is done with it
   const isChecked = onChecked ? !!isItemChecked : selectedMemos.includes(memo.id);
   // A picker's box stays put; the Add Spots to Memo list turns it into a chevron once the Spots are written
   const isShowCheckBox = isCheckedList && (!!onChecked || !isChecked);
+  const memoTypeLabel = memo.report_type ? getLabel(memo.report_type, MEMO_FORM_NAME) : 'No Type';
 
   /* Event Handlers */
 

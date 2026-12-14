@@ -14,9 +14,9 @@ import LittleSpacer from '../../../shared/ui/LittleSpacer';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import ChoiceButtons from '../../form/ChoiceButtons';
 import Form from '../../form/Form';
+import {getChoices, getRelevantFields, getSurvey} from '../../form/form.helpers';
 import FormikWrapper from '../../form/FormikWrapper';
 import MainButtons from '../../form/MainButtons';
-import useForm from '../../form/useForm';
 import {setActiveModal, setModalValues} from '../../home/home.slice';
 import {PAGE_KEYS} from '../../page/pageKeys.constants';
 import {getActiveTemplateList, getIsTemplateInUse} from '../../templates/templates.helpers';
@@ -32,7 +32,6 @@ const AddMineralModal = () => {
   const spot = useSelector(state => state.spot.selectedSpot);
   const templates = useSelector(state => state.project.project?.templates) || {};
 
-  const {getChoices, getRelevantFields, getSurvey} = useForm();
   const {savePetFeature, savePetFeatureValuesFromTemplates} = usePetrology();
 
   /* Local State */

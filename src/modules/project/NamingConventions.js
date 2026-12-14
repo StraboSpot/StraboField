@@ -6,9 +6,9 @@ import {useDispatch, useSelector} from 'react-redux';
 import {updatedProject} from './projects.slice';
 import {isEmpty} from '../../shared/helpers';
 import Form from '../form/Form';
+import {validateForm} from '../form/form.helpers';
 import FormFlatList from '../form/FormFlatList';
 import FormikWrapper from '../form/FormikWrapper';
-import useForm from '../form/useForm';
 
 const formName = ['settings', 'naming_conventions'];
 
@@ -18,7 +18,6 @@ const NamingConventions = () => {
   const dispatch = useDispatch();
   const preferences = useSelector(state => state.project.project?.preferences) || {};
 
-  const {validateForm} = useForm();
   const toast = useToast();
 
   /* Local State */
@@ -35,7 +34,7 @@ const NamingConventions = () => {
     };
   }, []);
 
-  /* Event Handlers */
+  /* Logic Helpers */
 
   // This form writes on every change, so an invalid value must not reach the project. Formik's values lag a render
   // behind the field just changed, so validate the change on top of them, put what it finds under the field, and

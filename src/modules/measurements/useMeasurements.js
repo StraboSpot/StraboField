@@ -4,7 +4,7 @@ import {MEASUREMENT_KEYS} from './measurements.constants';
 import {getNewUUID, isEmpty} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {COMPASS_TOGGLE_BUTTONS} from '../compass/compass.constants';
-import useForm from '../form/useForm';
+import {getLabel} from '../form/form.helpers';
 import {openFeatureInNotebook} from '../notebook-panel/notebook.helpers';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
 import {editedSpotProperties, setSelectedAttributes} from '../spots/spots.slice';
@@ -24,7 +24,6 @@ const useMeasurements = () => {
     state => getIsTemplateInUse(state.project.project?.templates, MEASUREMENT_TEMPLATE_KEY));
   const spot = useSelector(state => state.spot.selectedSpot);
 
-  const {getLabel} = useForm();
   const {deleteFeatureTags} = useTags();
 
   /* Internal Functions */

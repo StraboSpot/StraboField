@@ -1,5 +1,6 @@
 import {TRACE_SUB_TYPE_FIELDS} from './traceSurfaceFeature.constants';
 import {toTitleCase} from '../../shared/helpers';
+import {getLabel} from '../form/form.helpers';
 import {isLineSpot, isPolygonSpot} from '../spots/spots.helpers';
 
 // What the feature is called for this Spot: a trace on a line, a surface feature on a polygon
@@ -7,8 +8,7 @@ export const getTraceSurfaceFeatureLabel = spot => (isLineSpot(spot) ? 'Trace Fe
 
 // What a line or polygon Spot was mapped as: the type, followed by a trace's subtype, with the user's own text
 // standing in for Other. Nothing without a type, since the type is what makes the Spot a trace or surface feature.
-// getLabel is passed in because a plain helper cannot call useForm.
-export const getTraceSurfaceFeatureText = (spot, getLabel) => {
+export const getTraceSurfaceFeatureText = (spot) => {
   if (isLineSpot(spot)) {
     const trace = spot.properties.trace || {};
     if (!trace.trace_type) return undefined;

@@ -1,9 +1,10 @@
 import {ROCK_FIRST_ORDER_CLASS_FIELDS} from './rocks.constants';
 import {isEmpty, toTitleCase} from '../../../shared/helpers';
+import {getLabel, getLabels} from '../../form/form.helpers';
 
 // Build a rock's title from whichever first-order class fields are filled in, falling back to the rock type's own
-// label when none are. getLabel and getLabels are passed in because a plain helper cannot call useForm.
-export const getPetRockTitle = (rock, type, getLabel, getLabels) => {
+// label when none are
+export const getPetRockTitle = (rock, type) => {
   const formName = type === 'igneous' ? ['pet', rock.igneous_rock_class] : ['pet', type];
   const labelsArr = ROCK_FIRST_ORDER_CLASS_FIELDS[type].reduce((acc, fieldName) => {
     if (rock[fieldName]) {

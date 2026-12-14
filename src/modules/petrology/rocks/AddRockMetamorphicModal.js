@@ -9,16 +9,15 @@ import {PRIMARY_ACCENT_COLOR, SECONDARY_BACKGROUND_COLOR} from '../../../shared/
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import {useWindowSize} from '../../../shared/ui/useWindowSize';
 import Form from '../../form/Form';
+import {getLabel} from '../../form/form.helpers';
 import formStyles from '../../form/form.styles';
 import MainButtons from '../../form/MainButtons';
-import useForm from '../../form/useForm';
 
 const {firstKeys, secondKeys, thirdKeys, fourthKeys, lastKeys} = ADD_ROCK_KEYS.metamorphic;
 
 const AddRockMetamorphicModal = ({formName, formProps, setChoicesViewKey, survey}) => {
   /* Data Hooks */
 
-  const {getLabel} = useForm();
   const {width} = useWindowSize();
 
   /* Local State */

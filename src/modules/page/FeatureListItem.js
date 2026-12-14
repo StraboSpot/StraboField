@@ -6,7 +6,7 @@ import {getFeatureTitle} from './featureLabels.helpers';
 import {PAGE_KEYS} from './pageKeys.constants';
 import commonStyles from '../../shared/common.styles';
 import {MEDIUMGREY} from '../../shared/styles.constants';
-import useForm from '../form/useForm';
+import {getLabel} from '../form/form.helpers';
 import useSed from '../sed/useSed';
 
 const FeatureListItem = ({
@@ -19,7 +19,6 @@ const FeatureListItem = ({
                        }) => {
   /* Data Hooks */
 
-  const {getLabel, getLabels} = useForm();
   const {getStratSectionTitle} = useSed();
 
   /* Logic Helpers */
@@ -28,7 +27,7 @@ const FeatureListItem = ({
   // to the list rather than to the item, which is why they are added here and never stored - deleting a row would
   // strand them otherwise.
   const getTitle = () => {
-    const title = getFeatureTitle(page.key, item, getLabel, getLabels);
+    const title = getFeatureTitle(page.key, item);
     switch (page.key) {
       case PAGE_KEYS.MINERALS:
       case PAGE_KEYS.REACTIONS:

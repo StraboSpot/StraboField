@@ -13,7 +13,6 @@ import {MEDIUM_TEXT_SIZE, PRIMARY_TEXT_COLOR, SMALL_SCREEN} from '../../../share
 import ClearButton from '../../../shared/ui/buttons/ClearButton';
 import IconButton from '../../../shared/ui/buttons/IconButton';
 import TextInput from '../../../shared/ui/TextInput';
-import useForm from '../../form/useForm';
 import {openedMessageModal} from '../../home/home.slice';
 import {MAIN_MENU_ITEMS} from '../../main-menu-panel/mainMenu.constants';
 import {setMenuSelectionPage, setSidePanelVisible} from '../../main-menu-panel/mainMenuPanel.slice';
@@ -49,7 +48,6 @@ const NotebookHeader = ({
   const selectedAttributes = useSelector(state => state.spot.selectedAttributes);
   const spot = useSelector(state => state.spot.selectedSpot);
   const spots = useSelector(state => state.spot.spots);
-  const {getLabel} = useForm();
   const {getCurrentLocation, showLocationError} = useMapLocation();
   const navigation = useNavigation();
   const {
@@ -139,7 +137,7 @@ const NotebookHeader = ({
         else return getCoordText(lat, lng);
       }
       // Lines and polygons are too many coordinates to show, so they are named by what was mapped instead
-      const traceSurfaceFeatureText = getTraceSurfaceFeatureText(spot, getLabel);
+      const traceSurfaceFeatureText = getTraceSurfaceFeatureText(spot);
       if (traceSurfaceFeatureText) return traceSurfaceFeatureText;
       else if (isLineSpot(spot)) return 'Line';
       else if (isPolygonSpot(spot)) return 'Polygon';

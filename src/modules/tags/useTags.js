@@ -6,7 +6,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import {TAG_FORM_NAMES, TAG_TYPES} from './tags.constants';
 import {filterTagsByTagType, getFeatureLabel, getTagTitle, tagSpotExists} from './tags.helpers';
 import {deepFindFeatureById, isEmpty} from '../../shared/helpers';
-import useForm from '../form/useForm';
+import {getLabel} from '../form/form.helpers';
 import MeasurementLabel from '../measurements/MeasurementLabel';
 import {getMemosToList, getMemosWithTag} from '../memos/memos.helpers';
 import OtherFeatureLabel from '../other-features/OtherFeatureLabel';
@@ -35,9 +35,7 @@ const useTags = () => {
   const straboUserId = useSelector(state => state.user?.straboUserId);
   const tags = useSelector(state => state.project.project?.tags) || [];
 
-  const {getLabel} = useForm();
-
-  /* Derived Variables */
+  /* Derived State */
 
   // The sample ids some Spot still holds, gathered once: searching per sample would walk every Spot again for
   // every tag on screen

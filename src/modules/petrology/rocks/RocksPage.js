@@ -18,9 +18,9 @@ import FlatListItemSeparator from '../../../shared/ui/FlatListItemSeparator';
 import ListEmptyText from '../../../shared/ui/ListEmptyText';
 import SectionDivider from '../../../shared/ui/SectionDivider';
 import SectionDividerWithRightButton from '../../../shared/ui/SectionDividerWithRightButton';
+import {getSurvey} from '../../form/form.helpers';
 import FormikWrapper from '../../form/FormikWrapper';
 import SelectInputField from '../../form/inputs/SelectInputField';
-import useForm from '../../form/useForm';
 import {setActiveModal, setModalValues} from '../../home/home.slice';
 import FeatureDetail from '../../page/FeatureDetail';
 import FeatureListItem from '../../page/FeatureListItem';
@@ -38,7 +38,6 @@ const RocksPage = ({isReadOnly, page}) => {
   const spot = useSelector(state => state.spot.selectedSpot);
 
   const {closeDetailView, isDetailView, openDetailView, selectedFeature} = useFeatureDetailView();
-  const {getSurvey} = useForm();
   const {getSpotById, getSpotsWithKey} = useSpots();
 
   /* Local State */

@@ -4,14 +4,13 @@ import {FlatList, Platform, Text} from 'react-native';
 import {ListItem} from '@rn-vui/base';
 
 import FieldInfoModal from './FieldInfoModal';
-import {isNegativeAllowed, isRequired} from './form.helpers';
+import {getChoices, getSurvey, isNegativeAllowed, isRelevant, isRequired} from './form.helpers';
 import styles from './form.styles';
 import AcknowledgeInput from './inputs/AcknowledgeInput';
 import DateInputField from './inputs/DateInputField';
 import NumberInputField from './inputs/NumberInputField';
 import SelectInputField from './inputs/SelectInputField';
 import TextInputField from './inputs/TextInputField';
-import useForm from './useForm';
 import commonStyles from '../../shared/common.styles';
 import {isEmpty} from '../../shared/helpers';
 import SectionDivider from '../../shared/ui/SectionDivider';
@@ -41,10 +40,6 @@ const Form = ({
                 surveyFragment,
                 values,
               }) => {
-  /* Data Hooks */
-
-  const {getChoices, getSurvey, isRelevant} = useForm();
-
   /* Local State */
 
   const [fieldInfo, setFieldInfo] = useState(null);

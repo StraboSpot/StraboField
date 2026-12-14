@@ -14,7 +14,18 @@ import {
   STRUCTURE_TABS,
 } from './sed.constants';
 import {isEmpty, toTitleCase} from '../../shared/helpers';
+import {getLabel, getLabels} from '../form/form.helpers';
 import {isStratInterval} from '../spots/spots.helpers';
+
+/* Internal Functions */
+
+// The names of the sections with anything filled in, in form order
+const getFilledSectionsTitle = (sections, feature) => sections
+  .filter(section => section.fieldNames.some(fieldName => !isEmpty(feature[fieldName])))
+  .map(section => section.label)
+  .join(', ') || undefined;
+
+/* Exported Functions */
 
 export const getBasicLithologyIndex = (lithology) => {
   if (lithology.primary_lithology === 'organic_coal') return 1;
@@ -25,8 +36,7 @@ export const getBasicLithologyIndex = (lithology) => {
   return 0;
 };
 
-// getLabels is passed in because a plain helper cannot call useForm
-export const getBeddingTitle = (bedding, getLabels) => (isEmpty(bedding.package_geometry) ? undefined
+export const getBeddingTitle = bedding => (isEmpty(bedding.package_geometry) ? undefined
   : getLabels(bedding.package_geometry, ['sed', 'bedding']));
 
 // The overlay fields are typed as text, so read the numbers out of them for saving. Everything but the image id is
@@ -43,18 +53,11 @@ export const getCleanedImageOverlay = (values) => {
   }, {});
 };
 
-// The names of the sections with anything filled in, in form order
-const getFilledSectionsTitle = (sections, feature) => sections
-  .filter(section => section.fieldNames.some(fieldName => !isEmpty(feature[fieldName])))
-  .map(section => section.label)
-  .join(', ') || undefined;
-
 export const getDiagenesisTitle = diagenesis => getFilledSectionsTitle(DIAGENESIS_SECTIONS, diagenesis);
 
 // The first Body field filled in, then the first Trace field in parentheses - not capitalized like a second order
 // type, since the traces are not a kind of body fossil. Diversity is only a level, so it is named with it.
-// getLabels is passed in because a plain helper cannot call useForm
-export const getFossilTitle = (fossil, getLabels) => {
+export const getFossilTitle = (fossil) => {
   const getFirstFieldText = (fieldNames) => {
     const fieldName = fieldNames.find(name => !isEmpty(fossil[name]));
     if (!fieldName) return undefined;
@@ -94,8 +97,7 @@ export const getRequiredLithologyKeys = (lithology, spot) => {
   return requiredKeys.filter(Boolean);
 };
 
-// getLabel and getLabels are passed in because a plain helper cannot call useForm
-export const getSedRockTitle = (rock, getLabel, getLabels) => {
+export const getSedRockTitle = (rock) => {
   const formName = ['sed', 'lithologies'];
   // A choice of 'other' reads as whatever was typed for it, if anything was
   const getChoicesText = (fieldName, choicesFormName) => [rock[fieldName]].flat()

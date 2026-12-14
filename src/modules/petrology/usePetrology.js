@@ -1,6 +1,7 @@
 import {useDispatch} from 'react-redux';
 
 import {getNewUUID, isEmpty} from '../../shared/helpers';
+import {getSurvey} from '../form/form.helpers';
 import useForm from '../form/useForm';
 import {getDefaultLabel, resolveLabelOnSave} from '../page/featureLabels.helpers';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
@@ -11,7 +12,7 @@ const usePetrology = () => {
 
   const dispatch = useDispatch();
 
-  const {getLabel, getLabels, getSurvey, submitAndShowErrors} = useForm();
+  const {submitAndShowErrors} = useForm();
 
   /* Exported Functions */
 
@@ -36,8 +37,7 @@ const usePetrology = () => {
   const savePetFeature = async (key, spot, formCurrent, previousFeature) => {
     try {
       const {errors, values} = await submitAndShowErrors(formCurrent);
-      const editedFeatureData = resolveLabelOnSave(
-        {pageKey: key, previousFeature: previousFeature, values: values, getLabel: getLabel, getLabels: getLabels});
+      const editedFeatureData = resolveLabelOnSave({pageKey: key, previousFeature: previousFeature, values: values});
       console.log('Saving', key, 'data to Spot ...');
       const spotId = spot.properties.id;
       if (editedFeatureData.rock_type && (key === PAGE_KEYS.ROCK_TYPE_IGNEOUS
@@ -67,7 +67,7 @@ const usePetrology = () => {
     if (!editedPetData[key] || !Array.isArray(editedPetData[key])) editedPetData[key] = [];
     activeTemplates.forEach((t) => {
       const feature = {...t.values, id: getNewUUID()};
-      feature.label = getDefaultLabel(key, feature, getLabel, getLabels);
+      feature.label = getDefaultLabel(key, feature);
       editedPetData[key].push(feature);
     });
     console.log('editedPetData', editedPetData);

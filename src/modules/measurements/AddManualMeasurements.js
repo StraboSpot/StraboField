@@ -15,13 +15,9 @@ import SliderBar from '../../shared/ui/SliderBar';
 import {setOrientationFieldValue} from '../compass/compass.helpers';
 import compassStyles from '../compass/compass.styles';
 import Form from '../form/Form';
-import useForm from '../form/useForm';
+import {getSurvey} from '../form/form.helpers';
 
 const AddManualMeasurements = ({formProps, measurementType, formRefCurrent}) => {
-  /* Data Hooks */
-
-  const {getSurvey} = useForm();
-
   /* Local State */
 
   const [sliderValue, setSliderValue] = useState(6);
@@ -46,7 +42,7 @@ const AddManualMeasurements = ({formProps, measurementType, formRefCurrent}) => 
     }
   }, [sliderValue]);
 
-  /* Event Handlers */
+  /* Logic Helpers */
 
   // Entering a strike fills in the dip direction and the reverse
   const setFieldValueAndPairedOrientation = (name, value) => setOrientationFieldValue(formRefCurrent, name, value);

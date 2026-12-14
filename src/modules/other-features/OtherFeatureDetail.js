@@ -32,15 +32,16 @@ const OtherFeatureDetail = ({
                             }) => {
   /* Data Hooks */
 
+  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
+
   const dispatch = useDispatch();
   const projectFeatures = useSelector(state => state.project.project?.other_features);
   const spot = useSelector(state => state.spot.selectedSpot);
-  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
 
-  const {getLabel, getLabels, submitAndShowErrors} = useForm();
-  const {deleteFeatureTags} = useTags();
+  const {submitAndShowErrors} = useForm();
 
   const formRef = useRef(null);
+  const {deleteFeatureTags} = useTags();
   const {isFormDirty, isFormInvalid, markSaved, setIsFormDirty, setIsFormInvalid} = useUnsavedFormChanges({
     formRef: formRef,
     getMessage: () => `Your changes to this ${page.label_singular} haven't been saved.`,
@@ -85,7 +86,7 @@ const OtherFeatureDetail = ({
   };
 
   // Resolves whether the feature was saved. A refusal has already alerted about the field it stopped on.
-  const saveForm = async (formCurrent) => {
+  async function saveForm(formCurrent) {
     try {
       const {values: formValues} = await submitAndShowErrors(formRef.current || formCurrent);
       const existingFeature = spot.properties.other_features?.find(feature => feature.id === selectedFeature.id);
@@ -101,9 +102,9 @@ const OtherFeatureDetail = ({
       console.error('Error submitting form', err);
       return false;
     }
-  };
+  }
 
-  const updateFeature = (feature, formValues) => {
+  function updateFeature(feature, formValues) {
     feature.name = formValues.name;
     if (formValues.type === 'other') {
       // A field already in error when the form opened is rolled back rather than refused (see showErrors), so the
@@ -115,11 +116,8 @@ const OtherFeatureDetail = ({
     else feature.type = formValues.type;
     feature.description = formValues.description;
     // Labeled last, since the title is built from the type and a custom type only arrives here
-    feature.label = resolveLabelOnSave({
-      pageKey: PAGE_KEYS.OTHER_FEATURES,
-      previousFeature: selectedFeature, values: {...feature, label: formValues.label},
-      getLabel: getLabel, getLabels: getLabels,
-    }).label;
+    feature.label = resolveLabelOnSave({pageKey: PAGE_KEYS.OTHER_FEATURES, previousFeature: selectedFeature,
+      values: {...feature, label: formValues.label}}).label;
     // An edited feature keeps its place in the list
     const otherFeatures = [...spot.properties.other_features || []];
     const i = otherFeatures.findIndex(f => f.id === feature.id);
@@ -128,7 +126,7 @@ const OtherFeatureDetail = ({
     const spotId = spot.properties.id;
     dispatch(editedSpotProperties({field: 'other_features', value: otherFeatures, spotId: spotId}));
     return true;
-  };
+  }
 
   /* Render Functions */
 

@@ -19,6 +19,7 @@ import commonStyles from '../../shared/common.styles';
 import {isEmpty} from '../../shared/helpers';
 import SaveAndCancelButtons from '../../shared/ui/buttons/SaveAndCancelButtons';
 import Form from '../form/Form';
+import {validateForm} from '../form/form.helpers';
 import formStyles from '../form/form.styles';
 import FormikWrapper from '../form/FormikWrapper';
 import NumberInputField from '../form/inputs/NumberInputField';
@@ -33,12 +34,13 @@ import {editedOrCreatedSpot} from '../spots/spots.slice';
 const GeographyPage = ({isReadOnly, page}) => {
   /* Data Hooks */
 
+  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
+
   const dispatch = useDispatch();
   const isUtmDisplay = useSelector(state => state.user.is_utm_display);
   const spot = useSelector(state => state.spot.selectedSpot);
-  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
 
-  const {submitAndShowErrors, validateForm} = useForm();
+  const {submitAndShowErrors} = useForm();
   const {isOnGeoMap} = useMapView();
 
   const formRef = useRef(null);
@@ -63,7 +65,7 @@ const GeographyPage = ({isReadOnly, page}) => {
 
   // Reports whether the save happened. A refusal has already alerted about the field it stopped on, so a caller
   // stays where it is for that to be fixed rather than carrying on.
-  const saveForm = async () => {
+  async function saveForm() {
     try {
       const {values} = await submitAndShowErrors(formRef.current);
       const editedGeomFormData = getParsedGeomValues(values);
@@ -97,7 +99,7 @@ const GeographyPage = ({isReadOnly, page}) => {
       console.error('Error submitting form', err);
       return false;
     }
-  };
+  }
 
   const saveFormAndGo = async () => {
     if (await saveForm()) {

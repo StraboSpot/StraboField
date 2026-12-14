@@ -14,6 +14,7 @@ import {getNewUUID, isEmpty, toTitleCase} from '../../shared/helpers';
 import {PRIMARY_ACCENT_COLOR, PRIMARY_TEXT_COLOR, SMALL_SCREEN, SMALL_TEXT_SIZE} from '../../shared/styles.constants';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import Form from '../form/Form';
+import {getChoices, getRelevantFields, getSurvey} from '../form/form.helpers';
 import FormikWrapper from '../form/FormikWrapper';
 import useForm from '../form/useForm';
 import {setActiveModal, setModalValues} from '../home/home.slice';
@@ -31,7 +32,7 @@ const AddThreeDStructureModal = () => {
   const modalValues = useSelector(state => state.home.modalValues);
   const spot = useSelector(state => state.spot.selectedSpot);
 
-  const {getChoices, getLabel, getLabels, getRelevantFields, getSurvey, submitAndShowErrors} = useForm();
+  const {submitAndShowErrors} = useForm();
 
   /* Local State */
 
@@ -81,8 +82,7 @@ const AddThreeDStructureModal = () => {
   const save3DStructure = async () => {
     try {
       const {values} = await submitAndShowErrors(formRef.current);
-      const edited3DStructureData = resolveLabelOnSave(
-        {pageKey: PAGE_KEYS.THREE_D_STRUCTURES, values: values, getLabel: getLabel, getLabels: getLabels});
+      const edited3DStructureData = resolveLabelOnSave({pageKey: PAGE_KEYS.THREE_D_STRUCTURES, values: values});
       console.log('Saving 3D Structure data to Spot ...');
       let edited3DStructuresData = spot.properties[groupKey] ? JSON.parse(JSON.stringify(spot.properties[groupKey]))
         : [];

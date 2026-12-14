@@ -10,7 +10,6 @@ import FlatListItemSeparator from '../../../shared/ui/FlatListItemSeparator';
 import ListEmptyText from '../../../shared/ui/ListEmptyText';
 import SectionDivider from '../../../shared/ui/SectionDivider';
 import SectionDividerWithRightButton from '../../../shared/ui/SectionDividerWithRightButton';
-import useForm from '../../form/useForm';
 import {setActiveModal} from '../../home/home.slice';
 import FeatureDetail from '../../page/FeatureDetail';
 import {getFeatureTitle} from '../../page/featureLabels.helpers';
@@ -26,7 +25,6 @@ const ReactionTexturesPage = ({isReadOnly, page}) => {
   const spot = useSelector(state => state.spot.selectedSpot);
 
   const {closeDetailView, isDetailView, openDetailView, selectedFeature} = useFeatureDetailView();
-  const {getLabel, getLabels} = useForm();
 
   /* Logic Helpers */
 
@@ -87,8 +85,7 @@ const ReactionTexturesPage = ({isReadOnly, page}) => {
           }
           data={spot.properties.pet && spot.properties.pet[page.key]
             && spot.properties.pet[page.key].slice().sort(
-              (a, b) => getFeatureTitle(page.key, a, getLabel, getLabels)
-                .localeCompare(getFeatureTitle(page.key, b, getLabel, getLabels)))}
+              (a, b) => getFeatureTitle(page.key, a).localeCompare(getFeatureTitle(page.key, b)))}
           keyExtractor={item => item.id.toString()}
           renderItem={({item}) => <FeatureListItem editItem={openDetailView} item={item} page={page}/>}
         />
