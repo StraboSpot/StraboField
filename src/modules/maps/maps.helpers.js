@@ -146,13 +146,6 @@ export const isDefaultMap = map => DEFAULT_MAPS.some(defaultMap => defaultMap.id
 
 export const isDrawMode = mode => Object.values(MAP_MODES.DRAW).includes(mode);
 
-export const isOnGeoMap = feature => isEmpty(feature) ? false
-  : !feature.properties.image_basemap && !feature.properties.strat_section_id;
-
-export const isOnImageBasemap = feature => feature.properties?.image_basemap;
-
-export const isOnStratSection = feature => feature.properties?.strat_section_id;
-
 // Parse a zone label like '13N' or '59s' into its number and hemisphere; undefined if not a valid zone
 export const parseUtmZone = (zone) => {
   const match = /^\s*(\d{1,2})\s*([NnSs])\s*$/.exec(String(zone));

@@ -5,7 +5,9 @@ import proj4 from 'proj4';
 import {useToast} from 'react-native-toast-notifications';
 import {useDispatch, useSelector} from 'react-redux';
 
+import {getBoundsPadded} from './view.helpers';
 import {isEmpty, isEqual} from '../../../shared/helpers';
+import {isOnGeoMap, isOnImageBasemap, isOnStratSection} from '../../spots/spots.helpers';
 import {
   GEO_LAT_LNG_PROJECTION,
   LATITUDE,
@@ -14,14 +16,7 @@ import {
   ZOOM,
   ZOOM_STRAT_SECTION,
 } from '../maps.constants';
-import {getBoundsPadded} from './view.helpers';
-import {
-  convertImagePixelsToLatLong,
-  hasValidCoords,
-  isOnGeoMap,
-  isOnImageBasemap,
-  isOnStratSection,
-} from '../maps.helpers';
+import {convertImagePixelsToLatLong, hasValidCoords} from '../maps.helpers';
 import {setCenter, setZoom} from '../maps.slice';
 
 const STRAT_SECTION_CENTER = [0.001, 0.0007];

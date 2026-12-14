@@ -25,10 +25,10 @@ import FormikWrapper from '../form/FormikWrapper';
 import NumberInputField from '../form/inputs/NumberInputField';
 import TextInputField from '../form/inputs/TextInputField';
 import useForm from '../form/useForm';
-import {isOnGeoMap} from '../maps/maps.helpers';
 import {LeavePageContext, useUnsavedFormChanges} from '../notebook-panel/LeavePageContext';
 import {setNotebookPageVisibleToPrev} from '../notebook-panel/notebook.slice';
 import PageHeader from '../page/PageHeader';
+import {isOnGeoMap} from '../spots/spots.helpers';
 import {editedOrCreatedSpot} from '../spots/spots.slice';
 
 const GeographyPage = ({isReadOnly, page}) => {

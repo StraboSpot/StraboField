@@ -5,8 +5,14 @@ import {useSelector} from 'react-redux';
 import {SORT_ORDER, SPOT_FILTERS} from './spotQuery.constants';
 import {isEmpty} from '../../../shared/helpers';
 import {getActivePredicates} from '../../../shared/ui/query/listQuery.helpers';
-import {isOnGeoMap, isOnImageBasemap, isOnStratSection} from '../../maps/maps.helpers';
-import {sortSpotsAlphabetically, sortSpotsByDateCreated, sortSpotsByDateLastModified} from '../spots.helpers';
+import {
+  isOnGeoMap,
+  isOnImageBasemap,
+  isOnStratSection,
+  sortSpotsAlphabetically,
+  sortSpotsByDateCreated,
+  sortSpotsByDateLastModified,
+} from '../spots.helpers';
 import useSpots from '../useSpots';
 
 const MAP_PREDICATES = {
