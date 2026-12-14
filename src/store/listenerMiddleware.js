@@ -2,6 +2,7 @@ import {createListenerMiddleware} from '@reduxjs/toolkit';
 import {REHYDRATE} from 'redux-persist';
 
 import {isProjectLoad} from './propagateModifiedTimestamps';
+import {refreshCurrentImageBasemapListener} from './refreshCurrentImageBasemap';
 import {setLocalSaveNeeded} from '../modules/connections/connections.slice';
 import {PROJECT_STATE_RESTORED_ON_OPEN} from '../modules/project/projects.slice';
 import {isEqual} from '../shared/helpers';
@@ -42,6 +43,9 @@ listenerMiddleware.startListening({
     dispatch(setLocalSaveNeeded());
   },
 });
+
+// Listener 4 — the image under the open image basemap changed → refresh the map's copy
+listenerMiddleware.startListening(refreshCurrentImageBasemapListener);
 
 // Native moves only change the device, and go to the server with the next upload, so there is nothing to wait for.
 // The web version waits for the server.

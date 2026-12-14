@@ -2,6 +2,7 @@ import {createListenerMiddleware, isAnyOf} from '@reduxjs/toolkit';
 import * as turf from '@turf/turf';
 import {Toast} from 'react-native-toast-notifications';
 
+import {refreshCurrentImageBasemapListener} from './refreshCurrentImageBasemap';
 import {PROJECT_SAVE_STATUS} from '../modules/connections/connections.constants';
 import {setProjectSaveStatus} from '../modules/connections/connections.slice';
 import {canceledIntervalDrag, savedIntervalDragReordering} from '../modules/maps/maps.slice';
@@ -426,5 +427,8 @@ listenerMiddleware.startListening({
     setUseContinuousTagging, setUseTemplate, updatedProject),
   effect: updateProjectListener,
 });
+
+// The image under the open image basemap changed, so refresh the map's copy
+listenerMiddleware.startListening(refreshCurrentImageBasemapListener);
 
 export default listenerMiddleware;
