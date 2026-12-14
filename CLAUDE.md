@@ -58,8 +58,11 @@ Guidance for Claude Code when working in this repository.
   `Sketch.js` sizes the canvas to the image aspect + saves with `cropToImageSize: true`; the rest is
   `patches/@StraboSpot+react-native-sketch-canvas+0.8.0.patch` (transform-aware `locationX/locationY`, a
   `touches.length > 1` draw guard, and `onShouldBlockNativeResponder` behind a `shouldBlockNativeResponder` prop
-  defaulting to true, which `Sketch.js` alone passes false).
-  JS-only — no native rebuild. **Rename the patch on any version bump** or patch-package skips it.
+  defaulting to true, which `Sketch.js` alone passes false). It also skips the library's `WRITE_EXTERNAL_STORAGE`
+  request on Android 13+, which is never granted there but opens an invisible permission activity on every canvas
+  mount — a trip to the background that starts an auto sync.
+  JS-only — no native rebuild. `patch-package` can't regenerate it (the package is pinned to a git commit it can't
+  fetch), so edit the patch file by hand and confirm `npx patch-package` shows ✔. **Rename the patch on any version bump** or patch-package skips it.
 - **iPad form modals slide off-screen** → rn-vui Overlay's KeyboardAvoidingView pushes them → set `doesRenderAsView` +
   Form `renderInline`.
 - **Second modal never appears on iOS** → a Modal presented while another dismisses gets dropped → chain via

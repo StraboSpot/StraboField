@@ -4,6 +4,7 @@ import {createListenerMiddleware, isAnyOf} from '@reduxjs/toolkit';
 import {REHYDRATE} from 'redux-persist';
 
 import {isProjectLoad} from './propagateModifiedTimestamps';
+import {refreshCurrentImageBasemapListener} from './refreshCurrentImageBasemap';
 import {
   setLocalSaveNeeded,
   setPendingImagesChanges,
@@ -102,5 +103,8 @@ listenerMiddleware.startListening({
     if (!isEmpty(changes)) dispatch(updatedImageFileVersions(changes));
   },
 });
+
+// Listener 7 — the image under the open image basemap changed → refresh the map's copy
+listenerMiddleware.startListening(refreshCurrentImageBasemapListener);
 
 export default listenerMiddleware;
