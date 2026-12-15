@@ -6,6 +6,7 @@ import {
   deleteRequest,
   getDeviceIdHeader,
   getRequest,
+  handleAuthenticationError,
   postFormDataRequest,
   postRequest,
   timeoutPromise,
@@ -18,6 +19,8 @@ import {toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 
 const ROCKD_IMAGE_TIMEOUT = 300000;
+// An image goes up whole on what can be a weak field connection, so it gets as long as a dataset's Spots
+const IMAGE_UPLOAD_TIMEOUT = 300000;
 
 const useServerRequests = () => {
   /* Data Hooks */
@@ -229,12 +232,21 @@ const useServerRequests = () => {
         console.log(`UPLOAD IS ${Math.floor((event.loaded / event.total) * 100)}% DONE!`);
         dispatch(updatedProjectTransferProgress(event.loaded / event.total));
       });
-      xhr.addEventListener('load', () => xhr.status === 404 ? reject(false) : resolve(xhr.response));
+      const url = `${baseUrl}${isProfileImage ? '/profileImage' : '/image'}`;
+      // Only a 2xx stored the file. A gateway timeout, a file too large or a server error used to count as uploaded.
+      xhr.addEventListener('load', () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response);
+        else if (xhr.status === 401) handleAuthenticationError(url, basicAuth()).catch(reject);
+        else if (xhr.status === 413) reject(new Error('The image is too large for the server to accept.'));
+        else reject(new Error(`The server answered ${xhr.status} and did not save the image.`));
+      });
       xhr.addEventListener('error', (err) => {
         console.error('Error Uploading Image', err);
-        reject(false);
+        reject(new Error('The image could not be sent. Check the connection and try again.'));
       });
-      const url = `${baseUrl}${isProfileImage ? '/profileImage' : '/image'}`;
+      // Without one, a connection that stalls leaves the upload waiting for good
+      xhr.timeout = IMAGE_UPLOAD_TIMEOUT;
+      xhr.addEventListener('timeout', () => reject(new Error('The image upload timed out.')));
       xhr.open('POST', url);
       xhr.setRequestHeader('Content-Type', 'multipart/form-data');
       xhr.setRequestHeader('Authorization', `Basic ${encoded_login}`);
