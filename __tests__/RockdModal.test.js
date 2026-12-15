@@ -12,9 +12,11 @@ const mockDeleteTempImagesFolder = jest.fn();
 const mockDispatch = jest.fn();
 const mockDoesDeviceDirExist = jest.fn();
 const mockDownloadImageAndSave = jest.fn();
+const mockGetCheckin = jest.fn();
 const mockPostCheckin = jest.fn();
 const mockPostImage = jest.fn();
 const mockResizeImageForUpload = jest.fn();
+const mockUpdateCheckin = jest.fn();
 let mockModalProps;
 let mockState;
 
@@ -29,7 +31,7 @@ jest.mock('../src/modules/images/useImageThumbnails', () => () => ({
   imageThumbnailURIs: {},
 }));
 jest.mock('../src/modules/spots/spots.slice', () => ({
-  editedSpotProperties: jest.fn(),
+  editedSpotProperties: payload => ({payload, type: 'editedSpotProperties'}),
   syncedSpotToRockd: spotId => ({payload: spotId, type: 'syncedSpotToRockd'}),
 }));
 jest.mock('../src/modules/user/userProfile.slice', () => ({
@@ -42,10 +44,13 @@ jest.mock('../src/services/device/useDevice', () => () => ({
 }));
 jest.mock('../src/services/network/useServerRequests', () => () => ({
   convertSpotToMacrostrat: mockConvertSpot,
+  getCheckinFromRockd: mockGetCheckin,
   openMacrostratLogin: jest.fn(),
   postCheckinImageToRockd: mockPostImage,
   postCheckinToRockd: mockPostCheckin,
+  updateCheckinInRockd: mockUpdateCheckin,
 }));
+jest.mock('../src/store/ConfigureStore', () => ({store: {getState: () => mockState}}));
 jest.mock('../src/shared/ui/modals/ModalWrapper', () => (props) => {
   mockModalProps = props;
   return props.children;
@@ -86,10 +91,19 @@ describe('RockdModal', () => {
     jest.clearAllMocks();
     jest.spyOn(console, 'error').mockImplementation(() => {});
     jest.spyOn(console, 'log').mockImplementation(() => {});
+    const spot = {properties: {id: 10, images}};
     mockState = {
-      spot: {selectedSpot: {properties: {id: 10, images}}},
+      spot: {selectedSpot: spot, spots: {10: spot}},
       user: {macrostrat: {token: 'rockd-token'}},
     };
+    // Spot edits land in the state the modal reads, as the store would make them
+    mockDispatch.mockImplementation((action) => {
+      if (action.type !== 'editedSpotProperties') return;
+      const {field, spotId = 10, value} = action.payload;
+      mockState.spot.spots[spotId].properties[field] = value;
+    });
+    mockGetCheckin.mockResolvedValue({success: {data: [{checkin_id: 99, photo: 77, observations: []}]}});
+    mockUpdateCheckin.mockResolvedValue({success: {data: {photos: []}}});
     mockConvertSpot.mockResolvedValue({spot_id: 10});
     mockDoesDeviceDirExist.mockResolvedValue(true);
     mockDownloadImageAndSave.mockResolvedValue(false);
@@ -205,6 +219,41 @@ describe('RockdModal', () => {
 
     expect(mockPostCheckin).toHaveBeenCalledTimes(1);
     expect(postedImages()).toEqual([['obs', 501], ['obs', 502]]);
+  });
+
+  it('sends the images left unsent when the window is opened again, then updates the check-in', async () => {
+    mockPostImage.mockResolvedValueOnce({success: {}}).mockRejectedValueOnce(new Error('Network request failed'));
+
+    const firstRenderer = await renderModal();
+    await selectImage(firstRenderer, 1);
+    await sendCheckIn();
+    expect(JSON.stringify(firstRenderer.toJSON())).toContain('Network request failed');
+    await ReactTestRenderer.act(() => firstRenderer.unmount());
+
+    mockPostImage.mockClear();
+    const renderer = await renderModal();
+
+    expect(mockPostCheckin).toHaveBeenCalledTimes(1);
+    expect(postedImages()).toEqual([['obs', 501], ['obs', 502]]);
+    expect(mockUpdateCheckin).toHaveBeenCalledTimes(1);
+    expect(mockState.spot.spots[10].properties.rockd_photos.some(photo => photo.upload)).toBe(false);
+    expect(mockDispatch).toHaveBeenCalledWith({payload: 10, type: 'syncedSpotToRockd'});
+    expect(JSON.stringify(renderer.toJSON())).toContain('Successfully updated the check-in in Rockd!');
+  });
+
+  it('stops waiting for an unsent image the Spot no longer has', async () => {
+    mockPostImage.mockResolvedValueOnce({success: {}}).mockRejectedValueOnce(new Error('Network request failed'));
+
+    const firstRenderer = await renderModal();
+    await selectImage(firstRenderer, 1);
+    await sendCheckIn();
+    await ReactTestRenderer.act(() => firstRenderer.unmount());
+
+    mockState.spot.spots[10].properties.images = [{id: 2}, {id: 3}];
+    mockPostImage.mockClear();
+    await renderModal();
+
+    expect(postedImages()).toEqual([['obs', 502]]);
   });
 
   it('keeps the selected cover when retrying a failed check-in', async () => {
