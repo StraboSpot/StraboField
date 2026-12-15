@@ -1,4 +1,4 @@
-import {useRef, useState} from 'react';
+import {useState} from 'react';
 import {Platform} from 'react-native';
 
 import {activateKeepAwake, deactivateKeepAwake} from '@sayem314/react-native-keep-awake';
@@ -27,12 +27,8 @@ const useUpload = () => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const spots = useSelector(state => state.spot.spots);
   const project = useSelector(state => state.project.project);
   const user = useSelector(state => state.user);
-
-  const spotsRef = useRef(spots);
-  spotsRef.current = spots;
 
   const {autoSaveNow} = useAutoSaveNow();
   const {checkValidDateTime} = useProject();
@@ -81,16 +77,23 @@ const useUpload = () => {
 
   // Upload Spots
   const uploadSpots = async (dataset) => {
-    let datasetSpots;
-    if (dataset.spotIds) {
-      const idsSet = new Set(dataset.spotIds);
-      datasetSpots = Object.values(spotsRef.current).filter(spot => idsSet.has(spot.properties.id));
-      datasetSpots.forEach(spotValue => checkValidDateTime(spotValue));
-    }
+    // Read live, like the datasets in uploadDatasets: a copy from the last render can belong to the project open
+    // before, and match none of these ids. Matched as strings, since a numeric id can arrive as one.
+    const spotIds = dataset.spotIds || [];
+    const idsSet = new Set(spotIds.map(String));
+    const datasetSpots = Object.values(store.getState().spot.spots)
+      .filter(spot => idsSet.has(String(spot.properties.id)));
+    datasetSpots.forEach(spotValue => checkValidDateTime(spotValue));
     try {
-      if (isEmpty(datasetSpots)) {
+      // Only a dataset with no Spots of its own empties its copy on the server. One whose Spots are all missing from
+      // the device would otherwise delete every one of them there too.
+      if (isEmpty(spotIds)) {
         setUploadStatusMessage('There are no spots to upload.');
         await deleteAllSpotsInDataset(dataset.id);
+      }
+      else if (isEmpty(datasetSpots)) {
+        throw Error(`None of the ${spotIds.length} Spots in ${dataset.name} were found on this device, so the`
+          + ' upload stopped and its Spots on the server were left as they are.');
       }
       else {
         const spotCollection = {
@@ -223,7 +226,7 @@ const useUpload = () => {
     const liveProject = stripMapboxTokenFromProject(store.getState().project.project);
     console.log(`Uploading ${liveProject.description.project_name} Properties...`);
     setUploadStatusMessage(`Uploading ${liveProject.description.project_name} Properties...`);
-    console.log('Uploading Project JSON', JSON.stringify(liveProject));
+    // console.log('Uploading Project JSON', JSON.stringify(liveProject));
     const uploadedTimestamp = liveProject.modified_timestamp;
     const uploadProjectResponse = await updateProject(liveProject);
     console.log('Response Project JSON', JSON.stringify(uploadProjectResponse));
