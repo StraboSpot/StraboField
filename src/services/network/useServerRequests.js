@@ -131,9 +131,11 @@ const useServerRequests = () => {
   // The samples API sits beside /db on the same server, so a custom endpoint gets it too
   const getSamplesBaseUrl = () => baseUrl.replace(/\/db\/?$/, '');
 
-  // Leave out the samples already in Field, so only the Micro and Experimental samples are offered to link
-  const getMySamples = () => getRequest(
-    `${getSamplesBaseUrl()}${SAMPLES_PATHS.MY_SAMPLES}?omit=field&include_subsystem_flags=1`, basicAuth());
+  // Leave out the samples already in Field, so only the Micro and Experimental samples are offered to link, unless
+  // the Field ones are wanted too, as for finding the owner of a sample linked from Field
+  const getMySamples = ({encodedLogin, isFieldIncluded = false} = {}) => getRequest(
+    `${getSamplesBaseUrl()}${SAMPLES_PATHS.MY_SAMPLES}${isFieldIncluded ? '' : '?omit=field&include_subsystem_flags=1'}`,
+    basicAuth(encodedLogin));
 
   // A page on the website, given as a path such as /samples/1/2, opened signed in to the user's account. The
   // server swaps a one-time token, good for about a minute, for a session and then goes on to next, which it only

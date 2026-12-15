@@ -1,4 +1,9 @@
-import {SAMPLE_LOCATION_KEY, SAMPLE_LOCATION_MAX_DECIMALS, STRABOSAMPLES_FIELD_MAP} from './samples.constants';
+import {
+  SAMPLE_LOCATION_KEY,
+  SAMPLE_LOCATION_MAX_DECIMALS,
+  STRABOSAMPLES_FIELD_MAP,
+  STRABOSAMPLES_OWNER_KEY,
+} from './samples.constants';
 import {isEmpty, isEqual, isSameId, joinNamesWithMore} from '../../shared/helpers';
 import {getDatasetWithSpotId, isSpotIdInDataset} from '../spots/spots.helpers';
 
@@ -196,6 +201,15 @@ export const getStraboSampleLocation = (strabosample) => {
 // a number string or a UUID, so it is only ever handled as a string and never reformatted.
 export const getStraboSamplesId = strabosample => typeof strabosample.id === 'string' ? strabosample.id
   : String(strabosample.id);
+
+// The owner of the StraboSamples sample a Sample Spot is linked to, as kept when it was linked, or else the fallback
+// given. A sample kept on its parent, or one linked before the owner was kept, has none.
+export const getStraboSamplesOwner = (spot, fallbackOwnerId) => spot?.properties?.[STRABOSAMPLES_OWNER_KEY]
+  ?? fallbackOwnerId;
+
+// The owner of a StraboSamples sample as a /samplesdb/mysamples row gives it, found by the sample's id
+export const getStraboSamplesOwnerFromList = (mySamples, strabosamplesId) => (mySamples || []).find(
+  sample => getStraboSamplesId(sample) === strabosamplesId)?.userpkey;
 
 // The StraboSamples sample's values under the Field sample's keys, leaving out any it has no value for. A sample
 // linked to Field before carries that Field record as field_data, whose keys are preferred over the mapped

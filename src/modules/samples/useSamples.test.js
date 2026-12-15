@@ -346,6 +346,36 @@ describe('linking and unlinking an uploaded sample', () => {
     expect(Linking.openURL).not.toHaveBeenCalled();
   });
 
+  // StraboSamples finds the sample only under its owner, who on a shared project needn't be whoever opens it
+  it('keeps the owner of the StraboSamples sample with the link, as a string', () => {
+    const {getSamplesApi, store} = renderSelected(sampleSpot(sample));
+    ReactTestRenderer.act(() => {
+      getSamplesApi().linkSample({...strabosample, userpkey: 42});
+    });
+    const linkedSpot = store.getState().spot.spots[sampleId];
+    expect(linkedSpot.properties.strabosamples_owner).toBe('42');
+    // The owner is kept beside the sample record, which the server mirrors, rather than in it
+    expect(linkedSpot.properties.samples[0].strabosamples_owner).toBeUndefined();
+  });
+
+  it('clears the owner when the sample is unlinked', () => {
+    const linkedSpot = sampleSpot({...sample, strabosamples_id: 'abc-123'});
+    linkedSpot.properties.strabosamples_owner = '42';
+    const {getSamplesApi, store} = renderSelected(linkedSpot);
+    ReactTestRenderer.act(() => {
+      getSamplesApi().unlinkSample();
+    });
+    expect(store.getState().spot.spots[sampleId].properties.strabosamples_owner).toBeUndefined();
+  });
+
+  it('opens the page of a linked sample under its owner rather than the user', async () => {
+    const linkedSpot = sampleSpot({...sample, strabosamples_id: 'abc-123'});
+    linkedSpot.properties.strabosamples_owner = '42';
+    const {getSamplesApi} = renderSelected(linkedSpot);
+    await pressIGSN(getSamplesApi, sampleId);
+    expect(Linking.openURL).toHaveBeenCalledWith(expect.stringMatching(/\/42\/abc-123$/));
+  });
+
   it('asks for an upload after a Sample Spot is unlinked', async () => {
     const {getSamplesApi, store} = renderSelected(sampleSpot({...sample, strabosamples_id: 'abc-123'}));
     ReactTestRenderer.act(() => {
@@ -382,7 +412,7 @@ describe('linking a sample another sample in the project is linked to', () => {
   const sampleSpot = {properties: {id: sampleId, isSample: true, samples: [sample]}, type: 'Feature'};
   const otherSampleSpot = {
     properties: {
-      experimental_data: {id: 'e1'}, id: otherSampleSpotId, isSample: true,
+      experimental_data: {id: 'e1'}, id: otherSampleSpotId, isSample: true, strabosamples_owner: '7',
       samples: [{id: otherSampleSpotId, sample_id_name: 'Sample 2', strabosamples_id: 'abc-123'}],
     },
     type: 'Feature',
@@ -407,6 +437,7 @@ describe('linking a sample another sample in the project is linked to', () => {
     expect(state.spot.spots[otherSampleSpotId].properties.samples[0]).toEqual(
       {id: otherSampleSpotId, sample_id_name: 'Sample 2'});
     expect(state.spot.spots[otherSampleSpotId].properties.experimental_data).toBeUndefined();
+    expect(state.spot.spots[otherSampleSpotId].properties.strabosamples_owner).toBeUndefined();
     expect(state.project.sampleSpotIdsToUpload).toEqual(expect.arrayContaining([sampleId, otherSampleSpotId]));
   });
 

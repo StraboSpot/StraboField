@@ -13,6 +13,8 @@ import {
   getSampleTitle,
   getSpotIdsToMove,
   getStraboSampleFromResponse,
+  getStraboSamplesOwner,
+  getStraboSamplesOwnerFromList,
   getUnlinkedSample,
   isLinkedToFieldSpot,
   isLinkedToOtherFieldSpot,
@@ -444,6 +446,32 @@ describe('getStraboSampleFromResponse', () => {
     const microData = {thin_sections: [{id: 1}]};
     expect(getStraboSampleFromResponse({sample: {id: 'a', micro_data: null}, micro_data: microData}).micro_data)
       .toBe(microData);
+  });
+});
+
+describe('getStraboSamplesOwner', () => {
+  it('gives the owner kept with the link', () => {
+    expect(getStraboSamplesOwner({properties: {strabosamples_owner: '42'}}, 7)).toBe('42');
+  });
+
+  it('falls back for a Spot with none, or a sample kept on its parent', () => {
+    expect(getStraboSamplesOwner({properties: {}}, 7)).toBe(7);
+    expect(getStraboSamplesOwner({id: 1, strabosamples_id: 'abc'}, 7)).toBe(7);
+    expect(getStraboSamplesOwner(undefined, 7)).toBe(7);
+  });
+});
+
+describe('getStraboSamplesOwnerFromList', () => {
+  const mySamples = [{id: 'abc-123', userpkey: 42}, {id: 17794148544769, userpkey: 7}];
+
+  it('finds the owner by the sample id, compared as a string', () => {
+    expect(getStraboSamplesOwnerFromList(mySamples, 'abc-123')).toBe(42);
+    expect(getStraboSamplesOwnerFromList(mySamples, '17794148544769')).toBe(7);
+  });
+
+  it('gives undefined for a sample not listed', () => {
+    expect(getStraboSamplesOwnerFromList(mySamples, 'nope')).toBeUndefined();
+    expect(getStraboSamplesOwnerFromList(undefined, 'abc-123')).toBeUndefined();
   });
 });
 

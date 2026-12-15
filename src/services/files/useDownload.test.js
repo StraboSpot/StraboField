@@ -17,7 +17,9 @@ import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps
 const mockServer = {
   getDatasets: jest.fn(),
   getDatasetSpots: jest.fn(),
+  getMySamples: jest.fn(),
   getProject: jest.fn(),
+  getStraboSample: jest.fn(),
   testCustomMapUrl: jest.fn(),
 };
 const mockNewDataset = {id: 99, modified_timestamp: 1, name: 'Default', spotIds: []};
@@ -236,5 +238,63 @@ describe('custom maps', () => {
     expect(error).toBeUndefined();
     expect(Object.keys(customMaps).sort()).toEqual(['my-map', 'user/style']);
     expect(statusMessages).toContain('Custom Map Not Loaded: Other My Map');
+  });
+});
+
+// StraboSamples finds a linked sample only under its owner, who on a shared project needn't be the user downloading it
+describe('linked sample data', () => {
+  const sampleSpot = owner => ({
+    geometry: {coordinates: [0, 0], type: 'Point'},
+    properties: {
+      id: 2, isSample: true, modified_timestamp: 1, name: 'Sample',
+      samples: [{id: 2, strabosamples_id: 'abc-123'}],
+      ...(owner && {strabosamples_owner: owner}),
+    },
+    type: 'Feature',
+  });
+  const renderAsUser = () => renderHook({...getPreloadedState(), user: {encoded_login: 'login', straboUserId: 7}});
+  const notFound = Object.assign(new Error('Not Found'), {status: 404});
+
+  beforeEach(() => {
+    mockServer.getMySamples.mockReset();
+    mockServer.getStraboSample.mockReset();
+  });
+
+  it('asks for the sample under the owner kept with the link', async () => {
+    mockServer.getDatasetSpots.mockResolvedValue({features: [sampleSpot('42')]});
+    mockServer.getStraboSample.mockResolvedValue({id: 'abc-123', micro_data: {project_strabo_id: 5}});
+    const {getHook, store} = renderAsUser();
+    expect(await download(getHook)).toBeUndefined();
+    expect(mockServer.getStraboSample).toHaveBeenCalledWith('abc-123', '42', 'login');
+    expect(mockServer.getMySamples).not.toHaveBeenCalled();
+    expect(store.getState().spot.spots[2].properties.micro_data).toEqual({project_strabo_id: 5});
+  });
+
+  it('finds the owner of a link made before it was kept, and keeps it', async () => {
+    mockServer.getDatasetSpots.mockResolvedValue({features: [sampleSpot()]});
+    mockServer.getStraboSample.mockImplementation(async (id, owner) => {
+      if (owner !== 42) throw notFound;
+      return {experimental_data: {id: 'e1'}, id: 'abc-123'};
+    });
+    mockServer.getMySamples.mockResolvedValue({samples: [{id: 'abc-123', userpkey: 42}]});
+    const {getHook, store} = renderAsUser();
+    expect(await download(getHook)).toBeUndefined();
+    expect(mockServer.getStraboSample).toHaveBeenNthCalledWith(1, 'abc-123', 7, 'login');
+    expect(mockServer.getMySamples).toHaveBeenCalledWith({encodedLogin: 'login', isFieldIncluded: true});
+    expect(mockServer.getStraboSample).toHaveBeenNthCalledWith(2, 'abc-123', 42, 'login');
+    const {properties} = store.getState().spot.spots[2];
+    expect(properties.experimental_data).toEqual({id: 'e1'});
+    expect(properties.strabosamples_owner).toBe('42');
+  });
+
+  it('keeps what came down with the Spot when the kept owner can\'t find it', async () => {
+    const spot = sampleSpot('42');
+    spot.properties.micro_data = {project_strabo_id: 1};
+    mockServer.getDatasetSpots.mockResolvedValue({features: [spot]});
+    mockServer.getStraboSample.mockRejectedValue(notFound);
+    const {getHook, store} = renderAsUser();
+    expect(await download(getHook)).toBeUndefined();
+    expect(mockServer.getMySamples).not.toHaveBeenCalled();
+    expect(store.getState().spot.spots[2].properties.micro_data).toEqual({project_strabo_id: 1});
   });
 });

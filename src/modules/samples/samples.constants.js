@@ -16,6 +16,9 @@ export const SAMPLE_ORIENTED_KEY = 'oriented_sample';
 // What StraboMicro and StraboExperimental hold for a linked sample, kept on the Sample Spot under the same keys the
 // sample detail gives them
 export const STRABOSAMPLES_LINKED_DATA_KEYS = ['micro_data', 'experimental_data'];
+// The userpkey of a linked StraboSamples sample's owner, kept on the Sample Spot as a string. StraboSamples answers
+// with a 404 for a sample asked for under anyone else's, so a collaborator on the project needs it to find the sample.
+export const STRABOSAMPLES_OWNER_KEY = 'strabosamples_owner';
 
 // Whether the server has a sample's link to StraboSamples: on its Spot, not yet, or on a different Field sample's Spot
 export const LINK_STATUS = {ELSEWHERE: 'elsewhere', NOT_UPLOADED: 'notUploaded', UPLOADED: 'uploaded'};

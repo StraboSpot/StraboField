@@ -5,7 +5,7 @@ import {Icon, ListItem} from '@rn-vui/base';
 import {useSelector} from 'react-redux';
 
 import IGSNLogo from './igsn/IGSNLogo';
-import {getSampleMetadata, getSampleTitle} from './samples.helpers';
+import {getSampleMetadata, getSampleTitle, getStraboSamplesOwner} from './samples.helpers';
 import sampleStyles from './samples.styles';
 import useSamples from './useSamples';
 import useStraboSampleWebPage from './useStraboSampleWebPage';
@@ -52,13 +52,15 @@ const SampleListItem = ({
   const oriented = sampleMetadata.oriented_sample === 'yes' ? 'Oriented' : 'Unoriented';
   // A linked sample's page on the StraboSamples website, which can only be opened online
   const isLinked = !isEmpty(sampleMetadata.strabosamples_id);
-  const sampleUrl = getStraboSampleUrl(sampleMetadata.strabosamples_id);
+  // A Sample Spot keeps its StraboSamples owner with the link. A sample kept on its parent has none.
+  const strabosamplesOwnerId = getStraboSamplesOwner(sample);
+  const sampleUrl = getStraboSampleUrl(sampleMetadata.strabosamples_id, strabosamplesOwnerId);
 
   /* Event Handlers */
 
   // The server knows the link by the Spot holding the sample: its own Spot, or the parent it is kept on
   const handleLinkIconPressed = () => openStraboSampleWebPage(sampleMetadata.strabosamples_id,
-    sample.properties?.isSample ? sample.properties.id : parentSpot.properties.id);
+    sample.properties?.isSample ? sample.properties.id : parentSpot.properties.id, strabosamplesOwnerId);
 
   const handleIGSNButtonPressed = () => openSamplePage(sampleMetadata.id, startUploadFromStatus,
     sample.properties?.isSample ? sample.properties.id : parentSpot?.properties?.id);

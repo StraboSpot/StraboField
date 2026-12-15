@@ -5,7 +5,7 @@ import {Icon} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {LINK_STATUS, SAMPLE_DETAIL_TABS} from './samples.constants';
-import {getSampleMetadata} from './samples.helpers';
+import {getSampleMetadata, getStraboSamplesOwner} from './samples.helpers';
 import sampleStyles from './samples.styles';
 import useStraboSampleWebPage from './useStraboSampleWebPage';
 import {isEmpty, toTitleCase} from '../../shared/helpers';
@@ -28,7 +28,8 @@ const LinkedSampleCard = ({spot}) => {
 
   const sample = getSampleMetadata(spot);
   const strabosamplesId = sample.strabosamples_id;
-  const sampleUrl = getStraboSampleUrl(strabosamplesId);
+  const ownerId = getStraboSamplesOwner(spot);
+  const sampleUrl = getStraboSampleUrl(strabosamplesId, ownerId);
   const hasChangesToUpload = getHasChangesToUpload(spot.properties.id);
   const linkedTabs = SAMPLE_DETAIL_TABS.filter(tab => tab.dataKey && !isEmpty(spot.properties[tab.dataKey]));
 
@@ -43,14 +44,14 @@ const LinkedSampleCard = ({spot}) => {
     let isCurrent = true;
     setLinkStatus(undefined);
     if (sampleUrl) {
-      getLinkStatus(strabosamplesId, spot.properties.id)
+      getLinkStatus(strabosamplesId, spot.properties.id, ownerId)
         .then(status => isCurrent && setLinkStatus(status))
         .catch(err => console.error('Error checking the sample on StraboSamples', err));
     }
     return () => {
       isCurrent = false;
     };
-  }, [sampleUrl, spot.properties.id, spotsUploadedTimestamp]);
+  }, [ownerId, sampleUrl, spot.properties.id, spotsUploadedTimestamp]);
 
   /* Event Handlers */
 
@@ -103,7 +104,7 @@ const LinkedSampleCard = ({spot}) => {
       accessibilityHint={sampleUrl ? 'Opens the sample on the StraboSamples website' : undefined}
       accessibilityRole={sampleUrl ? 'button' : undefined}
       disabled={!sampleUrl}
-      onPress={() => openStraboSampleWebPage(strabosamplesId, spot.properties.id)}
+      onPress={() => openStraboSampleWebPage(strabosamplesId, spot.properties.id, ownerId)}
       style={({pressed}) => [sampleStyles.linkedCard, pressed && sampleStyles.actionButtonPressed]}
     >
       <Icon

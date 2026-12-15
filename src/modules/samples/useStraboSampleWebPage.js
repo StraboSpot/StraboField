@@ -30,18 +30,20 @@ const useStraboSampleWebPage = () => {
 
   /* Exported Functions */
 
-  // The page's url, or undefined while offline or before the user's profile has loaded
-  const getStraboSampleUrl = strabosamplesId => !isEmpty(strabosamplesId) && isInternetReachable
-  && !isEmpty(straboUserId)
-    ? `${SAMPLES_PATHS.WEB_SAMPLE}${encodeURIComponent(straboUserId)}/${encodeURIComponent(strabosamplesId)}`
+  // The page's url, or undefined while offline or before the user's profile has loaded. The page is under the sample's
+  // owner, kept with the link, who needn't be the user on a shared project. A link made before the owner was kept is
+  // taken to be the user's own.
+  const getStraboSampleUrl = (strabosamplesId, ownerId = straboUserId) => !isEmpty(strabosamplesId)
+  && isInternetReachable && !isEmpty(ownerId)
+    ? `${SAMPLES_PATHS.WEB_SAMPLE}${encodeURIComponent(ownerId)}/${encodeURIComponent(strabosamplesId)}`
     : undefined;
 
   // Whether the server has the link yet, which it only does once the Spot holding the sample has been uploaded:
   // 'uploaded', 'notUploaded', or 'elsewhere' when it has the link on a different Field sample's Spot, which only one
-  // can hold. The server knows the link by that Spot: a rich sample's own, or the parent of a sample kept on it. Only
-  // the user's own samples can be linked, so the user is the owner.
-  const getLinkStatus = async (strabosamplesId, spotId) => {
-    const strabosample = getStraboSampleFromResponse(await getStraboSample(strabosamplesId, straboUserId)) ?? {};
+  // can hold. The server knows the link by that Spot: a rich sample's own, or the parent of a sample kept on it.
+  // StraboSamples only finds the sample under its owner's userpkey, which on a shared project may not be the user's.
+  const getLinkStatus = async (strabosamplesId, spotId, ownerId = straboUserId) => {
+    const strabosample = getStraboSampleFromResponse(await getStraboSample(strabosamplesId, ownerId)) ?? {};
     if (isLinkedToFieldSpot(strabosample, spotId)) return LINK_STATUS.UPLOADED;
     return isLinkedToOtherFieldSpot(strabosample, spotId) ? LINK_STATUS.ELSEWHERE : LINK_STATUS.NOT_UPLOADED;
   };
@@ -51,8 +53,8 @@ const useStraboSampleWebPage = () => {
 
   // Open the page, after asking the server whether it knows the link yet rather than land on a page that doesn't
   // show it
-  const openStraboSampleWebPage = async (strabosamplesId, spotId) => {
-    const sampleUrl = getStraboSampleUrl(strabosamplesId);
+  const openStraboSampleWebPage = async (strabosamplesId, spotId, ownerId = straboUserId) => {
+    const sampleUrl = getStraboSampleUrl(strabosamplesId, ownerId);
     if (!sampleUrl) return;
     if (getHasChangesToUpload(spotId)) {
       alert('Changes Not Uploaded', 'This sample has changes that haven\'t been uploaded yet, so the web page won\'t'
@@ -60,7 +62,7 @@ const useStraboSampleWebPage = () => {
       return;
     }
     try {
-      const linkStatus = await getLinkStatus(strabosamplesId, spotId);
+      const linkStatus = await getLinkStatus(strabosamplesId, spotId, ownerId);
       if (linkStatus === LINK_STATUS.ELSEWHERE) {
         alert('Linked to Another Sample', LINKED_ELSEWHERE_MESSAGE);
         return;

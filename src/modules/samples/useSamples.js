@@ -4,13 +4,14 @@ import * as turf from '@turf/turf';
 import {useToast} from 'react-native-toast-notifications';
 import {useDispatch, useSelector, useStore} from 'react-redux';
 
-import {SAMPLE_LOCATION_KEY, STRABOSAMPLES_LINKED_DATA_KEYS} from './samples.constants';
+import {SAMPLE_LOCATION_KEY, STRABOSAMPLES_LINKED_DATA_KEYS, STRABOSAMPLES_OWNER_KEY} from './samples.constants';
 import {
   getLinkedSample,
   getSampleMetadata,
   getSampleParent,
   getSamplesWithout,
   getStraboSampleLocation,
+  getStraboSamplesOwner,
   getUnlinkedSample,
   isSampleStub,
 } from './samples.helpers';
@@ -91,10 +92,15 @@ const useSamples = () => {
     if (Platform.OS !== 'web') dispatch(addedSampleSpotIdToUpload(selectedSpot.properties.id));
   };
 
-  // Keep what StraboMicro and StraboExperimental hold for a linked sample on its Sample Spot, or clear it when none
-  const setLinkedData = (spotId, strabosample = {}) => STRABOSAMPLES_LINKED_DATA_KEYS.forEach(
-    key => dispatch(editedSpotProperties({field: key, value: strabosample[key], spotId: spotId})),
-  );
+  // Keep what StraboMicro and StraboExperimental hold for a linked sample on its Sample Spot, with the userpkey of the
+  // sample's owner, or clear them when none
+  const setLinkedData = (spotId, strabosample = {}) => {
+    STRABOSAMPLES_LINKED_DATA_KEYS.forEach(
+      key => dispatch(editedSpotProperties({field: key, value: strabosample[key], spotId: spotId})),
+    );
+    const ownerId = isEmpty(strabosample.userpkey) ? undefined : String(strabosample.userpkey);
+    dispatch(editedSpotProperties({field: STRABOSAMPLES_OWNER_KEY, value: ownerId, spotId: spotId}));
+  };
 
   /* Exported Functions */
 
@@ -278,10 +284,12 @@ const useSamples = () => {
     }
   };
 
-  // Opened signed in, so the user isn't asked to sign in to the website again
+  // Opened signed in, so the user isn't asked to sign in to the website again. A linked sample's page is under its
+  // StraboSamples owner, who needn't be the user on a shared project.
   const openUploadedSamplePage = async (sampleId, userId = straboUserId) => {
     const pageId = getSamplePageId(sampleId);
-    const samplePath = `${SAMPLES_PATHS.WEB_SAMPLE_PATH}${encodeURIComponent(userId)}/${encodeURIComponent(pageId)}`;
+    const ownerId = getStraboSamplesOwner(spots?.[sampleId], userId);
+    const samplePath = `${SAMPLES_PATHS.WEB_SAMPLE_PATH}${encodeURIComponent(ownerId)}/${encodeURIComponent(pageId)}`;
     Linking.openURL(await getSignedInWebUrl(samplePath));
   };
 

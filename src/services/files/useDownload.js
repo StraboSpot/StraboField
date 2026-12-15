@@ -29,8 +29,17 @@ import {
   setTargetDataset,
 } from '../../modules/project/projects.slice';
 import useProject from '../../modules/project/useProject';
-import {MISSING_STRABO_USER_ID_MESSAGE, STRABOSAMPLES_LINKED_DATA_KEYS} from '../../modules/samples/samples.constants';
-import {getSampleMetadata, getStraboSampleFromResponse} from '../../modules/samples/samples.helpers';
+import {
+  MISSING_STRABO_USER_ID_MESSAGE,
+  STRABOSAMPLES_LINKED_DATA_KEYS,
+  STRABOSAMPLES_OWNER_KEY,
+} from '../../modules/samples/samples.constants';
+import {
+  getSampleMetadata,
+  getStraboSampleFromResponse,
+  getStraboSamplesOwner,
+  getStraboSamplesOwnerFromList,
+} from '../../modules/samples/samples.helpers';
 import {addedSpotsFromServer} from '../../modules/spots/spots.slice';
 import {setUserData} from '../../modules/user/userProfile.slice';
 import useUserProfile from '../../modules/user/useUserProfile';
@@ -69,6 +78,7 @@ const useDownload = () => {
   const {
     getDatasets,
     getDatasetSpots,
+    getMySamples,
     getProfile,
     getProfileImage,
     getProject,
@@ -161,6 +171,9 @@ const useDownload = () => {
 
   // A linked Sample Spot's StraboMicro and StraboExperimental data can change after it was uploaded, so fetch it
   // fresh. A sample that can't be fetched keeps what came down with its Spot.
+  // StraboSamples finds a sample only under its owner's userpkey, which is kept with the link. A link made before it was
+  // kept is tried under the user's own, and failing that under the owner the user's StraboSamples list gives, which is
+  // then kept with the link. That list also has the samples shared with the user, so it finds a collaborator's.
   const downloadLinkedSampleData = async (encodedLoginScoped) => {
     const linkedSpots = spotsToSave.filter(
       spot => spot.properties?.isSample && !isEmpty(getSampleMetadata(spot).strabosamples_id));
@@ -172,17 +185,39 @@ const useDownload = () => {
       dispatch(addedStatusMessage(`Linked Sample Data Not Downloaded\n${MISSING_STRABO_USER_ID_MESSAGE}`));
       return;
     }
+    let mySamples;  // Fetched once, and only for a link made before its owner was kept that the user doesn't own
+    const getOwnerFromMySamples = async (strabosamplesId) => {
+      if (!mySamples) {
+        const response = await getMySamples({encodedLogin: encodedLoginScoped, isFieldIncluded: true});
+        mySamples = response?.samples || [];
+      }
+      return getStraboSamplesOwnerFromList(mySamples, strabosamplesId);
+    };
+    const getLinkedSample = async (strabosamplesId, ownerId) => getStraboSampleFromResponse(
+      await getStraboSample(strabosamplesId, ownerId, encodedLoginScoped));
     let fetchedCount = 0;
     for (const spot of linkedSpots) {
       const strabosamplesId = getSampleMetadata(spot).strabosamples_id;
       try {
-        const strabosample = getStraboSampleFromResponse(
-          await getStraboSample(strabosamplesId, straboUserId, encodedLoginScoped));
+        const keptOwnerId = getStraboSamplesOwner(spot);
+        let ownerId = keptOwnerId ?? straboUserId;
+        let strabosample;
+        try {
+          strabosample = await getLinkedSample(strabosamplesId, ownerId);
+        }
+        catch (err) {
+          if (!isEmpty(keptOwnerId)) throw err;
+          const listedOwnerId = await getOwnerFromMySamples(strabosamplesId);
+          if (isEmpty(listedOwnerId) || String(listedOwnerId) === String(straboUserId)) throw err;
+          ownerId = listedOwnerId;
+          strabosample = await getLinkedSample(strabosamplesId, ownerId);
+        }
         if (isEmpty(strabosample?.id)) throw Error('No sample returned');
         STRABOSAMPLES_LINKED_DATA_KEYS.forEach((key) => {
           if (isEmpty(strabosample[key])) delete spot.properties[key];
           else spot.properties[key] = strabosample[key];
         });
+        spot.properties[STRABOSAMPLES_OWNER_KEY] = String(ownerId);
         fetchedCount++;
       }
       catch (err) {

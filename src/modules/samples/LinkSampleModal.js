@@ -85,7 +85,11 @@ const LinkSampleModal = ({closeModal, isVisible}) => {
     try {
       setErrorMessage('');
       setIsLoading(true);
-      const strabosample = getStraboSampleFromResponse(await getStraboSample(getStraboSamplesId(item), item.userpkey));
+      // The owner is taken from the row picked, which is checked to be the user's own, and kept with the link
+      const strabosample = {
+        ...getStraboSampleFromResponse(await getStraboSample(getStraboSamplesId(item), item.userpkey)),
+        userpkey: item.userpkey,
+      };
       // Only ever link the id the user picked, so a response for anything else is an error rather than a link
       if (isEmpty(strabosample?.id) || getStraboSamplesId(strabosample) !== getStraboSamplesId(item)) {
         throw new Error('StraboSamples returned a different sample than the one picked.');
