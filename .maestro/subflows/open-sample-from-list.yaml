@@ -3,5 +3,12 @@
 appId: org.StraboSpot2
 ---
 - runFlow: { file: open-spot-from-list.yaml, env: { SPOT: "${SPOT}" } }
-- tapOn: { id: "notebook-footer-samples" }
+# The footer sits under a Debug build's warning banner, which takes the tap. The sample's name is on the Spot
+# Overview too, so check for the Samples page's own IGSN badge to know the page really opened.
+- retry:
+    maxRetries: 3
+    commands:
+      - runFlow: dismiss-dev-warnings.yaml
+      - tapOn: { id: "notebook-footer-samples" }
+      - assertVisible: "(Get|View)\\sIGSN"
 - assertVisible: "${SAMPLE}"

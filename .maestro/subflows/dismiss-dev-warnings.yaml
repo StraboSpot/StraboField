@@ -1,0 +1,10 @@
+# Debug builds show a "! Open debugger to view warnings." banner along the bottom of the screen, over the side
+# panel's action button (e.g. Save New Project), so a tap meant for the button lands on the banner instead.
+# Tapping the banner dismisses it. Release builds never show it, so this does nothing there.
+appId: org.StraboSpot2
+---
+- runFlow:
+    when:
+      visible: ".*Open debugger to view warnings.*"
+    commands:
+      - tapOn: ".*Open debugger to view warnings.*"

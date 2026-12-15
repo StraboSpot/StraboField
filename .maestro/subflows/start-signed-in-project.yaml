@@ -23,6 +23,13 @@ appId: org.StraboSpot2
 - tapOn: { id: "project_name" }
 - inputText: ${PROJECT_NAME}
 - tapOn: "BASIC INFO"   # dismisses the keyboard, which can cover Save New Project in the side panel
-- tapOn: "Save New Project"
-- assertVisible: "Project: ${PROJECT_NAME}"
+# A Debug build's warning banner can come back straight after it is dismissed and take the tap again, so retry
+# until the project opens. Once it has, the form is gone, so Save can't run twice.
+- retry:
+    maxRetries: 3
+    commands:
+      - runFlow: dismiss-dev-warnings.yaml
+      - tapOn: "Save New Project"
+      # The panel header is one accessibility element (", Datasets, Project: X"), so match the name inside it
+      - assertVisible: ".*Project: ${PROJECT_NAME}"
 - runFlow: close-side-panels.yaml
