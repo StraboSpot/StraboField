@@ -1,5 +1,12 @@
 import {
-  buildCheckinUpdate, getPhotoRecord, getRemovedPhotos, getRockdCoverImageId, getRockdPhotos, hasChangesNotInRockd,
+  buildCheckinUpdate,
+  getPendingUploads,
+  getPhotoRecord,
+  getRemovedPhotos,
+  getRockdCoverImageId,
+  getRockdPhotos,
+  hasChangesNotInRockd,
+  withUploadsDone,
 } from './rockd.helpers';
 
 const checkin = {
@@ -97,16 +104,19 @@ describe('getRockdPhotos', () => {
 });
 
 describe('getPhotoRecord', () => {
-  it('pairs each image with the observation Rockd put its photo in, and the cover with none', () => {
-    const response = {success: {data: {photos: [
-      {local_id: 'b.jpg', type: 'observation', id: 62267},
-      {local_id: 'a.jpg', type: 'checkin', id: 43785},
-      {local_id: 'c.jpg', type: 'observation', id: 62266},
-    ]}}};
-    expect(getPhotoRecord(response, [{id: 'a'}, {id: 'b'}, {id: 'c'}], 'a.jpg')).toEqual([
-      {image_id: 'b', obs_id: '62267'}, {image_id: 'a', obs_id: null, cover: true}, {image_id: 'c', obs_id: '62266'},
-    ]);
-  });
+  it('pairs each image with the observation Rockd put its photo in, and the cover with none, each waiting for its file',
+    () => {
+      const response = {success: {data: {photos: [
+        {local_id: 'b.jpg', type: 'observation', id: 62267},
+        {local_id: 'a.jpg', type: 'checkin', id: 43785},
+        {local_id: 'c.jpg', type: 'observation', id: 62266},
+      ]}}};
+      expect(getPhotoRecord(response, [{id: 'a'}, {id: 'b'}, {id: 'c'}], 'a.jpg')).toEqual([
+        {image_id: 'b', obs_id: '62267', upload: {id: 62267, type: 'observation'}},
+        {image_id: 'a', obs_id: null, cover: true, upload: {id: 43785, type: 'checkin'}},
+        {image_id: 'c', obs_id: '62266', upload: {id: 62266, type: 'observation'}},
+      ]);
+    });
 
   it('records nothing when Rockd lists no photos', () => {
     expect(getPhotoRecord({success: {data: {}}}, [{id: 'a'}], 'a.jpg')).toEqual([]);
@@ -191,5 +201,39 @@ describe('hasChangesNotInRockd', () => {
 
   it('is false for a Spot not in Rockd', () => {
     expect(hasChangesNotInRockd({properties: {modified_timestamp: 6}})).toBe(false);
+  });
+});
+
+describe('getPendingUploads', () => {
+  const imageA = {id: 'a', modified_timestamp: 1};
+  const rockdPhotos = [
+    {image_id: 'a', obs_id: '1', upload: {id: 1, type: 'observation'}},
+    {image_id: 'b', obs_id: '2'},
+    {image_id: 'gone', obs_id: '3', upload: {id: 3, type: 'observation'}},
+  ];
+
+  it('gives where to send each file Rockd is still waiting for, with its image', () => {
+    expect(getPendingUploads({properties: {images: [imageA, {id: 'b'}], rockd_photos: rockdPhotos}}))
+      .toEqual([{id: 1, type: 'observation', image: imageA}]);
+  });
+
+  it('leaves out an image the Spot no longer has, and a Spot with no record', () => {
+    expect(getPendingUploads({properties: {images: [{id: 'b'}], rockd_photos: rockdPhotos}})).toEqual([]);
+    expect(getPendingUploads({properties: {images: [imageA]}})).toEqual([]);
+  });
+});
+
+describe('withUploadsDone', () => {
+  it('stops waiting for the files of the images given and keeps the rest waiting', () => {
+    const rockdPhotos = [
+      {image_id: 'a', obs_id: '1', upload: {id: 1, type: 'observation'}},
+      {image_id: 'b', obs_id: null, cover: true, upload: {id: 9, type: 'checkin'}},
+      {image_id: 'c', obs_id: '3'},
+    ];
+    expect(withUploadsDone(rockdPhotos, ['a', 'c'])).toEqual([
+      {image_id: 'a', obs_id: '1'},
+      {image_id: 'b', obs_id: null, cover: true, upload: {id: 9, type: 'checkin'}},
+      {image_id: 'c', obs_id: '3'},
+    ]);
   });
 });
