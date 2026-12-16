@@ -75,7 +75,7 @@ const TagsChecklist = ({
     || activeModal === MODAL_KEYS.SHORTCUTS.GEOLOGIC_UNITS;
   const isSaveButtonVisible = !isEmpty(tags) && !isFeatureLevelTagging
     && activeModal !== MODAL_KEYS.NOTEBOOK.TAGS && activeModal !== MODAL_KEYS.NOTEBOOK.GEOLOGIC_UNITS
-    && activeModal !== MODAL_KEYS.NOTEBOOK.REPORTS
+    && activeModal !== MODAL_KEYS.NOTEBOOK.MEMOS
     && activeModal !== MODAL_KEYS.NOTEBOOK.SAMPLES && activeModal !== MODAL_KEYS.SHORTCUTS.SAMPLE;
 
   /* Logic Helpers */

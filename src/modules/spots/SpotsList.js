@@ -1,12 +1,15 @@
-import React, {useState} from 'react';
+import React from 'react';
 import {FlatList, View} from 'react-native';
 
-import SpotQuery from './SpotQuery';
+import {SPOTS_QUERY} from './query/spotQuery.constants';
+import useSpotsListed from './query/useSpotsListed';
 import SpotsListItem from './SpotsListItem';
 import useSpots from './useSpots';
 import {isEmpty} from '../../shared/helpers';
 import FlatListItemSeparator from '../../shared/ui/FlatListItemSeparator';
 import ListEmptyText from '../../shared/ui/ListEmptyText';
+import ListQueryBar from '../../shared/ui/query/ListQueryBar';
+import useListQuery from '../../shared/ui/query/useListQuery';
 import ActiveDatasetsSummary from '../project/datasets/ActiveDatasetsSummary';
 
 const SpotsList = ({canPickReadOnly, checkedItems, isCheckedList, onChecked, onPress, openDatasetsPage}) => {
@@ -15,17 +18,17 @@ const SpotsList = ({canPickReadOnly, checkedItems, isCheckedList, onChecked, onP
   /* Data Hooks */
 
   const {getVisibleSpots} = useSpots();
+  const {barProps, getScopeText, query} = useListQuery(SPOTS_QUERY);
 
   /* Local State */
 
   const activeSpots = getVisibleSpots();
-
-  const [scopeText, setScopeText] = useState('');
-  const [spotsSorted, setSpotsSorted] = useState(activeSpots);
+  const spotsListed = useSpotsListed(activeSpots, query);
 
   /* Derived Variables */
 
-  const countText = `${spotsSorted.length} ${spotsSorted.length === 1 ? 'Spot' : 'Spots'}`;
+  const countText = `${spotsListed.length} ${spotsListed.length === 1 ? 'Spot' : 'Spots'}`;
+  const scopeText = getScopeText();
   const scopeSuffix = scopeText ? ` ${scopeText}` : '';
   const filterPrefix = scopeText ? 'Filtered Results: ' : '';
 
@@ -33,22 +36,22 @@ const SpotsList = ({canPickReadOnly, checkedItems, isCheckedList, onChecked, onP
 
   return (
     <View style={{flex: 1}}>
-      <SpotQuery
-        activeSpots={activeSpots}
-        setScopeText={setScopeText}
-        setSpotsSorted={setSpotsSorted}
-      />
+      {!isEmpty(activeSpots) && (
+        <View style={{paddingBottom: 10}}>
+          <ListQueryBar {...barProps}/>
+        </View>
+      )}
       <View style={{flex: 1}}>
         <FlatList
           ItemSeparatorComponent={FlatListItemSeparator}
           ListEmptyComponent={<ListEmptyText text={`No Spots${scopeSuffix}`}/>}
           ListHeaderComponent={(
             <ActiveDatasetsSummary
-              countText={!isEmpty(spotsSorted) && `${filterPrefix}${countText}${scopeSuffix}`}
+              countText={!isEmpty(spotsListed) && `${filterPrefix}${countText}${scopeSuffix}`}
               openDatasetsPage={openDatasetsPage}
             />
           )}
-          data={spotsSorted}
+          data={spotsListed}
           keyExtractor={spot => spot.properties.id.toString()}
           renderItem={({item}) => (
             <SpotsListItem

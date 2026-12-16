@@ -9,7 +9,15 @@ import PageHeader from './PageHeader';
 import {PAGE_KEYS} from './pageKeys.constants';
 import usePage from './usePage';
 import RockdLogo from '../../assets/images/logos/rockd-icon-256.png';
-import {SMALL_SCREEN, SMALL_TEXT_SIZE, TEXT_WEIGHT_500} from '../../shared/styles.constants';
+import {hasChangesNotInRockd} from '../../services/data-intergration/macrostrat/rockd.helpers';
+import RockdModal from '../../services/data-intergration/macrostrat/RockdModal';
+import {
+  SMALL_SCREEN,
+  SMALL_TEXT_SIZE,
+  TEXT_WEIGHT_500,
+  WARNING_COLOR,
+} from '../../shared/styles.constants';
+import OutlineButton from '../../shared/ui/buttons/OutlineButton';
 import FlatListItemSeparator from '../../shared/ui/FlatListItemSeparator';
 import SectionDivider from '../../shared/ui/SectionDivider';
 import uiStyles from '../../shared/ui/ui.styles';
@@ -31,7 +39,6 @@ const Overview = ({isReadOnly, isSample, openMainMenuPanel}) => {
 
   const dispatch = useDispatch();
   const spot = useSelector(state => state.spot.selectedSpot);
-  const checkedInSpotIds = useSelector(state => state.user.macrostrat?.checkedInSpotIds ?? []);
 
   const {deleteImageFromSpot} = useImages();
   const {getPopulatedPagesKeys} = usePage();
@@ -43,6 +50,7 @@ const Overview = ({isReadOnly, isSample, openMainMenuPanel}) => {
   const [imageToView, setImageToView] = useState({});
   const [isImageModalVisible, setIsImageModalVisible] = useState(false);
   const [isImagePropertiesModalVisible, setIsImagePropertiesModalVisible] = useState(false);
+  const [isRockdModalVisible, setIsRockdModalVisible] = useState(false);
   const [isSketchModalVisible, setIsSketchModalVisible] = useState(false);
   const [shouldOpenImageProperties, setShouldOpenImageProperties] = useState(false);
   const [sketchImage, setSketchImage] = useState({});
@@ -148,7 +156,9 @@ const Overview = ({isReadOnly, isSample, openMainMenuPanel}) => {
   };
 
   const renderRockdBadge = () => {
-    if (!checkedInSpotIds.includes(spot.properties.id)) return null;
+    // The check-in id travels with the Spot, so the badge shows on every device the project is on
+    if (!spot.properties.rockd_checkin_id) return null;
+    const isRockdOutOfDate = hasChangesNotInRockd(spot);
     return (
       <Pressable
         onPress={openRockdLink}
@@ -164,11 +174,23 @@ const Overview = ({isReadOnly, isSample, openMainMenuPanel}) => {
           paddingVertical: 10,
         }}>
           <Image resizeMode={'contain'} source={RockdLogo} style={{height: 30, width: 30}}/>
-          <Text
-            style={{fontSize: SMALL_TEXT_SIZE, fontWeight: TEXT_WEIGHT_500}}
-          >
-            Checked in to Rockd (press to view)
-          </Text>
+          <View style={{flex: 1}}>
+            <Text
+              style={{fontSize: SMALL_TEXT_SIZE, fontWeight: TEXT_WEIGHT_500}}
+            >
+              Checked in to Rockd (press to view)
+            </Text>
+            {isRockdOutOfDate && (
+              <Text style={{color: WARNING_COLOR, fontSize: SMALL_TEXT_SIZE}}>Changes not in Rockd yet</Text>
+            )}
+          </View>
+          {isRockdOutOfDate && !isReadOnly && (
+            <OutlineButton
+              containerStyle={{paddingHorizontal: 0, paddingVertical: 0}}
+              onPress={() => setIsRockdModalVisible(true)}
+              title={'Update'}
+            />
+          )}
         </View>
       </Pressable>
     );
@@ -215,6 +237,7 @@ const Overview = ({isReadOnly, isSample, openMainMenuPanel}) => {
         : renderSections()}
 
       {/* Modals */}
+      <RockdModal closeModal={() => setIsRockdModalVisible(false)} isVisible={isRockdModalVisible}/>
       <ImageModal
         deleteImage={deleteImage}
         image={imageToView}

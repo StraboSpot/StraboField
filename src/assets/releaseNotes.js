@@ -28,6 +28,111 @@ export const RELEASES_URL = 'https://github.com/StraboSpot/StraboField/releases'
 
 const RELEASE_NOTES = [
   {
+    version: '2.34.0',
+    groups: [
+      {
+        title: 'Images',
+        items: [
+          {
+            text: 'Project Memos on the Images page: memo images now appear on the Images page, split into Spots and Project Memos with a count for each, and Samples listed under their parent Spot',
+            commit: '0c579c017',
+            play: 'Images page shows Project Memos alongside Spots, with counts',
+          },
+          {
+            text: 'Memo order: memos on the Images page sort by the order you choose',
+            commit: 'd9ff1f94d',
+          },
+        ],
+      },
+      {
+        title: 'Maps',
+        items: [
+          {
+            text: 'Stacked Spots: when you tap where several Spots overlap, the picker shows each Spot over its part of the map',
+            commit: 'b345e45bb',
+            play: 'Picking from stacked Spots shows each Spot over its part of the map',
+          },
+        ],
+      },
+      {
+        title: 'Spots & samples',
+        items: [
+          {
+            text: 'Recent Views: opening a sample counts as viewing its parent Spot',
+            commit: '71d601959',
+          },
+          {
+            text: 'Sample filters: the IGSN and On MySESAR filters find every sample',
+            commit: 'fafb89deb',
+          },
+          {
+            text: 'Rockd: editing a Spot updates its Rockd check-in',
+            commit: 'd23973e15',
+            play: 'Editing a Spot updates its Rockd check-in',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: '2.33.4',
+    groups: [
+      {
+        title: 'Samples',
+        items: [
+          {
+            text: 'Linked samples: the IGSN button opens a sample linked to StraboSamples on its own page instead of showing "Sample not found", and asks you to upload first after linking or unlinking',
+            commit: '2d2c1c139',
+            play: 'Fixed "Sample not found" when opening a linked sample\'s IGSN page',
+          },
+          {
+            text: 'Moving a link: linking a StraboSamples sample that another sample in the project already holds moves the link to the new sample, instead of leaving it stuck on "Not uploaded yet"',
+            commit: '2d2c1c139',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: '2.33.2',
+    groups: [
+      {
+        title: 'Samples',
+        items: [
+          {
+            text: 'Get IGSN: Get IGSN and IGSN Data open the sample on strabospot.org already signed in, instead of asking you to sign in again',
+            commit: '68acb509e',
+            play: 'Get IGSN opens the sample on strabospot.org already signed in',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: '2.33.1',
+    groups: [
+      {
+        title: 'Fixes',
+        items: [
+          {
+            text: 'Android launch: the app opens again on Android 11–14, where 2.33.0 closed as soon as it started',
+            commit: 'aae9bbee1',
+            play: 'Fixed the app closing on launch on Android 11–14',
+            platforms: ['android'],
+          },
+          {
+            text: 'Recently viewed Spots: keeps recording the Spots you open once the list is full',
+            commit: 'b1ef1c451',
+          },
+          {
+            text: 'Leftover pop-ups: a pop-up that was waiting to open when the app closed no longer reappears at the next launch',
+            commit: '7d2f869f0',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.33.0',
     groups: [
       {
@@ -204,6 +309,23 @@ const RELEASE_NOTES = [
           {
             text: 'Memo button: on a large screen, the memo button for a Spot with no memos opens the Memos page instead of a blank new-memo form',
             commit: 'adda2d2b7',
+          },
+          {
+            text: 'Pressing Spots: on Android, a press picks Spots as precisely as on iOS, and a point Spot is picked only when the point itself is pressed',
+            commit: 'fa3ec0dbf',
+          },
+          {
+            text: 'No zooming out while editing: on iOS, a pinch while editing a Spot no longer zooms the map out',
+            commit: '16f4c7253',
+            platforms: ['ios'],
+          },
+          {
+            text: 'Tag colors: Spots on the map change color as soon as a tag is edited or a Spot is added to one',
+            commit: '5554bde08',
+          },
+          {
+            text: 'Fewer crashes: a Spot with no name no longer crashes the Images page, and an Other Feature whose type isn\'t text no longer crashes its list',
+            commit: 'df869a35e',
           },
         ],
       },

@@ -55,6 +55,8 @@ const ModalWrapper = ({
                         onCancelPress,
                         onDeletePress,
                         onFooterButtonPress,
+                        onScroll,
+                        onShow,
                         overlayStyleOverride,
                         scrollEnabled = true,
                         showActionButton,
@@ -206,7 +208,9 @@ const ModalWrapper = ({
           data={[]}
           keyExtractor={(_, index) => index.toString()}
           keyboardShouldPersistTaps={'handled'}
+          onScroll={onScroll}
           scrollEnabled={scrollEnabled}
+          scrollEventThrottle={100}
           style={bodyFlexStyle}
         />
       )}
@@ -266,6 +270,7 @@ const ModalWrapper = ({
         animationType={'fade'}
         onDismiss={handleDismiss}
         onRequestClose={handleRequestClose}
+        onShow={onShow}
         statusBarTranslucent
         supportedOrientations={SUPPORTED_ORIENTATIONS}
         visible={isVisible}
@@ -308,6 +313,7 @@ const ModalWrapper = ({
       animationType={'fade'}
       onDismiss={handleDismiss}
       onRequestClose={handleRequestClose}
+      onShow={onShow}
       supportedOrientations={SUPPORTED_ORIENTATIONS}
       transparent
       visible={isVisible}

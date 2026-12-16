@@ -5,6 +5,7 @@ import * as Sentry from '@sentry/react-native';
 import {STRABO_APIS} from './urls.constants';
 import {userAgent} from './userAgent.constants';
 import {setIsSessionExpiredModalVisible} from '../../modules/home/home.slice';
+import {logout} from '../../modules/user/userProfile.slice';
 import {isEmpty} from '../../shared/helpers';
 import {store} from '../../store/ConfigureStore';
 
@@ -56,25 +57,32 @@ export const AUTHENTICATION_ERROR_MESSAGE
 export const isAuthenticationError = err => (err instanceof Error ? err.message : err)
   === AUTHENTICATION_ERROR_MESSAGE;
 
+// Answers a 401. Exported for the image upload, which goes through XMLHttpRequest for its progress events rather
+// than through the helpers here.
+export const handleAuthenticationError = (url, auth) => {
+  // A 401 means the stored Basic-Auth credentials are no longer valid (e.g. the user changed their
+  // password on the website). Show the re-auth modal over the current screen instead of logging out —
+  // that keeps the user on their map with their unsynced data intact rather than jarringly navigating
+  // them back to the sign-in screen. Only trigger when the failing request actually carried the
+  // credentials we still have stored: that excludes unauthenticated fetches, the sign-in endpoint
+  // itself (a bad-password 401), and — crucially — stragglers left in flight with an old token when the
+  // user has already re-authenticated (their token no longer matches the freshly-stored one), so
+  // re-authenticating stays final and the modal does not pop back up.
+  // Web has no password to ask for: its login comes from opening the app from strabospot.org, so it signs out to
+  // the screen that sends the user back there.
+  const {encoded_login: currentLogin, isAuthenticated} = store.getState().user;
+  const usedCurrentCreds = !isEmpty(currentLogin) && auth?.token === currentLogin;
+  if (isAuthenticated && usedCurrentCreds && !url?.includes('userAuthenticate')) {
+    if (Platform.OS === 'web') store.dispatch(logout());
+    else store.dispatch(setIsSessionExpiredModalVisible(true));
+  }
+  return Promise.reject(AUTHENTICATION_ERROR_MESSAGE);
+};
+
 const handleError = async (response, auth) => {
   const {status} = response;
 
-  if (status === 401) {
-    // A 401 means the stored Basic-Auth credentials are no longer valid (e.g. the user changed their
-    // password on the website). Show the re-auth modal over the current screen instead of logging out —
-    // that keeps the user on their map with their unsynced data intact rather than jarringly navigating
-    // them back to the sign-in screen. Only trigger when the failing request actually carried the
-    // credentials we still have stored: that excludes unauthenticated fetches, the sign-in endpoint
-    // itself (a bad-password 401), and — crucially — stragglers left in flight with an old token when the
-    // user has already re-authenticated (their token no longer matches the freshly-stored one), so
-    // re-authenticating stays final and the modal does not pop back up.
-    const {encoded_login: currentLogin, isAuthenticated} = store.getState().user;
-    const usedCurrentCreds = !isEmpty(currentLogin) && auth?.token === currentLogin;
-    if (isAuthenticated && usedCurrentCreds && !response.url?.includes('userAuthenticate')) {
-      store.dispatch(setIsSessionExpiredModalVisible(true));
-    }
-    return Promise.reject(AUTHENTICATION_ERROR_MESSAGE);
-  }
+  if (status === 401) return handleAuthenticationError(response.url, auth);
 
   const {isJson, json, text} = await readJsonBody(response);
   // A third party's outage (Macrostrat) is nothing we can fix, so it still fails the request but goes unreported

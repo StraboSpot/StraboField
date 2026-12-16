@@ -1,6 +1,12 @@
 import {createSlice} from '@reduxjs/toolkit';
 
 import {isEmpty} from '../../shared/helpers';
+import {PAGE_KEYS} from '../page/pageKeys.constants';
+
+// The Memos page's key was 'reports' until memos were renamed in code. A device that saved it among the pages turned
+// on gets it back as the new key, so the Memos page stays on.
+export const migrateMemosPageKey = pageKeys => Array.isArray(pageKeys)
+  ? [...new Set(pageKeys.map(key => key === 'reports' ? PAGE_KEYS.MEMOS : key))] : pageKeys;
 
 const initialNotebookState = {
   isNotebookPanelVisible: false,

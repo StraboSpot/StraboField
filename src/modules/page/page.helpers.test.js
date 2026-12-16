@@ -18,8 +18,8 @@ const isInMenuOrder = (sectionKeys) => {
 };
 
 describe('getModalForOpenedPage', () => {
-  const memosPage = NOTEBOOK_PAGES.find(page => page.key === PAGE_KEYS.REPORTS);
-  const otherPagesWithModal = NOTEBOOK_PAGES.filter(page => page.modal_component && page.key !== PAGE_KEYS.REPORTS);
+  const memosPage = NOTEBOOK_PAGES.find(page => page.key === PAGE_KEYS.MEMOS);
+  const otherPagesWithModal = NOTEBOOK_PAGES.filter(page => page.modal_component && page.key !== PAGE_KEYS.MEMOS);
   const pagesWithoutModal = NOTEBOOK_PAGES.filter(page => !page.modal_component);
 
   // Its modal would open over the page's Create New Memo button with no Spot checked, so the memo it saved
@@ -53,10 +53,10 @@ describe('getOverviewSections', () => {
   });
 
   it('keeps menu order when only a few scattered pages hold data', () => {
-    const populatedPagesKeys = [PAGE_KEYS.REPORTS, PAGE_KEYS.BEDDING, PAGE_KEYS.FABRICS];
+    const populatedPagesKeys = [PAGE_KEYS.MEMOS, PAGE_KEYS.BEDDING, PAGE_KEYS.FABRICS];
     const sectionKeys = getSectionKeys(populatedPagesKeys);
     expect(sectionKeys.filter(key => populatedPagesKeys.includes(key)))
-      .toEqual([PAGE_KEYS.FABRICS, PAGE_KEYS.BEDDING, PAGE_KEYS.REPORTS]);
+      .toEqual([PAGE_KEYS.FABRICS, PAGE_KEYS.BEDDING, PAGE_KEYS.MEMOS]);
     expect(isInMenuOrder(sectionKeys)).toBe(true);
   });
 

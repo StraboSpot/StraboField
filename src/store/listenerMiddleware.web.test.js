@@ -5,6 +5,7 @@ import listenerMiddleware, {waitForMovesOutOf} from './listenerMiddleware.web';
 import projectReducer, {deletedDataset, movedSpotIdBetweenDatasets} from '../modules/project/projects.slice';
 import spotReducer, {deletedSpot, editedSpotImage, editedSpotProperties} from '../modules/spots/spots.slice';
 import userReducer from '../modules/user/userProfile.slice';
+import {AUTHENTICATION_ERROR_MESSAGE} from '../services/network/serverRequests.helpers';
 import {
   deleteDataset,
   moveSpotToDataset,
@@ -132,6 +133,15 @@ describe('deleting a Spot and its samples on web', () => {
     uploadProjectDatasetDeleteSpot.mockRejectedValue(new Error('Server error'));
     await deleteSpots();
     expect(Toast.update.mock.calls).toEqual([['toast-1', 'Changes NOT saved. Server error', expect.anything()]]);
+  });
+
+  // The server's own message for a refused login means nothing to the user, and the screen the refusal signed out to
+  // doesn't say the change was lost
+  it('says the login expired when it was refused', async () => {
+    uploadProjectDatasetDeleteSpot.mockRejectedValue(AUTHENTICATION_ERROR_MESSAGE);
+    await deleteSpots();
+    expect(Toast.update.mock.calls)
+      .toEqual([['toast-1', 'Changes NOT saved. Your login has expired.', expect.anything()]]);
   });
 });
 

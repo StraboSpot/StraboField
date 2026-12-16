@@ -109,6 +109,11 @@ npm run bump-patch | bump-minor | bump-major
 npm run commit-and-push    # commits bump, stamps version, pushes to master
 npm run deploy-beta        # Fastlane beta
 
+# KoboToolbox forms (accounts in secrets.json; details in scripts/kobo/kobo-lib.js)
+npm run kobo:status        # which forms changed locally, on Kobo, or both since the last sync
+npm run kobo:pull          # bring Kobo edits into src/assets/forms (lists them, then asks)
+npm run kobo:push          # send local form edits to Kobo (lists them, then asks)
+
 # Misc
 npm start                  # Metro
 npm run remove:packages    # clean node_modules + iOS Pods
@@ -120,7 +125,8 @@ npm run remove:packages    # clean node_modules + iOS Pods
   `{"mapbox_access_token": "...", "Error_reporting_DSN": "..."}`. Anything imported under
   `src/` gets inlined into the web/Metro bundles, so never put secrets here.
 - `secrets.json` — **build-time** secrets, read only by `scripts/` (never imported under `src/`, so never bundled):
-  `sentry_organization_auth_token`, `android_keystore`, `rockd_access_token`, `ota_publish_token`.
+  `sentry_organization_auth_token`, `android_keystore`, `rockd_access_token`, `ota_publish_token`, and
+  `kobo_accounts` (an API token per KoboToolbox account, for `scripts/kobo/`).
 - `dev-test-logins.js` — `export const USERNAME_TEST / PASSWORD_TEST`
 
 **Two helper scripts to know:**
@@ -136,7 +142,9 @@ npm run remove:packages    # clean node_modules + iOS Pods
 - **Nesting** — parent/child spot hierarchy via `properties.nesting`.
 - **Feature type** — the category/schema a spot's measurements follow.
 - **Tag** — cross-cutting label linking spots (lives in projects.slice).
-- **Memo** — what the UI calls a report; code and data (`project.reports`) say report.
+- **Memo** — formerly "report". Code says memo; only the stored data keeps report: `project.reports` and its fields.
+  The Memos page key was `'reports'` and is now `'memos'`; the notebook slice's persist migration converts a device's
+  saved list of pages turned on.
 
 ## Why It's Built This Way
 
@@ -197,7 +205,7 @@ properties (measurements, images, notes, samples) + modified timestamp, with a p
 `properties.nesting`. Spot CRUD lives in `useSpots.js` (`createSpot`, `editSpot`, `deleteSpot`, `setSelectedSpot`).
 
 **Ids:** `getNewUUID()` for anything the app owns end to end — everything inside `spot.properties` (measurements,
-minerals, rocks, reaction textures, fabrics, 3D structures, other features, sed), plus tags, reports and templates. The
+minerals, rocks, reaction textures, fabrics, 3D structures, other features, sed), plus tags, memos and templates. The
 server treats those as an opaque blob. `getNewId()` (a number) **only** for what the server keys on: Spot, dataset,
 project and image ids, which cannot change without a coordinated backend migration. `getNewId` must never get longer
 either: past `Number.MAX_SAFE_INTEGER` JavaScript drops an integer's low digits and two different ids compare equal.
@@ -213,7 +221,7 @@ the other way.
 
 Records already in the field keep their old numeric ids, so ids are permanently mixed. That needs no coercion by itself
 — an id's type is stable per record — but **never do arithmetic on an id**: sorting tags by `b.id - a.id` silently
-became a no-op (`NaN`) once ids were UUIDs, which is why tags and reports carry `created_timestamp` /
+became a no-op (`NaN`) once ids were UUIDs, which is why tags and memos carry `created_timestamp` /
 `modified_timestamp` instead, and `getTimestampFromId()` recovers a creation time from an old numeric id for records
 that predate those fields. Reach for `isSameId()` only where a type genuinely *changes* in transit — `Object.keys`
 stringifies a numeric key, and the server returns image ids as strings — not as the default way to compare two ids.

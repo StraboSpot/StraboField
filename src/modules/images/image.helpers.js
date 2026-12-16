@@ -35,6 +35,10 @@ export const getSize = (image) => {
   return imageSizeText;
 };
 
+// A copy of the images in alphabetical order by title, untitled ones last
+export const sortImagesByTitle = images => [...images].sort(
+  (imgA, imgB) => (imgA?.title?.toString() || 'UntitledA').localeCompare(imgB?.title?.toString() || 'UntitledB'));
+
 // Web only: takes a browser File from the file input. Native photos are resized in useImageSize instead.
 // Scales the image down to fit within a square box, keeping its proportions, so the longer side ends up at most
 // IMAGE_MAX_UPLOAD_SIZE whichever way the photo is oriented. Images already within that are not enlarged.

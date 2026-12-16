@@ -18,10 +18,10 @@ import {
 // A memo used to stamp its edit time as updated_timestamp, while the rest of the project calls that
 // modified_timestamp. Renamed on the way in - server, import or device - and the old key dropped, so no
 // read site has to know both names.
-export const migrateReportTimestamps = reports => reports?.map((reportToMigrate) => {
-  if (!reportToMigrate) return reportToMigrate;
-  const {updated_timestamp: updatedTimestamp, ...report} = reportToMigrate;
-  return updatedTimestamp && !report.modified_timestamp ? {...report, modified_timestamp: updatedTimestamp} : report;
+export const migrateMemoTimestamps = memos => memos?.map((memoToMigrate) => {
+  if (!memoToMigrate) return memoToMigrate;
+  const {updated_timestamp: updatedTimestamp, ...memo} = memoToMigrate;
+  return updatedTimestamp && !memo.modified_timestamp ? {...memo, modified_timestamp: updatedTimestamp} : memo;
 });
 
 const normalizeProject = (project) => {
@@ -32,7 +32,7 @@ const normalizeProject = (project) => {
   if (!project.relationship_types) project.relationship_types = DEFAULT_RELATIONSHIP_TYPES;
   if (!project.templates) project.templates = {};
   if (!project.useContinuousTagging) project.useContinuousTagging = false;
-  if (project.reports) project.reports = migrateReportTimestamps(project.reports);
+  if (project.reports) project.reports = migrateMemoTimestamps(project.reports);
   return project;
 };
 
@@ -75,7 +75,6 @@ const initialProjectState = {
   activeDatasetsIds: [],
   addTagToSelectedSpot: false,
   backupFileName: '',
-  changedImageIds: [],
   datasets: {},
   deviceBackUpDirectoryExists: false,
   downloadsDirectory: false, //Android Only
@@ -92,6 +91,9 @@ const initialProjectState = {
   targetDatasetId: undefined,
 };
 
+// Opening a save from the device restores these. projects.slice.test.js lists the fields it leaves out, and why.
+export const PROJECT_STATE_RESTORED_ON_OPEN = ['readOnlyDatasetsIds', 'sampleSpotIdsToUpload'];
+
 // Every action type of the slice starts with it
 export const PROJECT_SLICE_NAME = 'project';
 
@@ -101,11 +103,6 @@ const projectSlice = createSlice({
   name: PROJECT_SLICE_NAME,
   initialState: initialProjectState,
   reducers: {
-    // Images replaced locally but keeping their id; the server reports those as present, so they
-    // have to be forced into the next upload.
-    addedChangedImageId(state, action) {
-      if (!state.changedImageIds.includes(action.payload)) state.changedImageIds.push(action.payload);
-    },
     addedCustomFeatureTypes(state, action) {
       state.project.other_features = action.payload;
     },
@@ -142,20 +139,26 @@ const projectSlice = createSlice({
         state.selectedTag = state.project.tags?.find(tag => tag.id === state.selectedTag.id) || {};
       }
     },
+    // An older save without a field leaves it empty
+    addedProjectStateFromDevice(state, action) {
+      PROJECT_STATE_RESTORED_ON_OPEN.forEach((field) => {
+        state[field] = action.payload[field] ?? initialProjectState[field];
+      });
+    },
     // A memo holds its own tag ids, so tagging one from the tag's own page writes to the memo. Mapped in place,
     // since an edited memo has to stay where it is in the list
-    addedRemovedTagIdOnReport(state, action) {
-      const {reportId, tagId} = action.payload;
+    addedRemovedTagIdOnMemo(state, action) {
+      const {memoId, tagId} = action.payload;
       const tagIdText = tagId?.toString();
-      state.project.reports = (state.project.reports || []).map((report) => {
-        if (report.id !== reportId) return report;
-        const updatedReport = JSON.parse(JSON.stringify(report));
-        const tagIds = updatedReport.tags || [];
-        updatedReport.tags = tagIds.some(id => id.toString() === tagIdText)
+      state.project.reports = (state.project.reports || []).map((memo) => {
+        if (memo.id !== memoId) return memo;
+        const updatedMemo = JSON.parse(JSON.stringify(memo));
+        const tagIds = updatedMemo.tags || [];
+        updatedMemo.tags = tagIds.some(id => id.toString() === tagIdText)
           ? tagIds.filter(id => id.toString() !== tagIdText) : [...tagIds, tagId];
-        if (isEmpty(updatedReport.tags)) delete updatedReport.tags;
-        updatedReport.modified_timestamp = Date.now();
-        return updatedReport;
+        if (isEmpty(updatedMemo.tags)) delete updatedMemo.tags;
+        updatedMemo.modified_timestamp = Date.now();
+        return updatedMemo;
       });
     },
     addedSampleSpotIdToUpload(state, action) {
@@ -197,19 +200,19 @@ const projectSlice = createSlice({
       const updatedSpotIds = dataset.spotIds.filter(id => !isSameId(id, spotId));
       state.datasets = {...state.datasets, [datasetId]: {...dataset, spotIds: updatedSpotIds}};
     },
-    deletedTagIdFromReports(state, action) {
+    deletedTagIdFromMemos(state, action) {
       const tagId = action.payload;
       if (!isEmpty(state.project.reports)) {
-        const updatedReports = state.project.reports.map((report) => {
-          let updatedReport = JSON.parse(JSON.stringify(report));
-          if (updatedReport.tags?.includes(tagId)) {
-            updatedReport.tags = updatedReport.tags.filter(id => id !== tagId);
-            if (isEmpty(updatedReport.tags)) delete updatedReport.tags;
-            updatedReport.modified_timestamp = Date.now();
+        const updatedMemos = state.project.reports.map((memo) => {
+          let updatedMemo = JSON.parse(JSON.stringify(memo));
+          if (updatedMemo.tags?.includes(tagId)) {
+            updatedMemo.tags = updatedMemo.tags.filter(id => id !== tagId);
+            if (isEmpty(updatedMemo.tags)) delete updatedMemo.tags;
+            updatedMemo.modified_timestamp = Date.now();
           }
-          return updatedReport;
+          return updatedMemo;
         });
-        state.project.reports = updatedReports;
+        state.project.reports = updatedMemos;
       }
     },
     deletedTemplate(state, action) {
@@ -248,8 +251,16 @@ const projectSlice = createSlice({
         if (!isEqual(currentSpotIds, updatedSpotIds)) dataset.spotIds = updatedSpotIds;
       });
     },
-    removedChangedImageIds(state, action) {
-      state.changedImageIds = state.changedImageIds.filter(id => !action.payload.includes(id));
+    // What propagateModifiedTimestamps found an action changed, which it applies here rather than to the state itself:
+    // redux-persist saves a slice only when the slice's own reducer changes it, so a change made around it is lost on a
+    // reload or restart. Sets the time given on the datasets given that still exist and on the project.
+    // {datasetIds, timestamp}
+    propagatedChanges(state, action) {
+      const {datasetIds, timestamp} = action.payload;
+      datasetIds.forEach((datasetId) => {
+        if (state.datasets[datasetId]) state.datasets[datasetId].modified_timestamp = timestamp;
+      });
+      state.project.modified_timestamp = timestamp;
     },
     removedSampleSpotIdsToUpload(state, action) {
       state.sampleSpotIdsToUpload = state.sampleSpotIdsToUpload.filter(id => !action.payload.includes(id));
@@ -258,10 +269,10 @@ const projectSlice = createSlice({
       return initialProjectState;
     },
     restoredSpotReferences(state, action) {
-      // Undo delete: put the datasets/reports/tags back exactly as they were before the Spot was deleted.
-      const {datasets, reports, tags} = action.payload;
+      // Undo delete: put the datasets/memos/tags back exactly as they were before the Spot was deleted.
+      const {datasets, memos, tags} = action.payload;
       state.datasets = datasets;
-      if (reports) state.project.reports = reports;
+      if (memos) state.project.reports = memos;
       if (tags) state.project.tags = tags;
     },
     // Compared with isSameId, as a dataset id can be held as a string
@@ -352,7 +363,6 @@ const projectSlice = createSlice({
 });
 
 export const {
-  addedChangedImageId,
   addedCustomFeatureTypes,
   addedDataset,
   addedDatasetFromServer,
@@ -362,19 +372,20 @@ export const {
   addedProject,
   addedProjectDescription,
   addedProjectFromServer,
-  addedRemovedTagIdOnReport,
+  addedProjectStateFromDevice,
+  addedRemovedTagIdOnMemo,
   addedSampleSpotIdToUpload,
   addedSpotToTags,
   addedTagToSelectedSpot,
   addedTemplates,
   deletedDataset,
   deletedSpotIdFromDataset,
-  deletedTagIdFromReports,
+  deletedTagIdFromMemos,
   deletedTemplate,
   doesBackupDirectoryExist,
   doesDownloadsDirectoryExist,
   movedSpotIdBetweenDatasets,
-  removedChangedImageIds,
+  propagatedChanges,
   removedSampleSpotIdsToUpload,
   resetProjectState,
   restoredSpotReferences,

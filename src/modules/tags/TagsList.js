@@ -5,7 +5,6 @@ import {Icon, ListItem} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
 import TagColorIcon from './color/TagColorIcon';
-import {TAG_FILTER_LABELS, TAG_FILTERS} from './query/tagQuery.constants';
 import {TAG_COUNT_ICON_SIZE, TAG_SECTIONS, TAG_TYPES} from './tags.constants';
 import {getTagTitle} from './tags.helpers';
 import tagsStyles from './tags.styles';
@@ -22,16 +21,16 @@ import {PRIMARY_PAGES} from '../page/page.constants';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
 import {setSelectedTag} from '../project/projects.slice';
 
-const TagsList = ({activeFilters = [], tagsSorted, type}) => {
+// The listed tags grouped by type. scopeText is the header's phrase for the filters, empty with none active.
+const TagsList = ({scopeText, tagsListed, type}) => {
   console.log('Rendering TagsList...');
 
   const dispatch = useDispatch();
-  const spotsInMapExtentIds = useSelector(state => state.map.spotsInMapExtentIds);
   const tags = useSelector(state => state.project.project?.tags) || [];
   const useContinuousTagging = useSelector(state => state.project.project?.useContinuousTagging);
 
   const {
-    getReportsWithThisTag,
+    getMemosWithThisTag,
     getSamplesWithThisTag,
     getSpotsWithThisTagCount,
     getTagFeaturesCount,
@@ -43,26 +42,11 @@ const TagsList = ({activeFilters = [], tagsSorted, type}) => {
   const label = page.label;
   const SECTIONS = type === PAGE_KEYS.GEOLOGIC_UNITS ? TAG_SECTIONS.GEOLOGIC_UNITS
     : TAG_SECTIONS.DEFAULT;
-  const hasActiveFilters = !isEmpty(activeFilters);
-  const inMapExtent = activeFilters.includes(TAG_FILTERS.MAP_EXTENT);
-
-  let scopeText = '';
-  if (activeFilters.length > 1) scopeText = `in ${activeFilters.length} filters`;
-  else if (activeFilters.length === 1) {
-    const filterLabel = TAG_FILTER_LABELS[activeFilters[0]];
-    scopeText = /^(In|On) /.test(filterLabel) ? filterLabel.charAt(0).toLowerCase() + filterLabel.slice(1)
-      : `in ${filterLabel}`;
-  }
+  const hasActiveFilters = !isEmpty(scopeText);
   const scopeSuffix = scopeText ? ` ${scopeText}` : '';
 
-  // Always grouped by type; active filters (e.g. Map Extent) narrow the tags as an intersection.
   const dataSectioned = Object.values(SECTIONS).reduce((acc, {title, key}) => {
-    let data = (tagsSorted || []).filter(d => d.type === key);
-    if (inMapExtent) {
-      data = data.filter(
-        tag => tag.spots && !isEmpty(tag.spots.find(spotId => spotsInMapExtentIds?.includes(spotId))),
-      );
-    }
+    const data = tagsListed.filter(d => d.type === key);
     // With filters active, hide empty type sections; unfiltered, keep them (they show a "No <type>" footer).
     return hasActiveFilters && isEmpty(data) ? acc : [...acc, {title: title, data: data}];
   }, []);
@@ -78,7 +62,7 @@ const TagsList = ({activeFilters = [], tagsSorted, type}) => {
       {key: 'samples', count: getSamplesWithThisTag(tag).length, icon: 'pickaxe'},
       ...(type === PAGE_KEYS.GEOLOGIC_UNITS ? [] : [
         {key: 'features', count: getTagFeaturesCount(tag), icon: 'circle-double'},
-        {key: 'memos', count: getReportsWithThisTag(tag).length, icon: 'note'},
+        {key: 'memos', count: getMemosWithThisTag(tag).length, icon: 'note'},
       ]),
     ].filter(c => c.count > 0);
     if (isEmpty(counts)) return null;

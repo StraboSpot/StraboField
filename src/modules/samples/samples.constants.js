@@ -20,6 +20,12 @@ export const STRABOSAMPLES_LINKED_DATA_KEYS = ['micro_data', 'experimental_data'
 // Experimental tab
 export const LINKED_EXPERIMENTS_KEY = 'linked_experiments';
 
+// Whether the server has a sample's link to StraboSamples: on its Spot, not yet, or on a different Field sample's Spot
+export const LINK_STATUS = {ELSEWHERE: 'elsewhere', NOT_UPLOADED: 'notUploaded', UPLOADED: 'uploaded'};
+
+export const LINKED_ELSEWHERE_MESSAGE = 'StraboSamples has this sample linked to a different Field sample, and only'
+  + ' one can hold the link. To move it here, unlink this sample and link it again.';
+
 // The tabs of a linked sample's detail: the Field sample itself, then each app's data kept on its Sample Spot.
 export const SAMPLE_DETAIL_TABS = [
   {key: 'field'},

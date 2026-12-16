@@ -7,7 +7,8 @@ import {useSelector} from 'react-redux';
 import useMapMouseActions from './interactions/useMapMouseActions.web';
 import useMapMoveEvents from './interactions/useMapMoveEvents';
 import MapLayers from './layers/MapLayers';
-import {BACKGROUND, LAYER_IDS_NOT_SELECTED, LAYER_IDS_SELECTED, MAP_MODES, MAPBOX_TOKEN} from './maps.constants';
+import {LAYER_IDS_NOT_SELECTED, LAYER_IDS_SELECTED, MAP_MODES, MAPBOX_TOKEN} from './maps.constants';
+import {getMapStyle} from './maps.helpers';
 import {STRAT_PATTERNS} from './strat-section/stratSection.constants';
 import {MAP_SYMBOLS} from './symbology/mapSymbology.constants';
 import useMap from './useMap';
@@ -131,7 +132,7 @@ const Map = ({
       id={currentMapId}
       interactiveLayerIds={[...LAYER_IDS_NOT_SELECTED, ...LAYER_IDS_SELECTED]}
       key={`web-map-${mapKey}-${currentMapId}`}
-      mapStyle={currentImageBasemap || stratSection ? BACKGROUND : basemap}
+      mapStyle={getMapStyle(basemap, currentImageBasemap, stratSection)}
       mapboxAccessToken={MAPBOX_TOKEN}
       onClick={handleMapPress}
       onDblClick={handleMapLongPress}

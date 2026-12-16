@@ -257,6 +257,12 @@ export const isEqualUnordered = (a, b) => {
 // Compare two Spot or dataset ids, which arrive as stored numbers from some callers and as strings from others
 export const isSameId = (a, b) => String(a) === String(b);
 
+// The first few names, then how many more there are, e.g. "North Ridge, Creek Bed, Upper Creek and 4 more"
+export const joinNamesWithMore = (names, maxNamed = 3) => {
+  const moreCount = names.length - maxNamed;
+  return `${names.slice(0, maxNamed).join(', ')}${moreCount > 0 ? ` and ${moreCount} more` : ''}`;
+};
+
 // Convert 1 to A, 2 to B, ... 27 to AA, 28 to AB, etc
 export const numToLetter = num => num <= 0 ? '' : numToLetter(Math.floor((num - 1) / 26)) + String.fromCharCode(
   (num - 1) % 26 + 65);

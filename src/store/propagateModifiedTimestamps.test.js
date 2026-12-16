@@ -1,4 +1,5 @@
 import {combineReducers, configureStore} from '@reduxjs/toolkit';
+import {persistReducer, persistStore} from 'redux-persist';
 
 import listenerMiddleware from './listenerMiddleware';
 import propagateModifiedTimestamps from './propagateModifiedTimestamps';
@@ -10,9 +11,12 @@ import projectReducer, {
   addedProject,
   addedProjectDescription,
   addedProjectFromServer,
+  addedProjectStateFromDevice,
   addedTagToSelectedSpot,
   deletedDataset,
+  removedSampleSpotIdsToUpload,
   restoredSpotReferences,
+  setReadOnlyDatasetsIds,
   updatedDatasetProperties,
   updatedProject,
 } from '../modules/project/projects.slice';
@@ -235,12 +239,15 @@ describe('a load', () => {
 // Why this is done in the reducer rather than in a listener: the dirty-flag listeners compare timestamps before and
 // after each action, so they have to be updated in the same dispatch as the change
 describe('with the dirty-flag listeners', () => {
-  const getStore = () => configureStore({
-    middleware: getDefaultMiddleware => getDefaultMiddleware().prepend(listenerMiddleware.middleware),
-    preloadedState: getState(),
-    reducer: propagateModifiedTimestamps(
-      combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer})),
-  });
+  const getStore = (projectFields) => {
+    const state = getState();
+    return configureStore({
+      middleware: getDefaultMiddleware => getDefaultMiddleware().prepend(listenerMiddleware.middleware),
+      preloadedState: {...state, project: {...state.project, ...projectFields}},
+      reducer: propagateModifiedTimestamps(
+        combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer})),
+    });
+  };
 
   it('marks a local save needed for a Spot edit', () => {
     const store = getStore();
@@ -260,6 +267,31 @@ describe('with the dirty-flag listeners', () => {
     const store = getStore();
     store.dispatch(addedProjectFromServer({id: 1, modified_timestamp: OLD + 1, description: {}}));
     store.dispatch(addedDatasetFromServer({id: 12, modified_timestamp: OLD + 1, name: 'From server'}));
+    expect(store.getState().connections.isLocalSaveNeeded).toBe(false);
+  });
+
+  // Else locking a dataset, then opening another project, leaves the lock out of this project's save
+  it('marks a local save needed for locking a dataset', () => {
+    const store = getStore({readOnlyDatasetsIds: []});
+    store.dispatch(setReadOnlyDatasetsIds(12));
+    expect(store.getState().connections.isLocalSaveNeeded).toBe(true);
+  });
+
+  it('marks a local save needed for an upload taking a sample off the list waiting for one', () => {
+    const store = getStore({sampleSpotIdsToUpload: [spotId]});
+    store.dispatch(removedSampleSpotIdsToUpload([spotId]));
+    expect(store.getState().connections.isLocalSaveNeeded).toBe(true);
+  });
+
+  it('does not mark a local save needed for an upload that takes nothing off the list', () => {
+    const store = getStore({sampleSpotIdsToUpload: []});
+    store.dispatch(removedSampleSpotIdsToUpload([spotId]));
+    expect(store.getState().connections.isLocalSaveNeeded).toBe(false);
+  });
+
+  it('does not mark a local save needed for opening a save', () => {
+    const store = getStore({readOnlyDatasetsIds: []});
+    store.dispatch(addedProjectStateFromDevice({readOnlyDatasetsIds: [12]}));
     expect(store.getState().connections.isLocalSaveNeeded).toBe(false);
   });
 });
@@ -286,4 +318,57 @@ it('has every Spot action that is not a change made here listed', () => {
     .filter(([name, actionCreator]) => !actionCreator({}).meta?.timestamp && !actionsWithoutTimestamp.includes(name))
     .map(([name]) => name);
   expect(unlisted).toEqual([]);
+});
+
+// redux-persist saves a slice only when the slice's own reducer changes it, so what is updated above a change has to be
+// made by the project slice, or a reload or restart finds the change with nothing saying it is still to go up
+describe('saving to storage', () => {
+  const getPersistedStore = async () => {
+    const stored = {};
+    const storage = {
+      getItem: key => Promise.resolve(stored[key] ?? null),
+      removeItem: key => Promise.resolve(delete stored[key]),
+      setItem: (key, value) => Promise.resolve(stored[key] = value),
+    };
+    // Saved as redux-persist saves a slice, each field on its own, so it is what the store starts from
+    const saveSlice = (key, slice) => {
+      stored[`persist:${key}`] = JSON.stringify(
+        Object.fromEntries(Object.entries(slice).map(([field, value]) => [field, JSON.stringify(value)])));
+    };
+    const {project, spot} = getState();
+    saveSlice('project', project);
+    saveSlice('spot', spot);
+    const store = configureStore({
+      middleware: getDefaultMiddleware => getDefaultMiddleware({immutableCheck: false, serializableCheck: false}),
+      reducer: propagateModifiedTimestamps(combineReducers({
+        project: persistReducer({key: 'project', storage: storage, timeout: null}, projectReducer),
+        spot: persistReducer({key: 'spot', storage: storage, timeout: null}, spotReducer),
+      })),
+    });
+    const persistor = persistStore(store);
+    await new Promise((resolve) => {
+      if (persistor.getState().bootstrapped) resolve();
+      else persistor.subscribe(() => persistor.getState().bootstrapped && resolve());
+    });
+    const getSaved = async (key, field) => {
+      await persistor.flush();
+      return JSON.parse(JSON.parse(stored[`persist:${key}`])[field]);
+    };
+    return {getSaved, store};
+  };
+
+  it('saves the timestamps above a Spot change with the Spot', async () => {
+    const {getSaved, store} = await getPersistedStore();
+    store.dispatch(editedSpotProperties({field: 'notes', spotId: spotId, value: 'Sunny'}));
+    expect((await getSaved('spot', 'spots'))[spotId].properties.notes).toBe('Sunny');
+    expect((await getSaved('project', 'datasets'))[12].modified_timestamp).toBe(NOW);
+    expect((await getSaved('project', 'project')).modified_timestamp).toBe(NOW);
+  });
+
+  it('saves the timestamps above a project change', async () => {
+    const {getSaved, store} = await getPersistedStore();
+    store.dispatch(updatedDatasetProperties({id: 12, name: 'Renamed'}));
+    expect((await getSaved('project', 'datasets'))[12]).toMatchObject({modified_timestamp: NOW, name: 'Renamed'});
+    expect((await getSaved('project', 'project')).modified_timestamp).toBe(NOW);
+  });
 });

@@ -6,6 +6,7 @@ import {
   deleteRequest,
   getDeviceIdHeader,
   getRequest,
+  handleAuthenticationError,
   postFormDataRequest,
   postRequest,
   timeoutPromise,
@@ -18,6 +19,8 @@ import {toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 
 const ROCKD_IMAGE_TIMEOUT = 300000;
+// An image goes up whole on what can be a weak field connection, so it gets as long as a dataset's Spots
+const IMAGE_UPLOAD_TIMEOUT = 300000;
 
 const useServerRequests = () => {
   /* Data Hooks */
@@ -29,7 +32,7 @@ const useServerRequests = () => {
   /* Derived Variables */
 
   // URL Helpers
-  const {SPOT_CHECKIN, SPOT_CONVERSION, LOGIN, PHOTOS, REDIRECT_URI} = MACROSTRAT_PATHS;
+  const {CHECKINS, SPOT_CHECKIN, SPOT_CONVERSION, LOGIN, PHOTOS, REDIRECT_URI} = MACROSTRAT_PATHS;
   const baseUrl = endpoint && isSelected ? endpoint : STRABO_APIS.DB;
   const domain = endpoint && isSelected ? endpoint : STRABO_APIS.STRABO;
   const tilehost = STRABO_APIS.TILE_HOST;
@@ -78,6 +81,11 @@ const useServerRequests = () => {
     return postRequest(SPOT_CONVERSION, spot, null, {});
   };
 
+  // Rockd takes the token as a query parameter here
+  const getCheckinFromRockd = (checkinId, token) => (
+    getRequest(`${CHECKINS}?${new URLSearchParams({checkin_id: checkinId, token}).toString()}`)
+  );
+
   const getMacrostratData = (location) => {
     const params = {lng: location.coords[0].toFixed(4), lat: location.coords[1].toFixed(4)};
     return getRequest(`https://macrostrat.org/api/v2/mobile/point?${new URLSearchParams(params).toString()}`, null);
@@ -96,6 +104,9 @@ const useServerRequests = () => {
   const postCheckinToRockd = (spotCheckIn) => {
     return postRequest(SPOT_CHECKIN, spotCheckIn, null, {});
   };
+
+  // Posting a check-in with its checkin_id replaces that check-in, so this takes the whole check-in
+  const updateCheckinInRockd = checkin => postRequest(SPOT_CHECKIN, checkin, null, {});
 
   // type and id come from the check-in response's photos: 'checkin' for the cover, 'obs' for each observation
   const postCheckinImageToRockd = (type, id, imageBase64, token) => {
@@ -130,6 +141,23 @@ const useServerRequests = () => {
   const getMySamples = () => getRequest(
     `${getSamplesBaseUrl()}${SAMPLES_PATHS.MY_SAMPLES}?omit=field&include_subsystem_flags=1`, basicAuth());
 
+  // A page on the website, given as a path such as /samples/1/2, opened signed in to the user's account. The
+  // server swaps a one-time token, good for about a minute, for a session and then goes on to next, which it only
+  // follows to a path on the site. Without a token (signed out, offline, or none given back) it is the page itself,
+  // which asks the user to sign in. A 401 still brings up the sign-in-again modal, as any request does.
+  const getSignedInWebUrl = async (path) => {
+    // The website sits beside /db, as the samples API does
+    const webUrl = getSamplesBaseUrl();
+    try {
+      const {token} = await postRequest(`${baseUrl}/webLoginToken`, {}, basicAuth()) ?? {};
+      if (token) return `${webUrl}/auto_login?token=${encodeURIComponent(token)}&next=${encodeURIComponent(path)}`;
+    }
+    catch (err) {
+      console.warn('Could not get a web login token, so the page will ask the user to sign in', err);
+    }
+    return webUrl + path;
+  };
+
   const getMyProjects = () => getRequest(`${baseUrl}/myProjects`, basicAuth());
 
   const getProfile = encodedLogin => getRequest(`${baseUrl}/profile`, basicAuth(encodedLogin));
@@ -149,6 +177,13 @@ const useServerRequests = () => {
 
   const getProject = (projectId, encodedLogin) =>
     getRequest(`${baseUrl}/project/${projectId}`, basicAuth(encodedLogin));
+
+  // Each image in the project's datasets and memos, with the modified_timestamp its file was uploaded with: a string,
+  // "" if uploaded without one, or null if the file was never uploaded. A project with no images answers null.
+  const getProjectImages = async (projectId) => {
+    const res = await getRequest(`${baseUrl}/projectImages/${projectId}`, basicAuth());
+    return res?.images ?? [];
+  };
 
   // Without the owner's userpkey, a sample shared by a collaborator is a 404
   const getStraboSample = async (id, ownerId, encodedLogin) => {
@@ -203,12 +238,21 @@ const useServerRequests = () => {
         console.log(`UPLOAD IS ${Math.floor((event.loaded / event.total) * 100)}% DONE!`);
         dispatch(updatedProjectTransferProgress(event.loaded / event.total));
       });
-      xhr.addEventListener('load', () => xhr.status === 404 ? reject(false) : resolve(xhr.response));
+      const url = `${baseUrl}${isProfileImage ? '/profileImage' : '/image'}`;
+      // Only a 2xx stored the file. A gateway timeout, a file too large or a server error used to count as uploaded.
+      xhr.addEventListener('load', () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response);
+        else if (xhr.status === 401) handleAuthenticationError(url, basicAuth()).catch(reject);
+        else if (xhr.status === 413) reject(new Error('The image is too large for the server to accept.'));
+        else reject(new Error(`The server answered ${xhr.status} and did not save the image.`));
+      });
       xhr.addEventListener('error', (err) => {
         console.error('Error Uploading Image', err);
-        reject(false);
+        reject(new Error('The image could not be sent. Check the connection and try again.'));
       });
-      const url = `${baseUrl}${isProfileImage ? '/profileImage' : '/image'}`;
+      // Without one, a connection that stalls leaves the upload waiting for good
+      xhr.timeout = IMAGE_UPLOAD_TIMEOUT;
+      xhr.addEventListener('timeout', () => reject(new Error('The image upload timed out.')));
       xhr.open('POST', url);
       xhr.setRequestHeader('Content-Type', 'multipart/form-data');
       xhr.setRequestHeader('Authorization', `Basic ${encoded_login}`);
@@ -248,6 +292,7 @@ const useServerRequests = () => {
     getDatasets,
     getDatasetSpots,
     getImage,
+    getCheckinFromRockd,
     getMacrostratData,
     openMacrostratLogin,
     getMyMapsBbox,
@@ -260,6 +305,8 @@ const useServerRequests = () => {
     getProfileImage,
     getProfileImageURL,
     getProject,
+    getProjectImages,
+    getSignedInWebUrl,
     getStraboSample,
     getTileBaseUrl,
     getTilesFromHost,
@@ -269,6 +316,7 @@ const useServerRequests = () => {
     postPreparedProjectInstalled,
     registerUser,
     testCustomMapUrl,
+    updateCheckinInRockd,
     updateDataset,
     updateDatasetSpots,
     updateProfile,

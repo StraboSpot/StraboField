@@ -160,7 +160,7 @@ const MapLayersMenu = ({onTouchOutside, visible, zoomToCustomMap}) => {
   const renderAttribution = () => {
     const attributionText = getAttributionText(
       [...BASEMAPS, ...getLiveCustomMaps(customMaps), ...Object.values(offlineMaps)]);
-    return !!attributionText && <Text style={mapLayersMenuStyles.attributionText}>{attributionText}</Text>;
+    return !!attributionText && <Text style={commonStyles.attributionText}>{attributionText}</Text>;
   };
 
   // Shown as the basemap, or drawn over whichever basemap is showing, as its Basemap/Overlay choice says. A map

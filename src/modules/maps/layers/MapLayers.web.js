@@ -2,11 +2,10 @@ import React, {useMemo} from 'react';
 
 import {useSelector} from 'react-redux';
 
-import CustomOverlayLayers from './CustomOverlayLayers';
+import BackgroundLayers from './BackgroundLayers';
 import DrawLayers from './DrawLayers';
 import EditLayers from './EditLayers';
 import FeaturesLayers from './FeaturesLayers';
-import ImageBasemapLayer from './ImageBasemapLayer';
 import MacrostratMarkerLayer from './MacrostratMarkerLayer';
 import MeasureLayers from './MeasureLayers';
 import {SMALL_SCREEN} from '../../../shared/styles.constants';
@@ -14,7 +13,6 @@ import MapControlsContainer from '../controls/MapControlsContainer';
 import CoveredIntervalsXLines from '../strat-section/CoveredIntervalsXLines';
 import DraggedIntervalLayer from '../strat-section/DraggedIntervalLayer';
 import SnapLineLayer from '../strat-section/SnapLineLayer';
-import StratSectionBackground from '../strat-section/StratSectionBackground';
 
 const MapLayers = ({
                      basemap,
@@ -29,7 +27,7 @@ const MapLayers = ({
                    }) => {
   /* Data Hooks */
 
-  const {currentImageBasemap, intervalDragState, isDragIntervalMode, stratSection} = useSelector(state => state.map);
+  const {intervalDragState, isDragIntervalMode, stratSection} = useSelector(state => state.map);
 
   /* Derived State */
 
@@ -48,14 +46,7 @@ const MapLayers = ({
       {/* Small screens render this with the map action buttons instead, so it would double up here */}
       {!SMALL_SCREEN && <MapControlsContainer/>}
 
-      {/* Custom Overlay Layer */}
-      {!currentImageBasemap && !stratSection && <CustomOverlayLayers basemap={basemap}/>}
-
-      {/* Strat Section Background Layer */}
-      {stratSection && <StratSectionBackground/>}
-
-      {/* Image Basemap Layer */}
-      <ImageBasemapLayer/>
+      <BackgroundLayers basemap={basemap}/>
 
       {/* Features Layers */}
       <FeaturesLayers mapMode={mapMode} spotsNotSelected={spotsNotSelected} spotsSelected={spotsSelected}/>

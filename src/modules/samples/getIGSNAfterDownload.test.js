@@ -24,6 +24,7 @@ const mockServer = {
   getDatasets: jest.fn(),
   getDatasetSpots: jest.fn(),
   getProject: jest.fn(),
+  getSignedInWebUrl: jest.fn(async path => `signed-in:${path}`),
   testCustomMapUrl: jest.fn(),
 };
 const mockDevice = {
@@ -133,7 +134,7 @@ it('opens the sample page for a Sample Spot in a freshly downloaded project', as
   expect(store.getState().spot.spots[sampleId]).toBeDefined();
   await pressGetIGSN(getApi);
   expect(getAlertTitles()).not.toContain('Upload Project First');
-  expect(Linking.openURL).toHaveBeenCalledWith(expect.stringContaining(`/7/${sampleId}`));
+  expect(Linking.openURL).toHaveBeenCalledWith(`signed-in:/samples/7/${sampleId}`);
 });
 
 it('opens the sample page for a sample kept on its parent Spot in a freshly downloaded project', async () => {

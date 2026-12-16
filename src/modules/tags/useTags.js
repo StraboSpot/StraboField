@@ -8,17 +8,17 @@ import {filterTagsByTagType, getFeatureLabel, getTagTitle, tagSpotExists} from '
 import {deepFindFeatureById, isEmpty} from '../../shared/helpers';
 import useForm from '../form/useForm';
 import MeasurementLabel from '../measurements/MeasurementLabel';
+import {getMemosToList, getMemosWithTag} from '../memos/memos.helpers';
 import OtherFeatureLabel from '../other-features/OtherFeatureLabel';
 import {MODAL_KEYS, PAGE_KEYS} from '../page/pageKeys.constants';
 import {
-  addedRemovedTagIdOnReport,
+  addedRemovedTagIdOnMemo,
   addedSpotToTags,
   addedTagToSelectedSpot,
-  deletedTagIdFromReports,
+  deletedTagIdFromMemos,
   setSelectedTag,
   updatedProject,
 } from '../project/projects.slice';
-import {getReportsToList, getReportsWithTag} from '../reports/reports.helpers';
 import {setSelectedAttributes} from '../spots/spots.slice';
 import ThreeDStructureLabel from '../three-d-structures/ThreeDStructureLabel';
 
@@ -28,7 +28,7 @@ const useTags = () => {
   const dispatch = useDispatch();
   const activeModal = useSelector(state => state.home.activeModal);
   const isMultipleFeaturesTaggingEnabled = useSelector(state => state.project.isMultipleFeaturesTaggingEnabled);
-  const reports = useSelector(state => state.project.project?.reports) || [];
+  const memos = useSelector(state => state.project.project?.reports) || [];
   const selectedFeaturesForTagging = useSelector(state => state.spot.selectedAttributes) || [];
   const selectedSpot = useSelector(state => state.spot.selectedSpot);
   const spots = useSelector(state => state.spot.spots) || {};
@@ -84,8 +84,8 @@ const useTags = () => {
 
   // The counterpart to addRemoveSpotFromTag for a memo, which writes to the memo rather than to the tag: a tag
   // holds its Spots, but a memo holds its own tag ids
-  const addRemoveReportFromTag = (report, tag) => {
-    dispatch(addedRemovedTagIdOnReport({reportId: report.id, tagId: tag.id}));
+  const addRemoveMemoFromTag = (memo, tag) => {
+    dispatch(addedRemovedTagIdOnMemo({memoId: memo.id, tagId: tag.id}));
   };
 
   // Attach or detach one tag on a single feature of a Spot.
@@ -162,7 +162,7 @@ const useTags = () => {
 
   const deleteTag = (tagToDelete) => {
     let updatedTags = tags.filter(tag => tag.id !== tagToDelete.id);
-    dispatch(deletedTagIdFromReports(tagToDelete.id));
+    dispatch(deletedTagIdFromMemos(tagToDelete.id));
     dispatch(updatedProject({field: 'tags', value: updatedTags}));
     dispatch(setSelectedTag({}));
   };
@@ -212,6 +212,9 @@ const useTags = () => {
     return tagsAtSpot.filter(tag => tag.type === TAG_TYPES.GEOLOGIC_UNIT);
   };
 
+  // Filtered the way the Memos list is, so a memo its author keeps to themselves is neither listed nor counted
+  const getMemosWithThisTag = tag => getMemosToList(getMemosWithTag(memos, tag.id), straboUserId);
+
   const getNonGeologicUnitFeatureTagsAtSpot = (featuresAtSpot) => {
     const featureTagsAtSpot = getFeatureTagsAtSpot(featuresAtSpot);
     return featureTagsAtSpot.filter(tag => tag.type !== TAG_TYPES.GEOLOGIC_UNIT);
@@ -227,9 +230,6 @@ const useTags = () => {
   // there being no way left to reach it
   const getSamplesWithThisTag = tag => (tag.spots || []).filter(
     spotId => spots[spotId]?.properties?.isSample && heldSamplesIds.has(spotId));
-
-  // Filtered the way the Memos list is, so a memo its author keeps to themselves is neither listed nor counted
-  const getReportsWithThisTag = tag => getReportsToList(getReportsWithTag(reports, tag.id), straboUserId);
 
   const getSpotsWithThisTagCount = (tag) => {
     const validSpots = isEmpty(tag.spots) ? []
@@ -301,7 +301,7 @@ const useTags = () => {
   };
 
   return {
-    addRemoveReportFromTag,
+    addRemoveMemoFromTag,
     addRemoveSpotFeatureFromTag,
     addRemoveSpotFromTag,
     addRemoveTag,
@@ -315,9 +315,9 @@ const useTags = () => {
     getFeatureDisplayComponent,
     getGeologicUnitFeatureTagsAtSpot,
     getGeologicUnitTagsAtSpot,
+    getMemosWithThisTag,
     getNonGeologicUnitFeatureTagsAtSpot,
     getNonGeologicUnitTagsAtSpot,
-    getReportsWithThisTag,
     getSamplesWithThisTag,
     getSpotsWithThisTagCount,
     getTagFeaturesCount,

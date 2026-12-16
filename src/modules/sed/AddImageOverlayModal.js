@@ -17,6 +17,7 @@ import FormikWrapper from '../form/FormikWrapper';
 import NumberInputField from '../form/inputs/NumberInputField';
 import SelectInputField from '../form/inputs/SelectInputField';
 import useForm from '../form/useForm';
+import {sortImagesByTitle} from '../images/image.helpers';
 import {setStratSection} from '../maps/maps.slice';
 import {editedSpotProperties} from '../spots/spots.slice';
 
@@ -110,10 +111,7 @@ const AddImageOverlayModal = ({
     const getImageLabel = (img, i) => (img.title || 'Untitled ' + (i + 1))
       + ' (' + img.width + ' x ' + img.height + ')';
 
-    // Alphabetize images by name
-    const sortedImages = spot.properties?.images ? JSON.parse(JSON.stringify(spot.properties.images)).sort(
-        (imgA, imgB) => (imgA?.title?.toString() || 'UntitledA').localeCompare(imgB?.title?.toString() || 'UntitledB'))
-      : [];
+    const sortedImages = sortImagesByTitle(spot.properties?.images || []);
 
     return sortedImages?.map((img, i) => ({
       label: getImageLabel(img, i),

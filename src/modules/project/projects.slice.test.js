@@ -7,8 +7,9 @@ import projectSliceReducer, {
   deletedDataset,
   deletedSpotIdFromDataset,
   deletedTemplate,
-  migrateReportTimestamps,
+  migrateMemoTimestamps,
   movedSpotIdBetweenDatasets,
+  PROJECT_STATE_RESTORED_ON_OPEN,
   setActiveDatasets,
   setActiveDatasetsMultiple,
   setActiveTemplates,
@@ -106,6 +107,18 @@ describe('addedProjectFromServer', () => {
   });
 });
 
+// Left out: the project and datasets load on their own, the opening code picks the shown and target datasets, testing
+// mode outlasts any project, and the rest is on-screen or in-progress state
+it('decides for every field whether opening a save restores it', () => {
+  const notRestored = [
+    'activeDatasetsIds', 'addTagToSelectedSpot', 'backupFileName', 'datasets', 'deviceBackUpDirectoryExists',
+    'downloadsDirectory', 'isImageTransferring', 'isMultipleFeaturesTaggingEnabled', 'isTestingMode', 'project',
+    'projectTransferProgress', 'selectedTag', 'targetDatasetId',
+  ];
+  const fields = Object.keys(projectSliceReducer(undefined, {type: 'init'})).sort();
+  expect([...PROJECT_STATE_RESTORED_ON_OPEN, ...notRestored].sort()).toEqual(fields);
+});
+
 describe('deletedSpotIdFromDataset', () => {
   it('takes the Spot out of the dataset it is given', () => {
     const {datasets} = projectReducer(getDatasetsState(), deletedSpotIdFromDataset({datasetId: 12, spotId: spotId}));
@@ -178,8 +191,8 @@ describe('deleting Spots', () => {
       project: {
         modified_timestamp: 1,
         reports: [
-          {id: 'r1', name: 'Report 1', spots: [spotId, otherSpotId]},
-          {id: 'r2', name: 'Report 2', spots: [otherSpotId]},
+          {id: 'r1', name: 'Memo 1', spots: [spotId, otherSpotId]},
+          {id: 'r2', name: 'Memo 2', spots: [otherSpotId]},
         ],
       },
     });
@@ -198,7 +211,7 @@ describe('deleting Spots', () => {
     it('drops spots entirely when the Spot was the only one, string id or not', () => {
       const state = {
         datasets: {},
-        project: {modified_timestamp: 1, reports: [{id: 'r1', name: 'Report 1', spots: [spotId]}]},
+        project: {modified_timestamp: 1, reports: [{id: 'r1', name: 'Memo 1', spots: [spotId]}]},
       };
       const {project} = deleteSpots(state, deletedSpot(spotId.toString()));
       expect(project.reports[0].spots).toBeUndefined();
@@ -303,56 +316,55 @@ describe('deleting Spots', () => {
 // Memos used to stamp their edit time as updated_timestamp while the rest of the project called it
 // modified_timestamp. Both ways in - the server and a file import through normalizeProject, and the device
 // through the store's persist migration - rename it, so no read site has to know the old name.
-describe('migrateReportTimestamps', () => {
+describe('migrateMemoTimestamps', () => {
   const stamp = 1756000000000;
 
   it('renames an old memo timestamp and drops the old key', () => {
-    const [report] = migrateReportTimestamps([{id: 'r1', name: 'Memo', updated_timestamp: stamp}]);
-    expect(report.modified_timestamp).toBe(stamp);
-    expect(report).not.toHaveProperty('updated_timestamp');
+    const [memo] = migrateMemoTimestamps([{id: 'r1', name: 'Memo', updated_timestamp: stamp}]);
+    expect(memo.modified_timestamp).toBe(stamp);
+    expect(memo).not.toHaveProperty('updated_timestamp');
   });
 
   it('leaves a memo that already has the new name alone', () => {
-    const [report] = migrateReportTimestamps([{id: 'r1', modified_timestamp: stamp, name: 'Memo'}]);
-    expect(report.modified_timestamp).toBe(stamp);
+    const [memo] = migrateMemoTimestamps([{id: 'r1', modified_timestamp: stamp, name: 'Memo'}]);
+    expect(memo.modified_timestamp).toBe(stamp);
   });
 
   // Whichever wrote last, the new name wins and the stale one goes rather than both surviving
   it('keeps the new name when a memo somehow carries both', () => {
-    const [report] = migrateReportTimestamps(
-      [{id: 'r1', modified_timestamp: stamp, name: 'Memo', updated_timestamp: 1}]);
-    expect(report.modified_timestamp).toBe(stamp);
-    expect(report).not.toHaveProperty('updated_timestamp');
+    const [memo] = migrateMemoTimestamps([{id: 'r1', modified_timestamp: stamp, name: 'Memo', updated_timestamp: 1}]);
+    expect(memo.modified_timestamp).toBe(stamp);
+    expect(memo).not.toHaveProperty('updated_timestamp');
   });
 
   it('leaves a memo with no timestamp at all untouched', () => {
-    const [report] = migrateReportTimestamps([{id: 'r1', name: 'Memo'}]);
-    expect(report).toEqual({id: 'r1', name: 'Memo'});
+    const [memo] = migrateMemoTimestamps([{id: 'r1', name: 'Memo'}]);
+    expect(memo).toEqual({id: 'r1', name: 'Memo'});
   });
 
-  it('takes a project with no reports without complaining', () => {
-    expect(migrateReportTimestamps(undefined)).toBeUndefined();
+  it('takes a project with no memos without complaining', () => {
+    expect(migrateMemoTimestamps(undefined)).toBeUndefined();
   });
 });
 
 // The store's persist migration hands whatever is on the device to this, and a throw there makes redux-persist
 // rehydrate the project slice as undefined - so it has to survive every shape, not just the expected one
-describe('migrateReportTimestamps on malformed data', () => {
+describe('migrateMemoTimestamps on malformed data', () => {
   it('survives an empty slot in the list', () => {
-    expect(() => migrateReportTimestamps([null, undefined, {id: 'r1'}])).not.toThrow();
+    expect(() => migrateMemoTimestamps([null, undefined, {id: 'r1'}])).not.toThrow();
   });
 
   it('leaves an empty slot as it found it', () => {
-    expect(migrateReportTimestamps([null, {id: 'r1', updated_timestamp: 1}])).toEqual(
+    expect(migrateMemoTimestamps([null, {id: 'r1', updated_timestamp: 1}])).toEqual(
       [null, {id: 'r1', modified_timestamp: 1}]);
   });
 
   it('survives a memo whose timestamp is not a number', () => {
-    expect(() => migrateReportTimestamps([{id: 'r1', updated_timestamp: 'not a date'}])).not.toThrow();
+    expect(() => migrateMemoTimestamps([{id: 'r1', updated_timestamp: 'not a date'}])).not.toThrow();
   });
 
   it('takes an empty list', () => {
-    expect(migrateReportTimestamps([])).toEqual([]);
+    expect(migrateMemoTimestamps([])).toEqual([]);
   });
 });
 

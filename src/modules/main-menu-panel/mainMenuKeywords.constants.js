@@ -55,7 +55,7 @@ export const MENU_KEYWORDS = {
       keywords: ['stratigraphic sections', 'stratigraphic', 'strat', 'column', 'strat column'],
     },
     {
-      key: MAIN_MENU_ITEMS.PROJECT_DATA.REPORTS,
+      key: MAIN_MENU_ITEMS.PROJECT_DATA.MEMOS,
       keywords: ['memos', 'reports'],
     },
     {

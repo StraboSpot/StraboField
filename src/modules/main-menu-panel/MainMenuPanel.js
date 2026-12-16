@@ -20,6 +20,7 @@ import ImageBasemaps from '../maps/ImageBasemaps';
 import ManageOfflineMaps from '../maps/offline-maps/ManageOfflineMaps';
 import OfflineMapDetails from '../maps/offline-maps/OfflineMapDetails';
 import StratSections from '../maps/strat-section/StratSections';
+import Memos from '../memos/Memos';
 import MicroProjects from '../micro/MicroProjects';
 import AddingNewSpots from '../preferences/AddingNewSpots';
 import AdvancedOptions from '../preferences/AdvancedOptions';
@@ -36,11 +37,10 @@ import NamingConventions from '../project/NamingConventions';
 import ProjectDescription from '../project/ProjectDescription';
 import ProjectPrivacy from '../project/ProjectPrivacy';
 import StraboFieldProjects from '../project/StraboFieldProjects';
-import Reports from '../reports/Reports';
 import Samples from '../samples/Samples';
 import SpotsList from '../spots/SpotsList';
 import AddRemoveTagFeatures from '../tags/AddRemoveTagFeatures';
-import AddRemoveTagReports from '../tags/AddRemoveTagReports';
+import AddRemoveTagMemos from '../tags/AddRemoveTagMemos';
 import AddRemoveTagSampleSpots from '../tags/AddRemoveTagSampleSpots';
 import AddRemoveTagSpots from '../tags/AddRemoveTagSpots';
 import TagDetailSidePanel from '../tags/detail/TagDetailSidePanel';
@@ -148,13 +148,14 @@ const MainMenuPanel = forwardRef(({
             openSpotInNotebook={openSpotInNotebook}
           />
         );
-      case MAIN_MENU_ITEMS.PROJECT_DATA.REPORTS:
-        return <Reports/>;
+      case MAIN_MENU_ITEMS.PROJECT_DATA.MEMOS:
+        return <Memos/>;
       case MAIN_MENU_ITEMS.PROJECT_DATA.TAGS:
         return (
           <Tags
             closeTagsOverflowMenu={() => setIsTagsOverflowMenuVisible(false)}
             isOverflowMenuVisible={isTagsOverflowMenuVisible}
+            key={MAIN_MENU_ITEMS.PROJECT_DATA.TAGS}
           />
         );
       case MAIN_MENU_ITEMS.PROJECT_DATA.GEOLOGIC_UNITS:
@@ -163,6 +164,7 @@ const MainMenuPanel = forwardRef(({
             closeTagsOverflowMenu={() => setIsTagsOverflowMenuVisible(false)}
             isGeologicUnits
             isOverflowMenuVisible={isTagsOverflowMenuVisible}
+            key={MAIN_MENU_ITEMS.PROJECT_DATA.GEOLOGIC_UNITS}
           />
         );
       case MAIN_MENU_ITEMS.PROJECT_DATA.STRAT_SECTIONS :
@@ -247,8 +249,8 @@ const MainMenuPanel = forwardRef(({
         return <OpenProject closeMainMenuPanel={closeMainMenuPanel} closeNotebookPanel={closeNotebookPanel}/>;
       case SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_FEATURES:
         return <AddRemoveTagFeatures/>;
-      case SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_REPORTS:
-        return <AddRemoveTagReports/>;
+      case SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_MEMOS:
+        return <AddRemoveTagMemos/>;
       case SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_SAMPLE_SPOTS:
         return <AddRemoveTagSampleSpots openSpotInNotebook={openSpotInNotebook}/>;
       case SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_SPOTS:

@@ -60,6 +60,33 @@ const imageStyles = StyleSheet.create({
   galleryImageContainer: {
     flex: 1,
   },
+  // A rule with its label centered in it, set apart from the grey section headers it divides into groups. Opaque, as
+  // the memos' line sticks over the images like a header.
+  groupDivider: {
+    alignItems: 'center',
+    backgroundColor: SECONDARY_BACKGROUND_COLOR,
+    flexDirection: 'row',
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
+  // Closer under the summary than its own gap, so the bar reads as the next line of the count above it
+  groupDividerBar: {
+    marginTop: -4,
+    paddingTop: 0,
+  },
+  groupDividerLine: {
+    borderBottomColor: themes.MEDIUMGREY,
+    borderBottomWidth: 1,
+    flex: 1,
+  },
+  // A caption, below the summary and the section headers in weight
+  groupDividerText: {
+    color: themes.DARKGREY,
+    fontSize: themes.SMALL_TEXT_SIZE,
+    letterSpacing: 1,
+    paddingHorizontal: 10,
+    textTransform: 'uppercase',
+  },
   icon: {
     paddingRight: 10,
   },
@@ -114,6 +141,29 @@ const imageStyles = StyleSheet.create({
     bottom: 20,
     position: 'absolute',
     right: 10,
+  },
+  // Over the top of the thumbnail, which is centered in the card
+  rockdCoverBadge: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: themes.WHITE_FADED_90,
+    borderColor: themes.MEDIUMGREY,
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: 'row',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    position: 'absolute',
+    top: 4,
+  },
+  rockdCoverBadgeLogo: {
+    height: 16,
+    marginRight: 4,
+    width: 16,
+  },
+  rockdCoverBadgeText: {
+    fontSize: 12,
+    fontWeight: 'bold',
   },
   thumbnail: {
     height: 90,
