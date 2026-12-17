@@ -14,6 +14,7 @@ import connectionsReducer, {
 import homeReducer from '../../modules/home/home.slice';
 import projectReducer, {
   addedDatasets,
+  addedProjectStateFromDevice,
   addedSampleSpotIdToUpload,
   addedProjectFromServer,
   deletedDataset,
@@ -401,6 +402,34 @@ describe('a dataset opened from the device and not yet checked', () => {
     expect(conflictIds).toEqual([]);
     expect(pullIds).toEqual([]);
     expect(store.getState().project.deletedDatasetIdsToUpload).toEqual([13]);
+  });
+
+  // The save's record says Spot 1 changed here since the server had it at 3. The dataset's own timestamp can still be
+  // the server's, as when the Spot was left in conflict while other Spots in the dataset synced, so that alone says
+  // nothing of its Spots.
+  describe('with Spots the save records as changed here', () => {
+    const checkOpenedWithRecord = () => checkOpened(openedStore => openedStore.dispatch(
+      addedProjectStateFromDevice({expectedServerTimestamps: {spots: {1: 3}}})));
+
+    it('is a Spot conflict when the server changed the Spot too', async () => {
+      const {store} = await checkOpenedWithRecord();  // The server has Spot 1 at 9
+      expect(store.getState().connections.conflictedSpots.map(conflict => conflict.spotId)).toEqual([1]);
+      expect(store.getState().spot.spots[1].properties.modified_timestamp).toBe(5);
+    });
+
+    it('keeps this device\'s copy to upload when the server still has the one recorded', async () => {
+      serverSpotsAre([makeSpot(1, 3)]);
+      const {store} = await checkOpenedWithRecord();
+      expect(store.getState().connections.conflictedSpots).toEqual([]);
+      expect(store.getState().spot.spots[1].properties.modified_timestamp).toBe(5);
+      expect(getPendingIds(store)).toEqual(['12']);
+    });
+
+    // Only those datasets need their Spots fetched: a project can hold thousands
+    it('fetches no Spots for a dataset with none recorded', async () => {
+      await checkOpenedWithRecord();
+      expect(mockServer.getDatasetSpots.mock.calls.map(call => call[0])).toEqual([12]);
+    });
   });
 });
 

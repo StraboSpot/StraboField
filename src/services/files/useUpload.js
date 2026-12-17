@@ -339,8 +339,16 @@ const useUpload = () => {
     const {connections, project: {datasets: localDatasets}} = liveState;
     const livePendingIds = selectPendingUploadDatasetIds(liveState);
     const baseTimestamps = connections.lastSyncedDatasetTimestamps;
-    const {deletedDatasetIdsToUpload} = liveState.project;
+    const {deletedDatasetIdsToUpload, deletedSpotsToUpload, expectedServerTimestamps, movedSpotsToUpload} = liveState.project;
     const isDeletedHere = id => deletedDatasetIdsToUpload.some(deletedId => isSameId(deletedId, id));
+    // Whether the project's record holds a Spot of the dataset changed here that the server may not have. A copy opened
+    // from the device can have one while the dataset's own timestamp is the server's, as when the Spot was left in
+    // conflict while the dataset's other Spots synced.
+    const hasRecordedSpotChange = (dataset) => {
+      const isOfDataset = change => isSameId(change.datasetId, dataset.id);
+      return (dataset.spotIds || []).some(spotId => spotId in expectedServerTimestamps.spots)
+        || deletedSpotsToUpload.some(isOfDataset) || movedSpotsToUpload.some(isOfDataset);
+    };
     const conflictIds = [];
     const toMerge = [];
     const toPull = [];
@@ -367,6 +375,9 @@ const useUpload = () => {
       // One not yet checked has no base to tell what changed on which side, so it stays whole for the user
       if (status === DATASET_STATUS.CONFLICT && isUnchecked) conflictIds.push(id);
       else if (status === DATASET_STATUS.CONFLICT) toMerge.push(serverDataset);
+      // Still the server's copy, but the record holds Spots changed here, so only a merge tells whether the server
+      // changed them too. The record is short, so this fetches the Spots of few datasets, if any.
+      else if (isUnchecked && hasRecordedSpotChange(localDataset)) toMerge.push(serverDataset);
       else if (status === DATASET_STATUS.PULL) toPull.push(serverDataset);
       else if (isUnchecked) checkedBaseTimestamps[id] = serverDataset.modified_timestamp;
     });
