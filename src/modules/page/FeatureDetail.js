@@ -404,11 +404,13 @@ const FeatureDetail = ({
       <View style={{flex: 1}}>
         {(isTemplate || !isEmpty(selectedFeature)) && (
           <>
-            {/* A tab showing its own content hides Save and Cancel, so it is left by the back button. A template is
-             edited in a modal whose header already names it. */}
+            {/* A tab showing its own content hides Save and Cancel, so it is left by the back button. A sample's Field
+             tab keeps the back button too, so every tab of Sample Detail goes back the same way; it asks first when
+             there are unsaved changes, as Cancel does. A template is edited in a modal whose header already names
+             it. */}
             {!isTemplate && (
               <PageHeader
-                hideBackButton={!isReadOnly && !tabContent}
+                hideBackButton={!isReadOnly && !tabContent && page.key !== PAGE_KEYS.SAMPLES}
                 onPressBack={cancelForm}
                 pageTitle={title + ' Detail'}
               />
@@ -417,8 +419,10 @@ const FeatureDetail = ({
             {tabContent}
             {!isReadOnly && !tabContent && (
               <>
+                {/* For now a sample's Field tab has no Cancel: its back button leaves the same way. To bring Cancel back,
+                 pass cancelForm on every page again. */}
                 <SaveAndCancelButtons
-                  cancel={cancelForm}
+                  cancel={page.key !== PAGE_KEYS.SAMPLES ? cancelForm : undefined}
                   getIsDisabled={isFormInvalid || isFeatureUnchanged}
                   save={saveButtonOnPress}
                 />
