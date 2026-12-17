@@ -18,6 +18,8 @@
 //     (feature releases first) and the rest fold into a "Plus more fixes" line.
 //   - `platforms`: e.g. ['ios'] or ['web'] for platform-specific items; they are left out of the other
 //     platform's store notes.
+//   - `build`: the build number (versionCode) the item first ships in. The store notes stay cumulative, but
+//     WHAT_TO_TEST.txt (TestFlight's "What to Test") lists only the items tagged with the build being made.
 //
 // Add a new entry to the TOP for each public release. `version` must match the string in package.json
 // once that release ships. An empty `groups` array renders "No user-facing highlights".
@@ -69,6 +71,63 @@ const RELEASE_NOTES = [
             text: 'Rockd: editing a Spot updates its Rockd check-in',
             commit: 'd23973e15',
             play: 'Editing a Spot updates its Rockd check-in',
+          },
+          {
+            text: 'Rockd images: a check-in\'s photos finish sending even if you close the Rockd window partway through',
+            build: 1104,
+            commit: 'b212a9b11',
+          },
+        ],
+      },
+      {
+        title: 'Samples',
+        items: [
+          {
+            text: 'StraboExperimental: link a sample to your StraboExperimental experiments and view their PDFs, even offline',
+            build: 1104,
+            commit: 'f5eafd908',
+            play: 'Link samples to StraboExperimental experiments and view their PDFs',
+          },
+          {
+            text: 'Micro and Experimental data: linked data shows as easy-to-read cards, with PDF buttons named for their project',
+            build: 1104,
+            commit: 'a3cd89b23',
+          },
+          {
+            text: 'StraboSamples page: a linked sample\'s StraboSamples page opens already signed in',
+            build: 1104,
+            commit: 'ba5657b57',
+          },
+          {
+            text: 'Sample Detail: the Field tab has a back button in place of Cancel, with Save on the right',
+            build: 1104,
+            commit: '793dd5ffb',
+          },
+        ],
+      },
+      {
+        title: 'Projects',
+        items: [
+          {
+            text: 'Reload project: a new button in the Main Menu header replaces the project on this device with the copy on the server, after backing it up',
+            build: 1104,
+            commit: '64187db49',
+            play: 'Reload the open project from the server from the Main Menu',
+          },
+          {
+            text: 'Uploads: a failed upload no longer counts as done or empties a dataset\'s Spots on the server',
+            build: 1104,
+            commit: 'c77750a31',
+          },
+        ],
+      },
+      {
+        title: 'Fixes',
+        items: [
+          {
+            text: 'Notebook: the MORE menu stays on screen after rotating to landscape',
+            build: 1104,
+            commit: '214a04708',
           },
         ],
       },
