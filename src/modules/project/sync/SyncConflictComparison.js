@@ -203,6 +203,22 @@ const renderRow = ({deviceText, isDeviceNewer, isServerNewer, label, labelStyle,
   </View>
 );
 
+// When each copy last changed, the newer one marked. A side with no copy shows missingText.
+const renderLastChangedRow = ({deviceTimestamp, missingText, serverTimestamp}) => {
+  const isBothSides = deviceTimestamp != null && serverTimestamp != null;
+  const isDeviceNewer = isBothSides && deviceTimestamp > serverTimestamp;
+  const isServerNewer = isBothSides && serverTimestamp > deviceTimestamp;
+  const describeTime = (timestamp, isNewer) => (
+    timestamp == null ? missingText : formatTime(timestamp) + (isNewer ? ' (newer)' : ''));
+  return renderRow({
+    deviceText: describeTime(deviceTimestamp, isDeviceNewer),
+    isDeviceNewer: isDeviceNewer,
+    isServerNewer: isServerNewer,
+    label: 'Last changed',
+    serverText: describeTime(serverTimestamp, isServerNewer),
+  });
+};
+
 // Each image that differs between the two copies of a Spot (getImagesThatDiffer), as each side's picture under its
 // column with its title beneath, so which one to keep can be seen: this device's file and the server's. An image on one
 // side only has nothing on the other.
@@ -273,8 +289,6 @@ const renderFieldDifference = ({device, differences, imagesThatDiffer, key, serv
 // whose line is the band's, the band draws none of its own (isUnderTitles). fileVersions (imageFileVersions) gives the
 // version of this device's image files where its Spot does not.
 const renderSpotRows = (deviceSpot, serverSpot, {fileVersions, isUnderTitles = false} = {}) => {
-  const deviceTimestamp = deviceSpot?.properties.modified_timestamp;
-  const serverTimestamp = serverSpot?.properties.modified_timestamp;
   const isBothSides = !!deviceSpot && !!serverSpot;
   const fieldDifferences = isBothSides ? getSpotDifferences(deviceSpot, serverSpot, fileVersions) : [];
   return (
@@ -282,14 +296,10 @@ const renderSpotRows = (deviceSpot, serverSpot, {fileVersions, isUnderTitles = f
       <View style={[syncConflictStyles.spotBand, isUnderTitles && styles.bandUnderTitles]}>
         <Text style={[styles.detailText, styles.boldText]}>{getSpotName(deviceSpot || serverSpot)}</Text>
       </View>
-      {renderRow({
-        deviceText: deviceSpot ? formatTime(deviceTimestamp) + (isBothSides && deviceTimestamp > serverTimestamp
-          ? ' (newer)' : '') : 'Deleted',
-        isDeviceNewer: isBothSides && deviceTimestamp > serverTimestamp,
-        isServerNewer: isBothSides && serverTimestamp > deviceTimestamp,
-        label: 'Last changed',
-        serverText: serverSpot ? formatTime(serverTimestamp) + (isBothSides && serverTimestamp > deviceTimestamp
-          ? ' (newer)' : '') : 'Deleted',
+      {renderLastChangedRow({
+        deviceTimestamp: deviceSpot?.properties.modified_timestamp,
+        missingText: 'Deleted',
+        serverTimestamp: serverSpot?.properties.modified_timestamp,
       })}
       {fieldDifferences.map(fieldDifference => (
         <View key={fieldDifference.key}>{renderFieldDifference(fieldDifference)}</View>
@@ -388,13 +398,16 @@ const SyncConflictComparison = ({datasetId}) => {
       <>
         {renderColumnTitles()}
         <ScrollView nestedScrollEnabled style={styles.comparisonScroll}>
-          {renderRow({
+          {renderLastChangedRow({
             // moment() of nothing is now, so a dataset no longer here would show the current time
-            deviceText: deviceDataset ? formatTime(deviceDataset.modified_timestamp) : 'nothing',
-            label: 'Last changed',
-            serverText: formatTime(serverCopy.dataset.modified_timestamp),
+            deviceTimestamp: deviceDataset?.modified_timestamp,
+            missingText: 'nothing',
+            serverTimestamp: serverCopy.dataset.modified_timestamp,
           })}
-          {renderRow({deviceText: String(deviceSpots.length), label: 'Spots', serverText: String(serverCopy.spots.length)})}
+          {/* Equal counts say nothing, as the Spots that differ are listed below */}
+          {deviceSpots.length !== serverCopy.spots.length && renderRow({
+            deviceText: String(deviceSpots.length), label: 'Spots', serverText: String(serverCopy.spots.length),
+          })}
           {(onlyDevice.length > 0 || onlyServer.length > 0) && (
             <>
               {renderSectionTitle('Spots only on one side')}

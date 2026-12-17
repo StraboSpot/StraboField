@@ -76,7 +76,11 @@ it('lays out what differs with this device on the left and the server on the rig
   const lines = await renderComparison();
   expect(mockServer.getDatasetSpots).toHaveBeenCalledWith('12', 'login');
   expectRow(lines, '', 'This Device', 'Server');
-  expectRow(lines, 'Spots', '2', '2');
+  // The dataset's own, the first, marks the newer copy as a Spot's does
+  const datasetIndex = lines.indexOf('Last changed');
+  expect(lines.slice(datasetIndex, datasetIndex + 3)).toEqual(['Last changed',
+    expect.stringMatching(/ \(newer\)$/), expect.not.stringContaining('newer')]);
+  expect(lines).not.toContain('Spots');  // Both have 2
   expect(lines).toContain('Spots only on one side');
   expect(lines).toEqual(expect.arrayContaining(['Spot 1', 'Spot 3']));
   expect(lines.indexOf('Spot 3')).toBe(lines.indexOf('Spot 1') + 1);
@@ -87,6 +91,12 @@ it('lays out what differs with this device on the left and the server on the rig
     expect.stringMatching(/ \(newer\)$/), expect.not.stringContaining('newer')]);
   expectRow(lines, 'Notes', 'Fault gouge', 'Fault gouge, red');
   expectRow(lines, 'Measurements', 'nothing', '2 entries');
+});
+
+it('shows how many Spots each side has only when the counts differ', async () => {
+  mockServer.getDatasetSpots.mockResolvedValue({features: [makeSpot(1, 5), makeSpot(2, 7), makeSpot(3, 5)]});
+  const lines = await renderComparison();
+  expectRow(lines, 'Spots', '2', '3');
 });
 
 // A conflict inside a measurement shows the values that differ, under the measurement's name on each side, so they read
