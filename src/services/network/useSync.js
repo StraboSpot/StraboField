@@ -75,7 +75,7 @@ const useSync = () => {
     if (selectIsProjectKeptOnDevice(store.getState())) return {status: SYNC_STATUS.KEPT_ON_DEVICE};
     // Read before the server check, which can change the project by merging what it finds
     const hasProjectChanges = store.getState().connections.isProjectSyncNeeded;
-    const {conflictIds, isProjectOnServer, mergedIds, toPull} = await classifyServerDatasets();
+    const {conflictIds, isProjectOnServer, mergedIds, mergedReceivedIds, toPull} = await classifyServerDatasets();
     if (!isSameProjectOpen()) return {status: SYNC_STATUS.PROJECT_CHANGED};
     // Deleted on the server, or lost there: putting it back could undo a delete made on purpose, and sending only what
     // changed here would leave part of it, so neither happens without the user. One never synced goes up whole.
@@ -160,8 +160,8 @@ const useSync = () => {
       imageStatus: imageStatus,
       // Only for changes made here: one pushed just because a dataset went up has nothing of the user's to report
       isProjectSent: shouldPushProject && hasProjectChanges,
-      // Merged ones brought in the server's changes too
-      receivedDatasetCount: toPull.length + mergedIds.length,
+      // Merged ones count only if they took something from the server, not when they found only Spots in conflict
+      receivedDatasetCount: toPull.length + mergedReceivedIds.length,
       sentDatasetCount: sentIds.length,
       status: isSameProjectOpen() ? SYNC_STATUS.DONE : SYNC_STATUS.PROJECT_CHANGED,
     };

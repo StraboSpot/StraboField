@@ -101,7 +101,8 @@ const renderHook = ({
 };
 
 // What the server check finds, by default the project there with nothing changed
-const serverCheckResult = found => ({conflictIds: [], isProjectOnServer: true, mergedIds: [], toPull: [], ...found});
+const serverCheckResult = found => (
+  {conflictIds: [], isProjectOnServer: true, mergedIds: [], mergedReceivedIds: [], toPull: [], ...found});
 
 // Unmounting clears the timer for the next scheduled sync, which would otherwise keep Jest running
 afterEach(() => {

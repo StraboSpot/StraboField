@@ -66,7 +66,7 @@ const renderHook = () => {
 
 // What the server check finds, by default nothing changed there
 const serverCheckFinds = found => mockUpload.classifyServerDatasets.mockResolvedValue(
-  {conflictIds: [], isProjectOnServer: true, mergedIds: [], toPull: [], ...found});
+  {conflictIds: [], isProjectOnServer: true, mergedIds: [], mergedReceivedIds: [], toPull: [], ...found});
 
 const getMissingProjectStatus = () => mockStore.getState().connections.missingProjectStatus;
 
@@ -98,7 +98,7 @@ it('sends, uploads images, then brings down changes, saying as each step ends', 
 // For the summary at the end of a sync the user asked for. A dataset merged brought in the server's changes too, and
 // one the server turned down wasn't sent.
 it('counts the datasets sent and brought in', async () => {
-  serverCheckFinds({mergedIds: ['13'], toPull: [{id: 14, modified_timestamp: 5}]});
+  serverCheckFinds({mergedIds: ['13'], mergedReceivedIds: ['13'], toPull: [{id: 14, modified_timestamp: 5}]});
   const getApi = renderHook();
   ReactTestRenderer.act(() => {
     mockStore.dispatch(addedDataset({id: 15, modified_timestamp: 9, name: 'Changed here'}));
@@ -119,6 +119,17 @@ it('counts the datasets sent and brought in', async () => {
     receivedDatasetCount: 2,
     sentDatasetCount: 1,
   }));
+});
+
+// A merge that found only Spots in conflict took nothing from the server
+it('counts a merged dataset as brought in only if the merge took something from the server', async () => {
+  serverCheckFinds({mergedIds: ['12', '13'], mergedReceivedIds: ['13']});
+  const getApi = renderHook();
+  let result;
+  await ReactTestRenderer.act(async () => {
+    result = await getApi().syncProject({isUserStarted: true});
+  });
+  expect(result).toEqual(expect.objectContaining({receivedDatasetCount: 1}));
 });
 
 // A merge moves the dataset's timestamp, so it goes up with nothing of its own changed here, as when its only change

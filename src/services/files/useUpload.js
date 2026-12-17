@@ -102,27 +102,36 @@ const useUpload = () => {
   // projectId is the project an upload started with. Once another is open, the upload's results must not touch it.
   const isProjectStillOpen = projectId => store.getState().project.project?.id === projectId;
 
-  // Merges the server's copy of a dataset changed on both sides into this one, Spot by Spot (mergeDatasetSpots). Spots
-  // changed only there are taken, and those changed only here stay to go up. A Spot changed on both stays as it is
-  // here, recorded in conflict with the server's copy for the user to choose between. Returns false, merging nothing,
-  // when the dataset's name differs, as nothing records which side renamed it, so it can only be kept whole. The
-  // server's copy then becomes the base, as this one now has everything it had. isKeepingDevice, when the user kept
-  // this device's copy over a conflict, merges all the same, with this device's copy of each Spot changed on both
-  // sides, which is recorded as changed since the server's and stamped now, so the server takes it over its own.
+  // Merges the server's copy of a dataset into this one, Spot by Spot (mergeDatasetSpots): one changed on both sides,
+  // or opened from the device and not yet checked. Spots changed only there are taken, and those changed only here
+  // stay to go up. A Spot changed on both stays as it is here, recorded in conflict with the server's copy for the user
+  // to choose between. Merges nothing (isMerged false) when the dataset's name differs, as nothing records which side
+  // renamed it, so it can only be kept whole. The server's copy then becomes the base, as this one now has everything
+  // it had. isKeepingDevice, when the user kept this device's copy over a conflict, merges all the same, with this
+  // device's copy of each Spot changed on both sides, which is recorded as changed since the server's and stamped now,
+  // so the server takes it over its own. isServerChangeTaken says whether the merge took a Spot from the server or
+  // dropped one the server no longer has.
   const mergeServerDataset = async (serverDataset, encodedLogin, {isKeepingDevice = false} = {}) => {
+    // The name is the one field of a dataset's own that is edited
+    const isRenamed = dataset => !isKeepingDevice && 'name' in serverDataset && serverDataset.name !== dataset.name;
+    // Checked before the Spots are fetched too, so a rename waiting for the user doesn't fetch them every sync
+    const notMerged = {isMerged: false, isServerChangeTaken: false};
+    const datasetBefore = store.getState().project.datasets[String(serverDataset.id)];
+    if (datasetBefore && isRenamed(datasetBefore)) return notMerged;
     const featureCollection = await getDatasetSpots(serverDataset.id, encodedLogin);
     // Read once the server has answered, so a change made meanwhile is counted
     const {connections, project: projectState, spot: spotState} = store.getState();
     const id = String(serverDataset.id);
     const localDataset = projectState.datasets[id];
-    if (!localDataset) return true;  // Deleted here meanwhile, which the next sync sends
-    // The name is the one field of a dataset's own that is edited
-    if (!isKeepingDevice && 'name' in serverDataset && serverDataset.name !== localDataset.name) return false;
+    // Deleted here meanwhile, which the next sync sends
+    if (!localDataset) return {isMerged: true, isServerChangeTaken: false};
+    if (isRenamed(localDataset)) return notMerged;
     const serverSpots = featureCollection?.features || [];
-    const {conflictSpotIds, newRecords, spotIds, spotsToTake} = mergeDatasetSpots({
+    const {conflictSpotIds, isServerChangeTaken, newRecords, spotIds, spotsToTake} = mergeDatasetSpots({
       // Kept over a conflict, it can be one opened from the device or from before bases were kept. With no sync to go
       // by (the time a copy was opened says nothing of what the server had), which side changed what is unknown, so
-      // every Spot here counts as changed and this device's copy wins each.
+      // every Spot here counts as changed and this device's copy wins each. Otherwise, with no base, each Spot that
+      // differs is the user's to choose.
       base: connections.lastSyncedDatasetTimestamps[id] ?? (isKeepingDevice ? -Infinity : undefined),
       deletedSpotIds: projectState.deletedSpotsToUpload.filter(deleted => isSameId(deleted.datasetId, id))
         .map(deleted => deleted.spotId),
@@ -158,7 +167,7 @@ const useUpload = () => {
     dispatch(setLastSyncedDatasetTimestamps({[id]: serverDataset.modified_timestamp}));
     // Loads don't flag a device save (listenerMiddleware), but this lands in the open project
     dispatch(setLocalSaveNeeded());
-    return true;
+    return {isMerged: true, isServerChangeTaken: isServerChangeTaken};
   };
 
   // Returns whether any of its Spots, Spot moves or Spot deletes went up
@@ -320,7 +329,7 @@ const useUpload = () => {
   const classifyServerDatasets = async () => {
     const {project: projectState, user: liveUser} = store.getState();
     if (!liveUser.encoded_login || isEmpty(projectState.project)) {
-      return {conflictIds: [], isProjectOnServer: true, mergedIds: [], toPull: []};
+      return {conflictIds: [], isProjectOnServer: true, mergedIds: [], mergedReceivedIds: [], toPull: []};
     }
     let res;
     // Only the server saying so counts: an empty reply is no sign the project has gone
@@ -372,12 +381,12 @@ const useUpload = () => {
         base: isUnchecked ? base ?? localDataset.modified_timestamp : base,
         isPendingLocalEdit: isUnchecked || hasSpotInConflict || livePendingIds.includes(id),
       });
-      // One not yet checked has no base to tell what changed on which side, so it stays whole for the user
-      if (status === DATASET_STATUS.CONFLICT && isUnchecked) conflictIds.push(id);
-      else if (status === DATASET_STATUS.CONFLICT) toMerge.push(serverDataset);
-      // Still the server's copy, but the record holds Spots changed here, so only a merge tells whether the server
-      // changed them too. The record is short, so this fetches the Spots of few datasets, if any.
-      else if (isUnchecked && hasRecordedSpotChange(localDataset)) toMerge.push(serverDataset);
+      // Merged Spot by Spot. One not yet checked has no base to tell what changed on which side, so each Spot that
+      // differs is left to the user rather than pulled over the copy opened. One that is still the server's copy is
+      // merged too when the record holds Spots changed here, as only a merge tells whether the server changed them as
+      // well. The record is short, so that fetches the Spots of few datasets, if any.
+      const isMergeNeeded = status === DATASET_STATUS.CONFLICT || (isUnchecked && hasRecordedSpotChange(localDataset));
+      if (isMergeNeeded) toMerge.push(serverDataset);
       else if (status === DATASET_STATUS.PULL) toPull.push(serverDataset);
       else if (isUnchecked) checkedBaseTimestamps[id] = serverDataset.modified_timestamp;
     });
@@ -396,13 +405,19 @@ const useUpload = () => {
         .forEach(id => conflictIds.push(id));
     }
     const mergedIds = [];
+    const mergedReceivedIds = [];  // Merged and took something from the server, for the sync's summary
     for (const serverDataset of toMerge) {
       // A project opened meanwhile has none of these datasets, so there is nothing left to merge them into
       if (store.getState().project.project?.id !== projectState.project.id) break;
-      if (await mergeServerDataset(serverDataset, liveUser.encoded_login)) mergedIds.push(String(serverDataset.id));
-      else conflictIds.push(String(serverDataset.id));
+      const id = String(serverDataset.id);
+      const {isMerged, isServerChangeTaken} = await mergeServerDataset(serverDataset, liveUser.encoded_login);
+      if (!isMerged) conflictIds.push(id);
+      else {
+        mergedIds.push(id);
+        if (isServerChangeTaken) mergedReceivedIds.push(id);
+      }
     }
-    return {conflictIds, isProjectOnServer, mergedIds, toPull};
+    return {conflictIds, isProjectOnServer, mergedIds, mergedReceivedIds, toPull};
   };
 
   const endManualSync = () => {

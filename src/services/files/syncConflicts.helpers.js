@@ -95,11 +95,14 @@ const isServerAsExpected = ({
 // side only takes that side's copy; one changed on both is a conflict. Changed here means edited, made, deleted or
 // moved since the server last had it: what expectedTimestamps (the project's record) holds, or, for a Spot it has no
 // record of, edited since the dataset was last synced (base). A base of -Infinity counts every Spot here as changed.
+// No base at all, for a dataset with no sync to go by (opened from the device), tells nothing of a Spot the record
+// doesn't hold, so each such Spot that differs, or is on one side only, is a conflict rather than either side winning.
 // Gives the Spots to take from the server, the dataset's Spot ids after the merge, in this device's order with the
 // server's new ones after, and the ids in conflict, each kept as it is here, with those still unresolved from an
 // earlier merge (unresolvedSpotIds) among them. Gives
 // too, for each Spot kept as changed here with no record, what the server has of it (newRecords): once the server's
-// copy is the dataset's base, its timestamp no longer shows the Spot was changed here.
+// copy is the dataset's base, its timestamp no longer shows the Spot was changed here. isServerChangeTaken says
+// whether the merge took a Spot from the server or dropped one the server no longer has.
 export const mergeDatasetSpots = ({
   base, deletedSpotIds, expectedTimestamps, localSpotIds, movedSpots, serverSpots, spots, unresolvedSpotIds = [],
 }) => {
@@ -112,13 +115,15 @@ export const mergeDatasetSpots = ({
   const keptIds = new Set();
   const newRecords = {};
   const spotsToTake = [];
+  let isSpotDropped = false;
   [...new Set([...localIds, ...serverSpotsById.keys(), ...deletedIds])].forEach((spotId) => {
     const serverSpot = serverSpotsById.get(spotId);
     const localSpot = spots[spotId];
+    const isHere = localIds.has(spotId) && !!localSpot;
     const hasRecord = spotId in expectedTimestamps;
     const isDeleted = deletedIds.has(spotId);
     const isMoved = movedSpots.some(move => isSameId(move.spotId, spotId));
-    const isEditedHere = localIds.has(spotId) && !!localSpot && (hasRecord
+    const isEditedHere = isHere && (hasRecord
       ? localSpot.properties.modified_timestamp !== expectedTimestamps[spotId]
       : localSpot.properties.modified_timestamp > base);
     if (unresolvedIds.has(spotId)) {
@@ -126,8 +131,17 @@ export const mergeDatasetSpots = ({
       conflictSpotIds.push(spotId);
       return;
     }
+    if (base == null && !hasRecord && !isMoved && !isDeleted) {
+      if (isHere) keptIds.add(spotId);  // As it is here until the user chooses
+      const isSame = isHere && serverSpot?.properties.modified_timestamp === localSpot.properties.modified_timestamp;
+      if (!isSame) conflictSpotIds.push(spotId);
+      return;
+    }
     if (!isEditedHere && !isMoved && !isDeleted) {
-      if (!serverSpot) return;  // Deleted or moved away there
+      if (!serverSpot) {  // Deleted or moved away there
+        isSpotDropped = true;
+        return;
+      }
       keptIds.add(spotId);
       if (serverSpot.properties.modified_timestamp !== localSpot?.properties.modified_timestamp) {
         spotsToTake.push(serverSpot);
@@ -146,6 +160,7 @@ export const mergeDatasetSpots = ({
     .map(spotId => serverSpotsById.get(spotId).properties.id);
   return {
     conflictSpotIds: conflictSpotIds,
+    isServerChangeTaken: spotsToTake.length > 0 || isSpotDropped,
     newRecords: newRecords,
     spotIds: [...localSpotIds.filter(spotId => keptIds.has(String(spotId))), ...newServerSpotIds],
     spotsToTake: spotsToTake,

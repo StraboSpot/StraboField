@@ -193,16 +193,25 @@ it('records a Spot changed here and on the server as a conflict for the user to 
   expect(store.getState().project.expectedServerTimestamps.spots).toEqual({});  // No record, so judged by the base
 });
 
+// For the sync's summary: a merge that found only a Spot in conflict took nothing from the server
+it('counts a merge that found only a conflict as bringing in nothing', async () => {
+  changedOnServer(12);
+  const {getHook} = renderHook();
+  const {mergedIds, mergedReceivedIds} = await checkServer(getHook);
+  expect(mergedIds).toEqual(['12']);
+  expect(mergedReceivedIds).toEqual([]);
+});
+
 // Two devices changing different Spots of one dataset is the usual case, and nothing for the user to decide
 describe('a dataset changed here and on the server', () => {
   // Spot 1 was edited here (5) and is still on the server as last synced (1); the server added Spot 2 and Spot 3
   // is one it deleted that this device never changed
-  const checkMerge = async ({serverDatasetName} = {}) => {
+  const checkMerge = async ({serverDatasetName, serverSpots = [makeSpot(1, 1), makeSpot(2, 9)]} = {}) => {
     mockServer.getDatasets.mockResolvedValue({datasets: [
       {id: 12, modified_timestamp: 9, ...(serverDatasetName && {name: serverDatasetName})},
       {id: 13, modified_timestamp: 5},
     ]});
-    serverSpotsAre([makeSpot(1, 1), makeSpot(2, 9)]);
+    serverSpotsAre(serverSpots);
     const {getHook, store} = renderHook();
     ReactTestRenderer.act(() => {
       store.dispatch(addedSpotsFromServer([makeSpot(3, 2)]));
@@ -221,6 +230,17 @@ describe('a dataset changed here and on the server', () => {
     expect(uploadedIds).toContain(12);
     const sentSpots = mockServer.updateProjectDatasetsSpots.mock.calls[0][0].project.datasets[0].spots.features;
     expect(sentSpots.map(spot => spot.properties.id)).toEqual([1]);
+  });
+
+  // For the sync's summary: it took Spot 2, which the server added, and dropped Spot 3, which the server deleted
+  it('counts as bringing in the server\'s changes', async () => {
+    const {mergedReceivedIds} = await checkMerge();
+    expect(mergedReceivedIds).toEqual(['12']);
+  });
+
+  it('counts as bringing in the server\'s changes when the server only deleted a Spot', async () => {
+    const {mergedReceivedIds} = await checkMerge({serverSpots: [makeSpot(1, 1)]});
+    expect(mergedReceivedIds).toEqual(['12']);
   });
 
   // The server only takes a copy newer than its own
@@ -369,13 +389,18 @@ describe('a dataset opened from the device and not yet checked', () => {
     return {...checked, getHook, store};
   };
 
-  // Pulling it would silently replace the copy just opened, which may be the one the user means to keep
-  it('is a conflict when the server copy is another, even with no edit here', async () => {
+  // Pulling it would silently replace the copy just opened, which may be the one the user means to keep. Nothing tells
+  // which side changed a Spot, so each that differs is the user's to choose, one by one.
+  it('makes each Spot that differs from the server\'s copy a conflict of its own, pulling none', async () => {
     changedOnServer(13, OPENED_TIMESTAMPS);
+    serverSpotsAre([makeSpot(2, 9)]);  // Only there: made there, or deleted here before the save
     const {conflictIds, pullIds, store} = await checkOpened();
-    expect(conflictIds).toEqual(['13']);
+    expect(conflictIds).toEqual([]);
     expect(pullIds).toEqual([]);
-    expect(store.getState().connections.uncheckedDatasetTimestamps).toEqual({13: 5});
+    expect(store.getState().connections.conflictedSpots.map(({datasetId, spotId}) => [datasetId, spotId]))
+      .toEqual([[13, 2]]);
+    expect(store.getState().spot.spots[2]).toBeUndefined();
+    expect(store.getState().connections.uncheckedDatasetTimestamps).toEqual({});
   });
 
   it('takes the server copy as its base when it is still the one opened', async () => {
@@ -385,10 +410,14 @@ describe('a dataset opened from the device and not yet checked', () => {
     expect(store.getState().connections.uncheckedDatasetTimestamps).toEqual({});
   });
 
-  // Keeping a copy gives it a base, so the next sync goes by that rather than calling it a conflict again
-  it('is checked once the device copy is kept over its conflict', async () => {
-    changedOnServer(13, OPENED_TIMESTAMPS);
-    const {getHook, store} = await checkOpened();
+  // A name is the dataset's own, so a rename can only be chosen whole. Keeping a copy gives it a base, so the next sync
+  // goes by that rather than calling it a conflict again.
+  it('is a conflict whole when renamed on the server, and checked once a copy is kept', async () => {
+    mockServer.getDatasets.mockResolvedValue({datasets: [
+      {id: 12, modified_timestamp: 5}, {id: 13, modified_timestamp: 9, name: 'Renamed there'}]});
+    const {conflictIds, getHook, store} = await checkOpened();
+    expect(conflictIds).toEqual(['13']);
+    expect(mockServer.getDatasetSpots).not.toHaveBeenCalled();  // Not fetched again each sync while it waits
     await ReactTestRenderer.act(async () => {
       await getHook().keepDeviceConflict(13);
     });
@@ -437,9 +466,11 @@ describe('a dataset opened from the device and not yet checked', () => {
 it('checks a dataset with no base the way it does one opened from the device', async () => {
   const {getHook, store} = renderHook({});
   const checked = await checkServer(getHook);
-  expect(checked.conflictIds).toEqual(['12']);  // The server has 4, so another copy than the one here
+  // The server has dataset 12 at 4, so another copy than the one here, and Spot 1 in it differs
+  expect(checked.conflictIds).toEqual([]);
   expect(checked.pullIds).toEqual([]);
-  expect(store.getState().connections.lastSyncedDatasetTimestamps).toEqual({13: 5});
+  expect(store.getState().connections.conflictedSpots.map(conflict => conflict.spotId)).toEqual([1]);
+  expect(store.getState().connections.lastSyncedDatasetTimestamps).toEqual({12: 4, 13: 5});
 });
 
 // The device's copy is the older one, so it has nothing to send; the next sync brings the server's down

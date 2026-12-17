@@ -59,8 +59,10 @@ describe('merging a dataset changed on both sides', () => {
   };
 
   it('takes a Spot changed or added only on the server, and drops one deleted there', () => {
-    const {conflictSpotIds, spotIds, spotsToTake} = merge([[1, 50, 150], [2, undefined, 180], [3, 40, undefined]]);
+    const {conflictSpotIds, isServerChangeTaken, spotIds, spotsToTake} = merge(
+      [[1, 50, 150], [2, undefined, 180], [3, 40, undefined]]);
     expect(conflictSpotIds).toEqual([]);
+    expect(isServerChangeTaken).toBe(true);
     expect(spotIds).toEqual([1, 2]);
     expect(spotsToTake.map(spot => spot.properties.id)).toEqual([1, 2]);
   });
@@ -106,7 +108,8 @@ describe('merging a dataset changed on both sides', () => {
   });
 
   it('keeps the Spots both sides have the same', () => {
-    expect(merge([[1, 200, 200, 50]])).toEqual({conflictSpotIds: [], newRecords: {}, spotIds: [1], spotsToTake: []});
+    expect(merge([[1, 200, 200, 50]])).toEqual(
+      {conflictSpotIds: [], isServerChangeTaken: false, newRecords: {}, spotIds: [1], spotsToTake: []});
   });
 
   // Changed before the app kept a record, so judged by when the dataset was last synced
@@ -134,6 +137,36 @@ describe('merging a dataset changed on both sides', () => {
       expect(conflictSpotIds).toEqual(['500']);
       expect(spotIds).toEqual([2000, 500]);  // One in conflict stays as it is here until the user chooses
       expect(newRecords).toEqual({2000: null});
+    });
+  });
+
+  // Opened from the device, so nothing tells which side changed a Spot the record doesn't hold, and the server's copy
+  // must not replace the one opened without asking
+  describe('with no base for the dataset', () => {
+    const mergeWithNoBase = spotsGiven => mergeDatasetSpots({
+      base: undefined,
+      deletedSpotIds: [],
+      expectedTimestamps: Object.fromEntries(spotsGiven.filter(given => given.length > 3)
+        .map(([id, , , record]) => [id, record])),
+      localSpotIds: spotsGiven.filter(([, here]) => here !== undefined).map(([id]) => id),
+      movedSpots: [],
+      serverSpots: spotsGiven.filter(([, , there]) => there !== undefined).map(([id, , there]) => makeSpot(id, there)),
+      spots: Object.fromEntries(spotsGiven.filter(([, here]) => here !== undefined)
+        .map(([id, here]) => [id, makeSpot(id, here)])),
+    });
+
+    it('leaves to the user each Spot with no record that differs or is on one side only', () => {
+      const {conflictSpotIds, spotIds, spotsToTake} = mergeWithNoBase(
+        [[1, 50, 160], [2, undefined, 180], [3, 70, undefined], [4, 90, 90]]);
+      expect(conflictSpotIds).toEqual(['1', '3', '2']);
+      expect(spotIds).toEqual([1, 3, 4]);  // As it is here until the user chooses
+      expect(spotsToTake).toEqual([]);
+    });
+
+    it('still goes by the record for a Spot it holds', () => {
+      const {conflictSpotIds, spotsToTake} = mergeWithNoBase([[1, 200, 50, 50], [2, 200, 160, 50]]);
+      expect(conflictSpotIds).toEqual(['2']);
+      expect(spotsToTake).toEqual([]);
     });
   });
 });

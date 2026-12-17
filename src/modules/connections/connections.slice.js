@@ -8,8 +8,8 @@ const initialConnectionsState = {
     save: 60,
     sync: 0,
   },
-  // Datasets that can only be kept whole, one side or the other: deleted on the server, renamed there while changed
-  // here, or opened from the device with no sync to go by
+  // Datasets that can only be kept whole, one side or the other: deleted on the server, or renamed there while changed
+  // here or opened from the device
   conflictedDatasetIds: [],
   // Spots changed on both sides, found by merging their dataset Spot by Spot, each with the dataset it is in and the
   // server's copy as the merge found it (null once deleted there), so either can be kept without the server. Kept
