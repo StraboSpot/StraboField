@@ -16,6 +16,9 @@ export const SAMPLE_ORIENTED_KEY = 'oriented_sample';
 // What StraboMicro and StraboExperimental hold for a linked sample, kept on the Sample Spot under the same keys the
 // sample detail gives them
 export const STRABOSAMPLES_LINKED_DATA_KEYS = ['micro_data', 'experimental_data'];
+// The StraboExperimental experiments picked for a Sample Spot, by pkey, so their PDFs can be opened from its
+// Experimental tab
+export const LINKED_EXPERIMENTS_KEY = 'linked_experiments';
 
 // Whether the server has a sample's link to StraboSamples: on its Spot, not yet, or on a different Field sample's Spot
 export const LINK_STATUS = {ELSEWHERE: 'elsewhere', NOT_UPLOADED: 'notUploaded', UPLOADED: 'uploaded'};

@@ -16,6 +16,19 @@ export const getLegacySamples = spot => (spot.properties?.isSample ? []
 // A Field sample linked to a StraboSamples sample, taking the StraboSamples value for each of the keys picked and
 // keeping its own everywhere else. The sample keeps its own id, which is what the Spot and its parent know it by -
 // the link lives only in strabosamples_id.
+// A linked sample's data from StraboMicro or StraboExperimental in the order it is shown: its basic values, and lists
+// of plain values, first, then each nested group. StraboExperimental's Sample JSON is left out, since it repeats the sample's fields as text. An
+// array's items are numbered from 1, as a reader counts them.
+export const getLinkedDataEntries = (data) => {
+  const entries = Object.entries(data ?? {})
+    .map(([key, value]) => [Array.isArray(data) ? Number(key) + 1 : key, value])
+    .filter(([key]) => !isSampleJsonKey(key));
+  const isGroup = value => value !== null && typeof value === 'object'
+    && !(Array.isArray(value) && value.every(item => item === null || typeof item !== 'object'));
+  const rank = ([, value]) => isGroup(value) ? 1 : 0;
+  return entries.map((entry, i) => [entry, i]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([entry]) => entry);
+};
+
 export const getLinkedSample = (fieldSample, strabosample, keysToTake = []) => {
   const strabosampleValues = getStraboSampleValues(strabosample);
   const valuesToTake = Object.fromEntries(
@@ -242,6 +255,9 @@ const isSameCoordinate = (fieldCoordinate, strabosamplesCoordinate) => {
 
 // The placeholder a parent Spot keeps for a sample promoted to its own Spot: the id and nothing else. The server tells
 // a stub from a sample by that shape, so any other key turns it into a second, blank copy of the sample.
+// Matched on its letters alone, since the key can come with spaces, underscores or other characters around them
+export const isSampleJsonKey = key => String(key).toLowerCase().replace(/[^a-z]/g, '') === 'samplejson';
+
 export const isSampleStub = sample => Object.keys(sample).length === 1 && 'id' in sample;
 
 // Whether a Sample Spot sits in a dataset its parent isn't in

@@ -10,8 +10,9 @@ import mainMenuPanelStyles from './mainMenuPanel.styles';
 import {truncateText} from '../../shared/helpers';
 import {BLACK} from '../../shared/styles.constants';
 import AvatarWrapper from '../../shared/ui/avatars/AvatarWrapper';
+import ReloadProjectButton from '../project/load/ReloadProjectButton';
 
-const MainMenuPanelHeader = ({onOverflowMenuPress}) => {
+const MainMenuPanelHeader = ({closeMainMenuPanel, closeNotebookPanel, onOverflowMenuPress}) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
@@ -73,18 +74,22 @@ const MainMenuPanelHeader = ({onOverflowMenuPress}) => {
           )}
         </View>
       </Pressable>
-      {!mainMenuPageVisible && Platform.OS !== 'web' && (
-        <View style={[mainMenuPanelStyles.mainMenuIconContainer, {paddingLeft: 5}]}>
+      <View style={mainMenuPanelStyles.mainMenuIconContainer}>
+        {!mainMenuPageVisible && Platform.OS !== 'web' && (
+          <ReloadProjectButton closeMainMenuPanel={closeMainMenuPanel} closeNotebookPanel={closeNotebookPanel}/>
+        )}
+        {!mainMenuPageVisible && Platform.OS !== 'web' && (
           <Icon
             color={BLACK}
+            iconStyle={{paddingLeft: 10}}
             name={'swap-horizontal'}
             onPress={() => dispatch(setMenuSelectionPage({name: MAIN_MENU_ITEMS.ACCOUNT.STRABOFIELD_PROJECTS}))}
             size={25}
             testID={'switch-project-button'}
             type={'ionicon'}
           />
-        </View>
-      )}
+        )}
+      </View>
       {mainMenuPageVisible && onOverflowMenuPress && (
         <View style={[mainMenuPanelStyles.mainMenuIconContainer, {paddingLeft: 5}]}>
           <Icon

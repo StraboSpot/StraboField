@@ -11,7 +11,7 @@ import {
   postRequest,
   timeoutPromise,
 } from './serverRequests.helpers';
-import {MACROSTRAT_PATHS, MICRO_PATHS, SAMPLES_PATHS, STRABO_APIS} from './urls.constants';
+import {EXPERIMENTAL_PATHS, MACROSTRAT_PATHS, MICRO_PATHS, SAMPLES_PATHS, STRABO_APIS} from './urls.constants';
 import {userAgent} from './userAgent.constants';
 import {updatedProjectTransferProgress} from '../../modules/connections/connections.slice';
 import {MISSING_STRABO_USER_ID_MESSAGE} from '../../modules/samples/samples.constants';
@@ -125,6 +125,12 @@ const useServerRequests = () => {
   // A public endpoint, so no auth - but through getRequest like everything else, for its timeout and the
   // User-Agent identifying the app.
   const getMyMapsBbox = mapUrl => getRequest(mapUrl);
+
+  // A StraboExperimental project with its experiments, each naming the sample it was run on by sample_strabo_id
+  const getExperimentalProject = projectId =>
+    getRequest(`${domain}${EXPERIMENTAL_PATHS.PROJECT}${projectId}`, basicAuth());
+
+  const getMyExperimentalProjects = () => getRequest(`${domain}${EXPERIMENTAL_PATHS.MY_PROJECTS}`, basicAuth());
 
   const getMyMicroProjects = () => getRequest(`${domain}${MICRO_PATHS.MY_PROJECTS}`, basicAuth());
 
@@ -290,6 +296,8 @@ const useServerRequests = () => {
     getMacrostratData,
     openMacrostratLogin,
     getMyMapsBbox,
+    getExperimentalProject,
+    getMyExperimentalProjects,
     getMyMicroProjects,
     getMyProjects,
     getMySamples,
