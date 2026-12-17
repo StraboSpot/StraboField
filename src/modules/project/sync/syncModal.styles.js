@@ -1,5 +1,10 @@
 import {StyleSheet} from 'react-native';
 
+import {MEDIUMGREY} from '../../../shared/styles.constants';
+
+// The width of a step's icon and the gap after it, so what sits under a step lines up with its text
+const STEP_ICON_WIDTH = 34;
+
 const syncModalStyles = StyleSheet.create({
   // With each line's own padding (overlayStyles.contentText), the 10 around the old upload modal's text
   descriptionContainer: {
@@ -8,18 +13,9 @@ const syncModalStyles = StyleSheet.create({
   descriptionText: {
     textAlign: 'left',
   },
-  gridItem: {
-    alignItems: 'center',
-    height: 75, // Set height of each grid item
-    justifyContent: 'center',
-    margin: '1.5%', // To add space between grid items
-    width: '30%', // Width of each item (a bit less than 33.33% to leave space between)
-  },
   imageUploadingProgressContainer: {
-    padding: 10,
-  },
-  messageContainer: {
-    padding: 10,
+    paddingBottom: 4,
+    paddingLeft: STEP_ICON_WIDTH,
   },
   messageText: {
     textAlign: 'center',
@@ -27,11 +23,34 @@ const syncModalStyles = StyleSheet.create({
   projectText: {
     paddingTop: 20,
   },
-  statusContainer: {
+  stepIcon: {
+    alignItems: 'center',
+    width: STEP_ICON_WIDTH,
+  },
+  stepRow: {
     alignItems: 'center',
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
+    paddingVertical: 6,
+  },
+  stepsContainer: {
+    alignSelf: 'center',
+    paddingVertical: 10,
+  },
+  summaryContainer: {
+    alignSelf: 'center',
+    paddingBottom: 10,
+  },
+  summaryRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 3,
+  },
+  summaryText: {
+    flexShrink: 1,
+  },
+  waitingStepText: {
+    color: MEDIUMGREY,
   },
 });
 

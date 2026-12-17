@@ -1,4 +1,43 @@
-import {compareDatasetSpots, getImagesThatDiffer, getNestedDifferences, getSpotDifferences} from './sync.helpers';
+import {
+  compareDatasetSpots,
+  getImagesThatDiffer,
+  getNestedDifferences,
+  getSpotDifferences,
+  getSyncSummaryItems,
+  SYNC_DIRECTION,
+} from './sync.helpers';
+
+// What a sync's summary lists, each row marked with the way it went, in the order the sync runs its steps
+describe('the summary of a sync', () => {
+  it('lists what went up, then what came down, in the order of the steps', () => {
+    expect(getSyncSummaryItems({imageStatus: {success: 3}, receivedDatasetCount: 2, sentDatasetCount: 1})).toEqual([
+      {direction: SYNC_DIRECTION.SENT, text: 'Sent changes in 1 dataset.'},
+      {direction: SYNC_DIRECTION.SENT, text: 'Uploaded 3 images.'},
+      {direction: SYNC_DIRECTION.RECEIVED, text: 'Brought in changes to 2 datasets.'},
+    ]);
+  });
+
+  // A step with nothing to do has nothing to say
+  it('leaves out the steps that did nothing', () => {
+    expect(getSyncSummaryItems({imageStatus: {success: 0}, receivedDatasetCount: 0, sentDatasetCount: 1}))
+      .toEqual([{direction: SYNC_DIRECTION.SENT, text: 'Sent changes in 1 dataset.'}]);
+  });
+
+  it('says the project was sent when only its own changes went up', () => {
+    expect(getSyncSummaryItems({isProjectSent: true, sentDatasetCount: 0}))
+      .toEqual([{direction: SYNC_DIRECTION.SENT, text: 'Sent changes to the project.'}]);
+  });
+
+  it('says so when there was nothing to do', () => {
+    expect(getSyncSummaryItems({})).toEqual([{direction: null, text: 'Everything was already up to date.'}]);
+  });
+
+  // Not up to date while Spots wait for the user to choose a copy
+  it('says only that nothing moved when Spots are left in conflict', () => {
+    expect(getSyncSummaryItems({spotConflictCount: 2}))
+      .toEqual([{direction: null, text: 'Nothing new to send or bring in.'}]);
+  });
+});
 
 // What differs inside a field, such as one value in one measurement, rather than the field as a whole
 describe('the differences inside a field of a Spot', () => {

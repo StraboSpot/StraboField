@@ -5,7 +5,7 @@ import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
 import useSync from './useSync';
-import {MISSING_PROJECT_STATUS, SYNC_STATUS} from '../../modules/connections/connections.constants';
+import {MISSING_PROJECT_STATUS, SYNC_STATUS, SYNC_STEP} from '../../modules/connections/connections.constants';
 import connectionsReducer, {
   choseUploadProjectAgain,
   clearProjectSyncNeeded,
@@ -85,13 +85,13 @@ it('sends, uploads images, then brings down changes, saying as each step ends', 
   const getApi = renderHook();
   // What has run by the end of each step: sending, images, bringing in
   const steps = [];
-  const onStepDone = () => steps.push([mockUpload.uploadProject, mockInitializeImageUpload, mockApplyServerDownloads]
-    .map(mockFn => mockFn.mock.calls.length));
+  const onStepDone = stepKey => steps.push([stepKey, ...[mockUpload.uploadProject, mockInitializeImageUpload,
+    mockApplyServerDownloads].map(mockFn => mockFn.mock.calls.length)]);
   let result;
   await ReactTestRenderer.act(async () => {
     result = await getApi().syncProject({isUserStarted: true, onStepDone: onStepDone});
   });
-  expect(steps).toEqual([[1, 0, 0], [1, 1, 0], [1, 1, 1]]);
+  expect(steps).toEqual([[SYNC_STEP.SEND, 1, 0, 0], [SYNC_STEP.IMAGES, 1, 1, 0], [SYNC_STEP.BRING_IN, 1, 1, 1]]);
   expect(result).toEqual(expect.objectContaining({imageStatus: {failed: 0, success: 2}, status: SYNC_STATUS.DONE}));
 });
 

@@ -27,3 +27,11 @@ export const SYNC_STATUS = {
   KEPT_ON_DEVICE: 'keptOnDevice',
   PROJECT_CHANGED: 'projectChanged',
 };
+
+// The steps of a sync, each said to be done (syncProject's onStepDone) as it ends: sending changes, uploading images,
+// bringing in changes
+export const SYNC_STEP = {
+  SEND: 'send',
+  IMAGES: 'images',
+  BRING_IN: 'bringIn',
+};

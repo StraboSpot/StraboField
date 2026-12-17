@@ -3,7 +3,7 @@ import {Platform} from 'react-native';
 import {activateKeepAwake, deactivateKeepAwake} from '@sayem314/react-native-keep-awake';
 import {useDispatch} from 'react-redux';
 
-import {MISSING_PROJECT_STATUS, SYNC_STATUS} from '../../modules/connections/connections.constants';
+import {MISSING_PROJECT_STATUS, SYNC_STATUS, SYNC_STEP} from '../../modules/connections/connections.constants';
 import {
   preparedWholeProjectUpload,
   setConflictedDatasetIds,
@@ -65,10 +65,10 @@ const useSync = () => {
   // to do with it, and one the user kept on this device only isn't synced at all (missingProjectStatus). isUserStarted,
   // for the Sync button and QA/QC, stops before sending anything while a dataset is in conflict whole, so the user
   // chooses first, and sends and gets images whatever the Wi-Fi only setting, since the user asked for this sync now.
-  // onProjectSent is called once the project is up, and onStepDone as each of its three steps ends: sending, images,
-  // bringing in. Returns how it ended (a SYNC_STATUS) and, once it ran to its end, whether a dataset was turned down
-  // as changed on the server meanwhile, how the image upload went, and what of the changes made here was sent and what
-  // was brought in.
+  // onProjectSent is called once the project is up, and onStepDone with each of its steps (a SYNC_STEP) as it ends.
+  // Returns how it ended (a SYNC_STATUS) and, once it ran to its end, whether a dataset was turned down as changed on
+  // the server meanwhile, how the image upload went, what of the changes made here was sent and what was brought in,
+  // and how many Spots it left in conflict for the user.
   const syncProject = async ({isUserStarted = false, onProjectSent, onStepDone} = {}) => {
     const projectId = store.getState().project.project?.id;
     const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
@@ -118,7 +118,7 @@ const useSync = () => {
     const sentIds = pushableIds.filter(id => !unsentIds.includes(id)
       && (!mergedIds.includes(id) || spotChangeSentIds.includes(id)));
     await uploadDatasetDeletes();
-    onStepDone?.();
+    onStepDone?.(SYNC_STEP.SEND);
 
     // Images go up when something was pushed or an earlier try left some, or always when the user asked, as the check
     // finds any the server is missing. Wi-Fi only is kept to otherwise, since images are large and many.
@@ -144,7 +144,7 @@ const useSync = () => {
         dispatch(setIsImageTransferring(false));
       }
     }
-    onStepDone?.();
+    onStepDone?.(SYNC_STEP.IMAGES);
 
     // Bring down what changed only on the server, and the images of Spots merged from it, and the server's merged
     // project unless it was just pushed
@@ -153,7 +153,7 @@ const useSync = () => {
       hasMergedSpots: mergedIds.length > 0,
       isWifiOnlyIgnored: isUserStarted,
     });
-    onStepDone?.();
+    onStepDone?.(SYNC_STEP.BRING_IN);
     return {
       hasUnsentDatasets: unsentIds.length > 0,
       imageError: imageError,
@@ -163,6 +163,7 @@ const useSync = () => {
       // Merged ones count only if they took something from the server, not when they found only Spots in conflict
       receivedDatasetCount: toPull.length + mergedReceivedIds.length,
       sentDatasetCount: sentIds.length,
+      spotConflictCount: store.getState().connections.conflictedSpots.length,
       status: isSameProjectOpen() ? SYNC_STATUS.DONE : SYNC_STATUS.PROJECT_CHANGED,
     };
   };

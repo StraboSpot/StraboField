@@ -1,0 +1,116 @@
+import React from 'react';
+import {Text, View} from 'react-native';
+
+import {combineReducers, configureStore} from '@reduxjs/toolkit';
+import {Provider} from 'react-redux';
+import ReactTestRenderer from 'react-test-renderer';
+
+import SyncModal from './SyncModal';
+import {SYNC_STATUS, SYNC_STEP} from '../../connections/connections.constants';
+import connectionsReducer, {setConflictedSpotsOfDataset} from '../../connections/connections.slice';
+import homeReducer from '../../home/home.slice';
+import {BACKUP_ICON_NAMES, ICON_TYPE} from '../backup/backup.constants';
+import projectReducer from '../projects.slice';
+
+let mockStore;
+const mockSyncProjectNow = jest.fn();
+
+jest.mock('../../../services/network/useSync', () => () => ({
+  backupStatusMessage: '',
+  currentImageStatus: {failed: 0, success: 0},
+  resetImageUploadState: () => {},
+  syncProjectNow: (...args) => mockSyncProjectNow(...args),
+  totalImages: 0,
+}));
+jest.mock('../../../shared/ui/modals/ModalWrapper', () => props => props.children);
+jest.mock('./SyncConflictChoices', () => () => null);
+// Named, so which animation shows can be read off the screen
+jest.mock('../../../utils/animations/LottieAnimations', () => {
+  const {Text: MockText} = require('react-native');
+  return ({type}) => <MockText>{'animation: ' + type}</MockText>;
+});
+jest.mock('../../../store/ConfigureStore', () => ({store: {getState: () => mockStore.getState()}}));
+
+// The sync the modal starts, held open until the test ends it: step(key) ends a step (a SYNC_STEP), finish(result)
+// the sync
+const holdSync = () => {
+  const held = {};
+  mockSyncProjectNow.mockImplementation(({onStepDone}) => new Promise((resolve) => {
+    held.step = onStepDone;
+    held.finish = resolve;
+  }));
+  return held;
+};
+
+const renderModal = async () => {
+  mockStore = configureStore({
+    reducer: combineReducers({connections: connectionsReducer, home: homeReducer, project: projectReducer}),
+  });
+  let renderer;
+  await ReactTestRenderer.act(async () => {
+    renderer = ReactTestRenderer.create(
+      <Provider store={mockStore}><SyncModal autoStart closeModal={() => {}} isVisible/></Provider>);
+  });
+  return renderer;
+};
+
+const getLines = renderer => renderer.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
+
+// Each step of the checklist with its state, as said to a screen reader
+const getStepStates = renderer => renderer.root.findAll(node => node.type === View
+  && typeof node.props.accessibilityLabel === 'string').map(node => node.props.accessibilityLabel);
+
+const act = callback => ReactTestRenderer.act(callback);
+
+it('lists the steps as a checklist while it runs, each marked done, running or waiting', async () => {
+  const sync = holdSync();
+  const renderer = await renderModal();
+  expect(getStepStates(renderer)).toEqual(
+    ['Send changes: running', 'Upload images: waiting', 'Bring in changes: waiting']);
+  await act(async () => sync.step(SYNC_STEP.SEND));
+  expect(getStepStates(renderer)).toEqual(
+    ['Send changes: done', 'Upload images: running', 'Bring in changes: waiting']);
+  expect(getLines(renderer)).not.toContain('animation: complete');
+});
+
+// The checklist said how it went step by step; once it ends, what was done is what matters
+it('shows what the sync did in place of the checklist once it ends, leaving out the steps that did nothing', async () => {
+  const sync = holdSync();
+  const renderer = await renderModal();
+  await act(async () => {
+    Object.values(SYNC_STEP).forEach(sync.step);
+    sync.finish({imageStatus: {success: 0}, receivedDatasetCount: 0, sentDatasetCount: 1, status: SYNC_STATUS.DONE});
+  });
+  expect(getStepStates(renderer)).toEqual([]);
+  const lines = getLines(renderer);
+  expect(lines.filter(line => line === 'animation: complete')).toHaveLength(1);  // One for the sync, not one a step
+  expect(lines).toContain('Sent changes in 1 dataset.');
+  expect(lines.some(line => line.includes('image'))).toBe(false);
+  expect(lines.some(line => line.includes('Brought in'))).toBe(false);
+});
+
+// Spots waiting for the user's choice mean the project isn't up to date, and are marked as needing attention
+describe('a sync that leaves Spots in conflict', () => {
+  const syncLeavingAConflict = async () => {
+    const sync = holdSync();
+    const renderer = await renderModal();
+    await act(async () => {
+      mockStore.dispatch(setConflictedSpotsOfDataset({conflicts: [{serverSpot: null, spotId: 1}], datasetId: 12}));
+      sync.finish({imageStatus: {success: 0}, receivedDatasetCount: 0, sentDatasetCount: 0, spotConflictCount: 1,
+        status: SYNC_STATUS.DONE});
+    });
+    return renderer;
+  };
+
+  it('says nothing moved rather than that everything is up to date', async () => {
+    const lines = getLines(await syncLeavingAConflict());
+    expect(lines).toContain('Nothing new to send or bring in.');
+    expect(lines).not.toContain('Everything was already up to date.');
+  });
+
+  it('marks the conflict line with the icon the status bar shows for a conflict', async () => {
+    const renderer = await syncLeavingAConflict();
+    expect(renderer.root.findAll(node => node.props.name === BACKUP_ICON_NAMES.CONFLICT
+      && node.props.type === ICON_TYPE)).not.toHaveLength(0);
+  });
+});
