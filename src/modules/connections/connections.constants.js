@@ -5,3 +5,25 @@ export const PROJECT_SAVE_STATUS = {
   SAVED: 'saved',
   ERROR: 'error',
 };
+
+// Where a project synced before stands once the server no longer has it (connections.missingProjectStatus): waiting
+// for the user's choice, kept on this device only so nothing syncs it, or to be uploaded again by the next sync, whole
+// if the server still hasn't got it and as before if it has
+export const MISSING_PROJECT_STATUS = {
+  MISSING: 'missing',
+  KEPT_ON_DEVICE: 'keptOnDevice',
+  UPLOAD_AGAIN: 'uploadAgain',
+};
+
+// How a sync ended (useSync's syncProject and syncProjectNow): ran to its end; didn't start, as another sync the user
+// asked for, or auto sync, was running; stopped before sending anything by a dataset in conflict whole, in a sync the
+// user asked for; stopped by a project the server no longer has, or one kept on this device only; or left off once
+// another project was opened, as what it checked belongs to the old one
+export const SYNC_STATUS = {
+  DONE: 'done',
+  BUSY: 'busy',
+  CONFLICTS: 'conflicts',
+  MISSING_ON_SERVER: 'missingOnServer',
+  KEPT_ON_DEVICE: 'keptOnDevice',
+  PROJECT_CHANGED: 'projectChanged',
+};

@@ -30,11 +30,8 @@ const useStraboSampleWebPage = () => {
 
   /* Exported Functions */
 
-  // The page's url, or undefined while offline or before the user's profile has loaded
-  const getStraboSampleUrl = strabosamplesId => !isEmpty(strabosamplesId) && isInternetReachable
-  && !isEmpty(straboUserId)
-    ? `${SAMPLES_PATHS.WEB_SAMPLE}${encodeURIComponent(straboUserId)}/${encodeURIComponent(strabosamplesId)}`
-    : undefined;
+  // Whether the Spot holding the sample has been edited since it was last uploaded, so the page would show it as it was
+  const getHasChangesToUpload = spotId => sampleSpotIdsToUpload.includes(spotId);
 
   // Whether the server has the link yet, which it only does once the Spot holding the sample has been uploaded:
   // 'uploaded', 'notUploaded', or 'elsewhere' when it has the link on a different Field sample's Spot, which only one
@@ -46,8 +43,11 @@ const useStraboSampleWebPage = () => {
     return isLinkedToOtherFieldSpot(strabosample, spotId) ? LINK_STATUS.ELSEWHERE : LINK_STATUS.NOT_UPLOADED;
   };
 
-  // Whether the Spot holding the sample has been edited since it was last uploaded, so the page would show it as it was
-  const getHasChangesToUpload = spotId => sampleSpotIdsToUpload.includes(spotId);
+  // The page's url, or undefined while offline or before the user's profile has loaded
+  const getStraboSampleUrl = strabosamplesId => !isEmpty(strabosamplesId) && isInternetReachable
+  && !isEmpty(straboUserId)
+    ? `${SAMPLES_PATHS.WEB_SAMPLE}${encodeURIComponent(straboUserId)}/${encodeURIComponent(strabosamplesId)}`
+    : undefined;
 
   // Open the page, after asking the server whether it knows the link yet rather than land on a page that doesn't
   // show it
@@ -56,7 +56,7 @@ const useStraboSampleWebPage = () => {
     if (!sampleUrl) return;
     if (getHasChangesToUpload(spotId)) {
       alert('Changes Not Uploaded', 'This sample has changes that haven\'t been uploaded yet, so the web page won\'t'
-        + ' show them. Upload the project, then try again.');
+        + ' show them. Sync the project, then try again.');
       return;
     }
     try {
@@ -66,7 +66,7 @@ const useStraboSampleWebPage = () => {
         return;
       }
       if (linkStatus === LINK_STATUS.NOT_UPLOADED) {
-        alert('Link Not Uploaded', 'This sample\'s link to StraboSamples hasn\'t been uploaded yet. Upload the'
+        alert('Link Not Uploaded', 'This sample\'s link to StraboSamples hasn\'t been uploaded yet. Sync the'
           + ' project, then try again.');
         return;
       }

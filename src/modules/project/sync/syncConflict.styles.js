@@ -1,8 +1,8 @@
 import {StyleSheet} from 'react-native';
 
-import {LIGHTGREY, LIST_BORDER_COLOR} from '../../../shared/styles.constants';
+import {LIGHTGREY, LIST_BORDER_COLOR, SMALL_TEXT_SIZE, WARNING_COLOR} from '../../../shared/styles.constants';
 
-// The comparison and the Keep Device / Keep Server buttons below it share these columns, so each button sits under
+// The comparison and the Keep Device / Keep Server buttons below it share the cell styles, so each button sits under
 // the copy it keeps: a label, then this device, then the server
 const syncConflictStyles = StyleSheet.create({
   // As wide as valueCell, without its line
@@ -25,6 +25,16 @@ const syncConflictStyles = StyleSheet.create({
   labelCell: {
     flex: 2,
     paddingRight: 6,
+  },
+  // The Resolve Conflicts button, in the status modal and the sync modal
+  resolveConflictsButton: {
+    borderColor: WARNING_COLOR,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+  },
+  resolveConflictsTitle: {
+    color: WARNING_COLOR,
+    fontSize: SMALL_TEXT_SIZE,
   },
   sectionTitle: {
     fontWeight: 'bold',

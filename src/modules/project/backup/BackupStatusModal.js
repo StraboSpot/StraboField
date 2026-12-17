@@ -1,4 +1,4 @@
-import React, {useRef} from 'react';
+import React from 'react';
 import {Platform, Text, View} from 'react-native';
 
 import {Button, Icon} from '@rn-vui/base';
@@ -6,23 +6,30 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import AutoSaveCountdown from './AutoSaveCountdown';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from './backup.constants';
-import {selectPendingUploadDatasetIds} from '../../../services/files/syncConflicts.helpers';
+import {
+  selectConflictCount,
+  selectIsProjectKeptOnDevice,
+  selectIsProjectMissingOnServer,
+  selectIsUploadPending,
+  selectPendingUploadDatasetIds,
+} from '../../../services/files/syncConflicts.helpers';
 import commonStyles from '../../../shared/common.styles';
+import {pluralize} from '../../../shared/helpers';
 import {PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE, WARNING_COLOR} from '../../../shared/styles.constants';
+import {MODAL_TRANSITION_DELAY} from '../../../shared/ui/modals/modal.constants';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import SectionDivider from '../../../shared/ui/SectionDivider';
-import {
-  setManualSyncRequested,
-  setNextAutoSaveTime,
-  setNextAutoSyncTime,
-} from '../../connections/connections.slice';
+import {requestedSyncNow, setNextAutoSaveTime} from '../../connections/connections.slice';
 import {setIsSyncConflictModalVisible} from '../../home/home.slice';
 import AutoSyncCountdown from '../sync/AutoSyncCountdown';
+import syncConflictStyles from '../sync/syncConflict.styles';
 
-const BackupStatusModal = ({isVisible, onClose}) => {
+// onSyncNow, given this modal's onClose, closes it and opens the sync modal (useSyncModal's startSyncFromStatusModal)
+const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
+  const conflictCount = useSelector(selectConflictCount);
   const conflictedDatasetIds = useSelector(state => state.connections.conflictedDatasetIds);
   const conflictedSpots = useSelector(state => state.connections.conflictedSpots);
   const datasets = useSelector(state => state.project.datasets);
@@ -31,60 +38,55 @@ const BackupStatusModal = ({isVisible, onClose}) => {
   const isLocalSaveNeeded = useSelector(state => state.connections.isLocalSaveNeeded);
   const isOnline = useSelector(state => state.connections.isOnline?.isConnected);
   const isPendingImagesChanges = useSelector(state => state.connections.isPendingImagesChanges);
-  const isProjectSyncNeeded = useSelector(state => state.connections.isProjectSyncNeeded);
+  const isProjectKeptOnDevice = useSelector(selectIsProjectKeptOnDevice);
+  const isProjectMissingOnServer = useSelector(selectIsProjectMissingOnServer);
   const isTransferringImages = useSelector(state => state.connections.isTransferringImages);
+  const isUploadPending = useSelector(selectIsUploadPending);
   const isWifiOnlyForImages = useSelector(state => state.connections.isWifiOnlyForImages);
   const pendingUploadDatasetIds = useSelector(selectPendingUploadDatasetIds);
   const project = useSelector(state => state.project.project);
 
   /* Derived Variables */
 
-  // The web has no device to save to and no images waiting, and sends each change a moment after it is made rather than
-  // on a timer, so it shows only the sync and its conflicts
-  const isWeb = Platform.OS === 'web';
-  const isImagesPending = isPendingImagesChanges || isTransferringImages;
-  const isUploadPending = isProjectSyncNeeded || pendingUploadDatasetIds.length > 0;
-  const isSyncPending = isUploadPending || isImagesPending;
-  // Uploads and downloads save first even with auto save off, so a running save counts too
-  const isSavePending = isAutoSaving || isLocalSaveNeeded;
-  const isImagesOnlyPending = isImagesPending && !isUploadPending && !isAutoSyncing;
-  const isConflictPending = conflictedDatasetIds.length > 0 || conflictedSpots.length > 0;
-  const pendingDatasetNames = pendingUploadDatasetIds.map(id => datasets[id]?.name).filter(Boolean);
+  const isConflictPending = conflictCount > 0;
   // Each dataset in conflict whole, then each with Spots in conflict and how many. A dataset in conflict whole is kept
   // whole, its Spots with it, so it is listed once.
   const isDatasetInConflict = datasetId => conflictedDatasetIds.some(id => String(id) === String(datasetId));
   const spotConflictCounts = conflictedSpots.filter(({datasetId}) => !isDatasetInConflict(datasetId))
     .reduce((counts, {datasetId}) => ({...counts, [datasetId]: (counts[datasetId] || 0) + 1}), {});
   const conflictDescriptions = [
+    ...(isProjectMissingOnServer ? ['Project: no longer on the server'] : []),
     ...conflictedDatasetIds.map(id => datasets[id]?.name).filter(Boolean).map(name => 'Dataset: ' + name),
     ...Object.entries(spotConflictCounts).filter(([id]) => datasets[id])
-      .map(([id, count]) => `Dataset: ${datasets[id].name}, ${count} ${count === 1 ? 'Spot' : 'Spots'}`),
+      .map(([id, count]) => `Dataset: ${datasets[id].name}, ${pluralize(count, 'Spot')}`),
   ];
+  const isImagesPending = isPendingImagesChanges || isTransferringImages;
+  const isImagesOnlyPending = isImagesPending && !isUploadPending && !isAutoSyncing;
+  // Uploads and downloads save first even with auto save off, so a running save counts too
+  const isSavePending = isAutoSaving || isLocalSaveNeeded;
+  const isSyncPending = isUploadPending || isImagesPending;
+  // The web has no device to save to and no images waiting, and sends each change a moment after it is made rather than
+  // on a timer, so it shows only the sync and its conflicts
+  const isWeb = Platform.OS === 'web';
+  const pendingDatasetNames = pendingUploadDatasetIds.map(id => datasets[id]?.name).filter(Boolean);
   const projectName = project?.description?.project_name || 'Current Project';
-
-  /* Local State */
-
-  const isConflictModalPending = useRef(false);
 
   /* Event Handlers */
 
-  const handleSyncNow = () => {
-    dispatch(setManualSyncRequested(true));
-    dispatch(setNextAutoSyncTime(Date.now()));
-  };
-
+  // iOS drops a modal presented while another dismisses, so there the conflicts wait out this one's dismiss, timed as
+  // the home screen's modal queue does it, as onDismiss isn't always delivered
   const handleResolveConflicts = () => {
-    // iOS can't present a native Modal while this one is dismissing, so defer to onDismiss.
-    if (Platform.OS === 'ios') isConflictModalPending.current = true;
-    else dispatch(setIsSyncConflictModalVisible(true));
     onClose();
+    const showConflicts = () => dispatch(setIsSyncConflictModalVisible(true));
+    if (Platform.OS === 'ios') setTimeout(showConflicts, MODAL_TRANSITION_DELAY);
+    else showConflicts();
   };
 
-  const handleDismiss = () => {
-    if (isConflictModalPending.current) {
-      isConflictModalPending.current = false;
-      dispatch(setIsSyncConflictModalVisible(true));
-    }
+  // On a device the sync shows in the sync modal, as from the Sync button. The web keeps it to its own sync cycle,
+  // which also reports the save to the dialog waiting for it, retries and times its pulls.
+  const handleSyncNow = () => {
+    if (!isWeb) return onSyncNow(onClose);
+    dispatch(requestedSyncNow());
   };
 
   /* View */
@@ -95,7 +97,6 @@ const BackupStatusModal = ({isVisible, onClose}) => {
       headerTitle={'Backup & Sync Status'}
       isVisible={isVisible}
       onBackdropPress={onClose}
-      onDismiss={handleDismiss}
       overlayStyleOverride={{height: 'auto'}}
       showActionButton={false}
       showCancelButton={false}
@@ -155,9 +156,10 @@ const BackupStatusModal = ({isVisible, onClose}) => {
               type={ICON_TYPE}
             />
           )}
-          subtitle={isImagesOnlyPending ? 'Images only'
-            : isSyncPending ? (isWeb ? 'Sent a moment after each change' : 'Changed datasets only')
-              : 'No local changes · Will check server for updates'}
+          subtitle={isProjectKeptOnDevice ? 'Kept on this device only · Not synced'
+            : isImagesOnlyPending ? 'Images only'
+              : isSyncPending ? (isWeb ? 'Sent a moment after each change' : 'Changed datasets only')
+                : 'No local changes · Will check server for updates'}
         />
         <View style={{alignItems: 'center', flexDirection: 'row', paddingHorizontal: 10, paddingVertical: 5}}>
           {!isWeb && (
@@ -204,7 +206,7 @@ const BackupStatusModal = ({isVisible, onClose}) => {
           <SectionDivider
             dividerText={'Sync Conflicts'}
             leftIcon={<Icon color={WARNING_COLOR} name={BACKUP_ICON_NAMES.CONFLICT} size={18} type={ICON_TYPE}/>}
-            subtitle={'Changed on this device and the server'}
+            subtitle={'Waiting for your choice'}
           />
           {conflictDescriptions.map(description => (
             <Text key={description} style={[commonStyles.listItemTitle, {paddingHorizontal: 10, paddingVertical: 8}]}>
@@ -214,11 +216,11 @@ const BackupStatusModal = ({isVisible, onClose}) => {
           {/* A running sync can still find more, and a dataset's choice can't go to the server until it ends */}
           <View style={{alignItems: 'center', paddingHorizontal: 10, paddingVertical: 8}}>
             <Button
-              buttonStyle={{borderColor: WARNING_COLOR, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6}}
+              buttonStyle={[syncConflictStyles.resolveConflictsButton, {paddingVertical: 6}]}
               disabled={isAutoSyncing}
               onPress={handleResolveConflicts}
               title={'Resolve Conflicts'}
-              titleStyle={{color: WARNING_COLOR, fontSize: SMALL_TEXT_SIZE}}
+              titleStyle={syncConflictStyles.resolveConflictsTitle}
               type={'outline'}
             />
             {isAutoSyncing && (

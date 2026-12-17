@@ -1,20 +1,19 @@
 import {StyleSheet} from 'react-native';
 
-import {DARKGREY} from '../../../shared/styles.constants';
-
-const uploadModalStyles = StyleSheet.create({
+const syncModalStyles = StyleSheet.create({
+  // With each line's own padding (overlayStyles.contentText), the 10 around the old upload modal's text
+  descriptionContainer: {
+    padding: 5,
+  },
+  descriptionText: {
+    textAlign: 'left',
+  },
   gridItem: {
-    // borderWidth: 1,
     alignItems: 'center',
-    borderColor: DARKGREY,
-    borderRadius: 15,
     height: 75, // Set height of each grid item
     justifyContent: 'center',
     margin: '1.5%', // To add space between grid items
     width: '30%', // Width of each item (a bit less than 33.33% to leave space between)
-  },
-  imageTotalUploadContainer: {
-    padding: 10,
   },
   imageUploadingProgressContainer: {
     padding: 10,
@@ -25,6 +24,9 @@ const uploadModalStyles = StyleSheet.create({
   messageText: {
     textAlign: 'center',
   },
+  projectText: {
+    paddingTop: 20,
+  },
   statusContainer: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -33,4 +35,4 @@ const uploadModalStyles = StyleSheet.create({
   },
 });
 
-export default uploadModalStyles;
+export default syncModalStyles;

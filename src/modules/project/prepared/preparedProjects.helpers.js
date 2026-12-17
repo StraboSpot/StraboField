@@ -1,4 +1,4 @@
-import {isEmpty} from '../../../shared/helpers';
+import {isEmpty, pluralize} from '../../../shared/helpers';
 
 // A project prepared on the website (a field camp is the first kind) arrives in the profile as an entry with a
 // .zip package. Every kind is handled the same way, so `kind` is only shown, never branched on.
@@ -50,7 +50,7 @@ export const describePackage = (preparedProject) => {
   const {offline_maps, size, tags} = preparedProject.package;
   return [
     formatPackageSize(size),
-    offline_maps && `${offline_maps} offline map${offline_maps === 1 ? '' : 's'}`,
-    tags && `${tags} tag${tags === 1 ? '' : 's'}`,
+    offline_maps && pluralize(offline_maps, 'offline map'),
+    tags && pluralize(tags, 'tag'),
   ].filter(Boolean).join(', ');
 };

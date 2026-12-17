@@ -1,0 +1,197 @@
+import {Platform} from 'react-native';
+
+import {activateKeepAwake, deactivateKeepAwake} from '@sayem314/react-native-keep-awake';
+import {useDispatch} from 'react-redux';
+
+import {MISSING_PROJECT_STATUS, SYNC_STATUS} from '../../modules/connections/connections.constants';
+import {
+  preparedWholeProjectUpload,
+  setConflictedDatasetIds,
+  setPendingImagesChanges,
+  setProjectMissingOnServer,
+} from '../../modules/connections/connections.slice';
+import {setIsImageTransferring} from '../../modules/project/projects.slice';
+import {store} from '../../store/ConfigureStore';
+import {
+  isSpotInConflict,
+  selectIsProjectKeptOnDevice,
+  selectPendingUploadDatasetIds,
+  wasProjectSynced,
+} from '../files/syncConflicts.helpers';
+import useDownload from '../files/useDownload';
+import useUpload from '../files/useUpload';
+import useUploadImages from '../files/useUploadImages';
+
+// One sync with the server, the same whether auto sync, Sync Now or the Sync button starts it. The progress of its
+// uploads is this hook's own, so a page showing it calls this hook for both.
+const useSync = () => {
+  /* Data Hooks */
+
+  const dispatch = useDispatch();
+  const {applyServerDownloads} = useDownload();
+  const {
+    backupStatusMessage,
+    classifyServerDatasets,
+    endManualSync,
+    startManualSync,
+    uploadDatasetDeletes,
+    uploadDatasetsByIds,
+    uploadProject,
+  } = useUpload();
+  const {currentImageStatus, initializeImageUpload, resetImageUploadState, totalImages} = useUploadImages();
+
+  /* Internal Functions */
+
+  // The samples still listed as not on strabospot.org, as ids held as strings, and the datasets holding them. Their
+  // Spots can look unchanged, as after opening a save, so a sync the user asks for, as for Get IGSN, sends them with
+  // their datasets. One in conflict waits for the user. Auto sync leaves them, or one that can't go up would send its
+  // dataset on every sync.
+  const getUnsentSamples = () => {
+    const {connections, project} = store.getState();
+    const spotIds = new Set(project.sampleSpotIdsToUpload.filter(spotId => !isSpotInConflict(connections, spotId))
+      .map(String));
+    const datasetIds = Object.values(project.datasets)
+      .filter(dataset => dataset.spotIds?.some(spotId => spotIds.has(String(spotId))))
+      .map(dataset => String(dataset.id));
+    return {datasetIds: datasetIds, spotIds: spotIds};
+  };
+
+  /* Exported Functions */
+
+  // Datasets are checked against the server before anything goes up, so nothing changed on both sides is written over:
+  // one changed on both is merged Spot by Spot, a Spot changed on both waits for the user, and the rest are brought
+  // down. The project needs no such check, as the server merges project-level data (tags, memos, templates) and returns
+  // the merged copy. A project synced before that the server no longer has sends nothing until the user chooses what
+  // to do with it, and one the user kept on this device only isn't synced at all (missingProjectStatus). isUserStarted,
+  // for the Sync button and QA/QC, stops before sending anything while a dataset is in conflict whole, so the user
+  // chooses first, and sends and gets images whatever the Wi-Fi only setting, since the user asked for this sync now.
+  // onProjectSent is called once the project is up, and onStepDone as each of its three steps ends: sending, images,
+  // bringing in. Returns how it ended (a SYNC_STATUS) and, once it ran to its end, whether a dataset was turned down
+  // as changed on the server meanwhile, how the image upload went, and what of the changes made here was sent and what
+  // was brought in.
+  const syncProject = async ({isUserStarted = false, onProjectSent, onStepDone} = {}) => {
+    const projectId = store.getState().project.project?.id;
+    const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
+    if (selectIsProjectKeptOnDevice(store.getState())) return {status: SYNC_STATUS.KEPT_ON_DEVICE};
+    // Read before the server check, which can change the project by merging what it finds
+    const hasProjectChanges = store.getState().connections.isProjectSyncNeeded;
+    const {conflictIds, isProjectOnServer, mergedIds, toPull} = await classifyServerDatasets();
+    if (!isSameProjectOpen()) return {status: SYNC_STATUS.PROJECT_CHANGED};
+    // Deleted on the server, or lost there: putting it back could undo a delete made on purpose, and sending only what
+    // changed here would leave part of it, so neither happens without the user. One never synced goes up whole.
+    // The user choosing to upload it again lets it go up as one never synced.
+    const {connections: checkedConnections} = store.getState();
+    const isUploadAgainChosen = checkedConnections.missingProjectStatus === MISSING_PROJECT_STATUS.UPLOAD_AGAIN;
+    const isProjectMissing = !isProjectOnServer && !isUploadAgainChosen && wasProjectSynced(checkedConnections);
+    // Never on the server, so all of it goes up. One opened from the device records each dataset as opened, which
+    // would leave the datasets unchanged since then off the server for good. What it was synced with is let go only
+    // now the server is found not to have it: found there after all, it syncs as before, merged Spot by Spot.
+    if (!isProjectOnServer && !isProjectMissing) dispatch(preparedWholeProjectUpload());
+    // Found again, as after a restore on the server, it syncs as before
+    dispatch(setProjectMissingOnServer(isProjectMissing));
+    if (isProjectMissing) return {status: SYNC_STATUS.MISSING_ON_SERVER};
+    // What the server was just checked against is the whole of what is in conflict now. A conflict recorded before
+    // stays only if found again, as a later upload the server took can have settled it.
+    dispatch(setConflictedDatasetIds(conflictIds));
+    // One deleted here since has no copy to keep, so it could never be resolved
+    const hasLiveConflicts = conflictIds.some(id => store.getState().project.datasets[id]);
+    if (isUserStarted && hasLiveConflicts) return {status: SYNC_STATUS.CONFLICTS};
+
+    const unsentSamples = isUserStarted ? getUnsentSamples() : {datasetIds: [], spotIds: new Set()};
+    const pendingIds = selectPendingUploadDatasetIds(store.getState());
+    const pushableIds = [...new Set([...pendingIds, ...unsentSamples.datasetIds])]
+      .filter(id => !conflictIds.includes(id));
+    // A dataset push moves the project's timestamp, so it goes up then too. uploadProject applies the server's merged
+    // copy back as the new base. Not pushed, the server's copy is brought down below if it is the newer one.
+    const shouldPushProject = store.getState().connections.isProjectSyncNeeded || pushableIds.length > 0;
+    // Each upload records its base or clears its sync-needed flag on success. A failed project upload ends the sync.
+    if (shouldPushProject) {
+      await uploadProject();
+      onProjectSent?.();
+    }
+    const spotChangeSentIds = pushableIds.length
+      ? await uploadDatasetsByIds(pushableIds, {sampleSpotIds: unsentSamples.spotIds}) : [];
+    // Turned down, as the server's copy changed since it was checked, or edited again while it went up
+    const unsentIds = selectPendingUploadDatasetIds(store.getState()).filter(id => pushableIds.includes(id));
+    // A merge moves a dataset's timestamp past the server's, so it goes up even with nothing of its own changed here,
+    // as when its only change is a Spot held in conflict. It counts as sent only if one of its Spots went up.
+    const sentIds = pushableIds.filter(id => !unsentIds.includes(id)
+      && (!mergedIds.includes(id) || spotChangeSentIds.includes(id)));
+    await uploadDatasetDeletes();
+    onStepDone?.();
+
+    // Images go up when something was pushed or an earlier try left some, or always when the user asked, as the check
+    // finds any the server is missing. Wi-Fi only is kept to otherwise, since images are large and many.
+    const {connections} = store.getState();
+    const isImageUploadDue = isUserStarted || shouldPushProject || connections.isPendingImagesChanges;
+    const isImageNetworkAllowed = isUserStarted || connections.isOnline?.type === 'wifi'
+      || !connections.isWifiOnlyForImages;
+    let imageStatus;
+    let imageError;
+    if (Platform.OS !== 'web' && isImageUploadDue && isImageNetworkAllowed) {
+      try {
+        imageStatus = await initializeImageUpload();
+        // Images stay pending only if some failed, so the status icon clears after a successful upload
+        dispatch(setPendingImagesChanges((imageStatus?.failed || 0) > 0));
+      }
+      catch (err) {
+        console.error('Image upload failed:', err);
+        imageError = err;
+        dispatch(setPendingImagesChanges(true));
+      }
+      finally {
+        // initializeImageUpload owns the connections transferring flag; the projects-slice one is the caller's
+        dispatch(setIsImageTransferring(false));
+      }
+    }
+    onStepDone?.();
+
+    // Bring down what changed only on the server, and the images of Spots merged from it, and the server's merged
+    // project unless it was just pushed
+    await applyServerDownloads(toPull, {
+      applyProject: !shouldPushProject,
+      hasMergedSpots: mergedIds.length > 0,
+      isWifiOnlyIgnored: isUserStarted,
+    });
+    onStepDone?.();
+    return {
+      hasUnsentDatasets: unsentIds.length > 0,
+      imageError: imageError,
+      imageStatus: imageStatus,
+      // Only for changes made here: one pushed just because a dataset went up has nothing of the user's to report
+      isProjectSent: shouldPushProject && hasProjectChanges,
+      // Merged ones brought in the server's changes too
+      receivedDatasetCount: toPull.length + mergedIds.length,
+      sentDatasetCount: sentIds.length,
+      status: isSameProjectOpen() ? SYNC_STATUS.DONE : SYNC_STATUS.PROJECT_CHANGED,
+    };
+  };
+
+  // A sync the user asked for, as syncProject with isUserStarted. It holds the manual sync lock, so it never runs
+  // beside another (the server can't take parallel dataset writes), and keeps the screen awake, releasing both however
+  // it ends. Without syncing, it returns BUSY with a busyMessage when another sync the user asked for is running, or
+  // auto sync is.
+  const syncProjectNow = async (options) => {
+    const busyMessage = startManualSync();
+    if (busyMessage) return {busyMessage: busyMessage, status: SYNC_STATUS.BUSY};
+    activateKeepAwake();
+    try {
+      return await syncProject({...options, isUserStarted: true});
+    }
+    finally {
+      endManualSync();
+      deactivateKeepAwake();
+    }
+  };
+
+  return {
+    backupStatusMessage,
+    currentImageStatus,
+    resetImageUploadState,
+    syncProject,
+    syncProjectNow,
+    totalImages,
+  };
+};
+
+export default useSync;

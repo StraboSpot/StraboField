@@ -110,11 +110,11 @@ const downloadProject = async (getApi) => {
 };
 
 const pressGetIGSN = async (getApi, id = sampleId, uploadSpotId = id) => {
-  const startUpload = jest.fn();
+  const startSync = jest.fn();
   await ReactTestRenderer.act(async () => {
-    await getApi().samples.openSamplePage(id, startUpload, uploadSpotId);
+    await getApi().samples.openSamplePage(id, startSync, uploadSpotId);
   });
-  return startUpload;
+  return startSync;
 };
 
 const getAlertTitles = () => mockAlert.mock.calls.map(([title]) => title);
@@ -133,7 +133,7 @@ it('opens the sample page for a Sample Spot in a freshly downloaded project', as
   await downloadProject(getApi);
   expect(store.getState().spot.spots[sampleId]).toBeDefined();
   await pressGetIGSN(getApi);
-  expect(getAlertTitles()).not.toContain('Upload Project First');
+  expect(getAlertTitles()).not.toContain('Sync Project First');
   expect(Linking.openURL).toHaveBeenCalledWith(`signed-in:/samples/7/${sampleId}`);
 });
 
@@ -141,7 +141,7 @@ it('opens the sample page for a sample kept on its parent Spot in a freshly down
   const {getApi} = render();
   await downloadProject(getApi);
   await pressGetIGSN(getApi, sampleId, parentId);
-  expect(getAlertTitles()).not.toContain('Upload Project First');
+  expect(getAlertTitles()).not.toContain('Sync Project First');
   expect(Linking.openURL).toHaveBeenCalled();
 });
 
@@ -152,7 +152,7 @@ it('forgets samples waiting to upload from the project the download replaced', a
   await downloadProject(getApi);
   expect(store.getState().project.sampleSpotIdsToUpload).toEqual([]);
   await pressGetIGSN(getApi);
-  expect(getAlertTitles()).not.toContain('Upload Project First');
+  expect(getAlertTitles()).not.toContain('Sync Project First');
 });
 
 // No project open, but the list of samples to upload was left behind by an earlier one. The download only clears
@@ -163,15 +163,15 @@ it('forgets samples waiting to upload when no project was open before the downlo
   await downloadProject(getApi);
   expect(store.getState().project.sampleSpotIdsToUpload).toEqual([]);
   await pressGetIGSN(getApi);
-  expect(getAlertTitles()).not.toContain('Upload Project First');
+  expect(getAlertTitles()).not.toContain('Sync Project First');
 });
 
-it('still asks for an upload once the downloaded sample is edited on the device', async () => {
+it('still asks for a sync once the downloaded sample is edited on the device', async () => {
   const {getApi, store} = render();
   await downloadProject(getApi);
   ReactTestRenderer.act(() => store.dispatch(addedSampleSpotIdToUpload(sampleId)));
-  const startUpload = await pressGetIGSN(getApi);
-  expect(getAlertTitles()).toContain('Upload Project First');
+  const startSync = await pressGetIGSN(getApi);
+  expect(getAlertTitles()).toContain('Sync Project First');
   expect(Linking.openURL).not.toHaveBeenCalled();
-  expect(startUpload).not.toHaveBeenCalled();
+  expect(startSync).not.toHaveBeenCalled();
 });

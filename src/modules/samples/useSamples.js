@@ -1,4 +1,4 @@
-import {Linking, Platform} from 'react-native';
+import {Linking} from 'react-native';
 
 import * as turf from '@turf/turf';
 import {useToast} from 'react-native-toast-notifications';
@@ -88,7 +88,7 @@ const useSamples = () => {
     }
     // Linking and unlinking change the sample as the server has it, so its IGSN page waits for an upload, as after a
     // save from the sample form
-    if (Platform.OS !== 'web') dispatch(addedSampleSpotIdToUpload(selectedSpot.properties.id));
+    dispatch(addedSampleSpotIdToUpload(selectedSpot.properties.id));
   };
 
   // Keep what StraboMicro and StraboExperimental hold for a linked sample on its Sample Spot, or clear it when none
@@ -146,7 +146,7 @@ const useSamples = () => {
     console.log('Creating new Enriched Sample:', newEnrichedSample);
     dispatch(addedNewSpotIdToDataset({datasetId: datasetId, spotId: newEnrichedSample.properties.id}));
     dispatch(editedOrCreatedSpot(newEnrichedSample));
-    if (Platform.OS !== 'web') dispatch(addedSampleSpotIdToUpload(newEnrichedSample.properties.id));
+    dispatch(addedSampleSpotIdToUpload(newEnrichedSample.properties.id));
 
     // Modify current sample in Spot object to only have id of new Sample Spot
     let editedSample = {id: selectedSample.id};
@@ -229,7 +229,7 @@ const useSamples = () => {
       && sample.id !== fieldSampleId ? getUnlinkedSample(sample) : sample);
     dispatch(editedSpotProperties({field: PAGE_KEYS.SAMPLES, value: editedSamples, spotId: spotId}));
     if (spot.properties.isSample) setLinkedData(spotId);
-    if (Platform.OS !== 'web') dispatch(addedSampleSpotIdToUpload(spotId));
+    dispatch(addedSampleSpotIdToUpload(spotId));
     });
 
   // What StraboMicro and StraboExperimental hold for the sample is kept on the Sample Spot, beside the sample record
@@ -262,12 +262,12 @@ const useSamples = () => {
   // IGSNs are minted and sent to SESAR on strabospot.org, which can only work from what has been uploaded there.
   // A guest has no account to upload to. A legacy sample is saved, and so uploaded, as part of its parent Spot, so
   // pass that Spot's id as uploadSpotId.
-  const openSamplePage = async (sampleId, startUpload, uploadSpotId = sampleId) => {
+  const openSamplePage = async (sampleId, startSync, uploadSpotId = sampleId) => {
     if (!encodedLogin || sampleSpotIdsToUpload.includes(uploadSpotId)) {
-      alert('Upload Project First',
-        'This sample, or its latest changes, is not on your StraboSpot account yet. Upload the project to your '
+      alert('Sync Project First',
+        'This sample, or its latest changes, is not on your StraboSpot account yet. Sync the project with your '
         + 'account first.',
-        [{text: 'Not Now', style: 'cancel'}, {text: 'Upload', onPress: startUpload}]);
+        [{text: 'Not Now', style: 'cancel'}, {text: 'Sync', onPress: startSync}]);
       return;
     }
     const userId = await getStraboUserId();

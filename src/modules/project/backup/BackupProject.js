@@ -18,18 +18,11 @@ import FormikWrapper from '../../form/FormikWrapper';
 import SelectInputField from '../../form/inputs/SelectInputField';
 import {openedMessageModal} from '../../home/home.slice';
 import MainMenuPanelListItem from '../../main-menu-panel/MainMenuPanelListItem';
-import UploadModal from '../sync/UploadModal';
-import useUploadModal from '../sync/useUploadModal';
+import SyncModal from '../sync/SyncModal';
+import useSyncModal from '../sync/useSyncModal';
 
 const BackupProject = () => {
   console.log('Rendering BackupProject...');
-
-  const preFormRef = useRef(null);
-
-  const FREQUENCY_OPTIONS = [0, 10, 30, 60];
-  const choices = FREQUENCY_OPTIONS.map(choice => (
-    {label: choice === 0 ? 'Off' : choice + ' minutes', value: choice}
-  ));
 
   /* Data Hooks */
 
@@ -40,18 +33,26 @@ const BackupProject = () => {
 
   const {openURL} = useDevice();
   const {
-    closeUploadModal,
-    isUploadAutoStart,
-    isUploadAvailable,
-    isUploadModalVisible,
-    openUploadModal,
-  } = useUploadModal();
+    closeSyncModal,
+    isSyncAutoStart,
+    isSyncAvailable,
+    isSyncModalVisible,
+    openSyncModal,
+    startSyncFromStatusModal,
+  } = useSyncModal();
 
   /* Local State */
+
+  const preFormRef = useRef(null);
 
   const [backupAction, setBackupAction] = useState(undefined);
   const [isBackupStatusModalVisible, setIsBackupStatusModalVisible] = useState(false);
   const [isSaveAndExportModalVisible, setIsSaveAndExportModalVisible] = useState(false);
+
+  /* Derived Variables */
+
+  const FREQUENCY_OPTIONS = [0, 10, 30, 60];
+  const choices = FREQUENCY_OPTIONS.map(choice => ({label: choice === 0 ? 'Off' : choice + ' minutes', value: choice}));
 
   /* Logic Helpers */
 
@@ -132,11 +133,11 @@ const BackupProject = () => {
     );
   };
 
-  const renderUploadAndBackupButtons = () => {
+  const renderSyncAndBackupButtons = () => {
     return (
       <>
-        {isUploadAvailable ? <MainMenuPanelListItem onPress={openUploadModal} title={'Upload'}/>
-          : <ConnectionRequiredMessage actionText={'upload your project'}/>}
+        {isSyncAvailable ? <MainMenuPanelListItem onPress={openSyncModal} title={'Sync'}/>
+          : <ConnectionRequiredMessage actionText={'sync your project'}/>}
         <FlatListItemSeparator/>
         <MainMenuPanelListItem onPress={saveProject} title={'Save'}/>
         <FlatListItemSeparator/>
@@ -153,7 +154,7 @@ const BackupProject = () => {
   return (
     <View style={{flex: 1}}>
       <View style={{flex: 1}}>
-        {renderUploadAndBackupButtons()}
+        {renderSyncAndBackupButtons()}
         <SectionDivider dividerText={'Backup & Sync Options'}/>
         {renderBackupOptions()}
         <OutlineButton onPress={() => setIsBackupStatusModalVisible(true)} title={'Show Backup & Sync Status'}/>
@@ -182,13 +183,17 @@ const BackupProject = () => {
       <BackupStatusModal
         isVisible={isBackupStatusModalVisible}
         onClose={() => setIsBackupStatusModalVisible(false)}
+        onSyncNow={startSyncFromStatusModal}
       />
       <SaveAndExportModal
         backupAction={backupAction}
         closeModal={() => setIsSaveAndExportModalVisible(false)}
         isVisible={isSaveAndExportModalVisible}
       />
-      <UploadModal autoStart={isUploadAutoStart} closeModal={closeUploadModal} isVisible={isUploadModalVisible}/>
+      {/* Mounted only while showing, as its sync hooks re-render it on every project change */}
+      {isSyncModalVisible && (
+        <SyncModal autoStart={isSyncAutoStart} closeModal={closeSyncModal} isVisible={isSyncModalVisible}/>
+      )}
     </View>
   );
 };

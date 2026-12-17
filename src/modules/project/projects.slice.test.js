@@ -28,6 +28,7 @@ import projectSliceReducer, {
   updatedProjectPreference,
 } from './projects.slice';
 import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps';
+import {preparedWholeProjectUpload} from '../connections/connections.slice';
 import spotSliceReducer, {deletedSpot, deletedSpots} from '../spots/spots.slice';
 import {MEASUREMENT_TEMPLATE_KEY} from '../templates/templates.constants';
 
@@ -178,6 +179,21 @@ describe('Spot deletes and moves waiting to upload', () => {
       expect(movedSpotsToUpload).toEqual([]);
       expect(expectedServerTimestamps.spots).toEqual({2: 5, 3: 5, [spotId]: 5});
     });
+
+  // Sent whole to a server without the project, there is nothing on it to delete, move or compare with
+  it('drops every delete, move and record when the project goes up whole', () => {
+    const state = {
+      ...getDatasetsState(),
+      deletedSpotsToUpload: [{datasetId: 12, spotId: 2}],
+      expectedServerTimestamps: {spots: {[spotId]: 5}},
+      movedSpotsToUpload: [{datasetId: 13, spotId: 3}],
+    };
+    const {deletedSpotsToUpload, expectedServerTimestamps, movedSpotsToUpload} = reduce(state,
+      preparedWholeProjectUpload());
+    expect(deletedSpotsToUpload).toEqual([]);
+    expect(movedSpotsToUpload).toEqual([]);
+    expect(expectedServerTimestamps.spots).toEqual({});
+  });
 
   // Moved again while the first move was going up, the Spot still has its second move to send
   it('drops only the change sent', () => {

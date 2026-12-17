@@ -1,5 +1,5 @@
-import React, {useState} from 'react';
-import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
+import React, {useEffect, useRef, useState} from 'react';
+import {ActivityIndicator, Platform, StyleSheet, Text, View} from 'react-native';
 
 import {Button, Icon} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
@@ -7,6 +7,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import syncConflictStyles from './syncConflict.styles';
 import SyncConflictComparison, {SpotConflictComparison} from './SyncConflictComparison';
 import useSpotConflicts from './useSpotConflicts';
+import {selectIsProjectMissingOnServer} from '../../../services/files/syncConflicts.helpers';
 import useDownload from '../../../services/files/useDownload';
 import useUpload from '../../../services/files/useUpload';
 import commonStyles from '../../../shared/common.styles';
@@ -14,16 +15,25 @@ import {PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE, WARNING_COLOR} from '../../../sha
 import alert from '../../../shared/ui/alert';
 import SectionDivider from '../../../shared/ui/SectionDivider';
 import ConnectionRequiredMessage from '../../../shared/ui/text/ConnectionRequiredMessage';
-import {clearConflictedDatasetId} from '../../connections/connections.slice';
+import useResetState from '../../../store/useResetState';
+import {
+  choseUploadProjectAgain,
+  clearConflictedDatasetId,
+  keptMissingProjectOnDevice,
+  requestedSyncNow,
+} from '../../connections/connections.slice';
 import useIsConnectionAvailable from '../../connections/useConnectionStatus';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from '../backup/backup.constants';
 import useDeleteDataset from '../datasets/useDeleteDataset';
 import useProject from '../useProject';
 
-// Each dataset in conflict, kept whole, and each Spot in conflict, under its dataset, with Keep Device and Keep Server,
-// shown by Resolve Conflicts and by an upload that found conflicts before sending anything. onLastResolved runs once
-// there are none left. onSpotsChosen runs on each choice for Spots, which changes only this device.
-const SyncConflictChoices = ({onLastResolved, onSpotsChosen = () => {}}) => {
+// A project the server no longer has, with Upload It Again and Keep on This Device, or Leave It Deleted on the web,
+// then each dataset in conflict, kept whole, and each Spot in conflict, under its dataset, with Keep Device and Keep
+// Server, shown by Resolve Conflicts and by a sync that found conflicts before sending anything. A choice for Spots, or
+// to upload the project again, changes only this device, so it still has to go up. onLastResolved(isSyncNeeded) runs
+// once there are none left, saying whether one did, for the caller to send it. Closed before then, the choices made
+// are sent with a sync of their own.
+const SyncConflictChoices = ({onLastResolved}) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
@@ -31,23 +41,39 @@ const SyncConflictChoices = ({onLastResolved, onSpotsChosen = () => {}}) => {
   const conflictedSpots = useSelector(state => state.connections.conflictedSpots);
   const datasets = useSelector(state => state.project.datasets);
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
+  const isProjectMissingOnServer = useSelector(selectIsProjectMissingOnServer);
+  const projectName = useSelector(state => state.project.project?.description?.project_name);
   const spots = useSelector(state => state.spot.spots);
 
   const {deleteDataset, getDatasetDeleteCheck} = useDeleteDataset();
-  const isConnectionAvailable = useIsConnectionAvailable();
   const {keepServerConflict} = useDownload();
+  const isConnectionAvailable = useIsConnectionAvailable();
   const {isReadOnlyDataset} = useProject();
+  const {clearProject} = useResetState();
   const {keepDeviceSpots, keepServerSpots} = useSpotConflicts();
   const {keepDeviceConflict} = useUpload();
+
+  /* Local State */
+
+  // A choice made here changed only this device, so a sync still has to send it
+  const isSyncNeededRef = useRef(false);
+
+  // Id currently being resolved, so we can disable that row's buttons and show a spinner.
+  const [resolvingId, setResolvingId] = useState(null);
 
   /* Derived Variables */
 
   // A dataset kept whole, one side or the other, takes its Spots in conflict with it, so they aren't asked about apart
   const isDatasetInConflict = datasetId => conflictedDatasetIds.some(id => String(id) === String(datasetId));
   const shownSpotConflicts = conflictedSpots.filter(conflict => !isDatasetInConflict(conflict.datasetId));
-  // Every choice left, datasets and Spots, so we know when the last one is made. The project never conflicts (the
-  // server merges project-level data).
-  const conflictCount = conflictedDatasetIds.length + shownSpotConflicts.length;
+  const changeConflictCount = conflictedDatasetIds.length + shownSpotConflicts.length;
+  // Every choice left, so we know when the last one is made. The project's own changes never conflict (the server
+  // merges project-level data); only the project being gone from the server does.
+  const conflictCount = changeConflictCount + (isProjectMissingOnServer ? 1 : 0);
+  // Each choice waits for one being made, and for a running sync, which can still find more conflicts and is sending
+  // what a dataset's choice would send
+  const isChoiceBlocked = !!resolvingId || isAutoSyncing;
+  const isWeb = Platform.OS === 'web';
   // The Spots in conflict by the dataset they are in, in the order found
   const spotConflictsByDataset = shownSpotConflicts.reduce((groups, conflict) => {
     const group = groups.find(({datasetId}) => String(datasetId) === String(conflict.datasetId));
@@ -56,22 +82,36 @@ const SyncConflictChoices = ({onLastResolved, onSpotsChosen = () => {}}) => {
     return groups;
   }, []);
 
-  /* Local State */
+  /* Side Effects */
 
-  // Id currently being resolved, so we can disable that row's buttons and show a spinner.
-  const [resolvingId, setResolvingId] = useState(null);
-  // Each choice waits for one being made, and for a running sync, which can still find more conflicts and is sending
-  // what a dataset's choice would send
-  const isChoiceBlocked = !!resolvingId || isAutoSyncing;
+  // Closed before the last choice, what the choices changed goes up with a sync of its own, with auto sync off as well
+  useEffect(() => () => {
+    if (isSyncNeededRef.current) dispatch(requestedSyncNow());
+  }, []);
 
   /* Event Handlers */
+
+  // Web only, where the project is the server's: deleted there, it is deleted here too, and anything else in conflict
+  // goes with it. Asked first, as nothing of it is left anywhere after.
+  const handleLeaveDeletedPressed = () => {
+    alert('Leave It Deleted?',
+      'This project will be deleted here too, with any changes made here since it was deleted on the server.',
+      [{text: 'Cancel', style: 'cancel'}, {
+        text: 'Delete', style: 'destructive', onPress: () => {
+          // Gone with the project, so there is nothing left to send
+          isSyncNeededRef.current = false;
+          clearProject();
+          finishChoices();
+        },
+      }]);
+  };
 
   const handleResolve = async (datasetId, keep) => {
     setResolvingId(datasetId);
     try {
       if (keep === 'device') await keepDeviceConflict(datasetId);
       else if (!await keepServerConflict(datasetId) && !await resolveDeletedOnServer(datasetId)) return;
-      if (conflictCount <= 1) onLastResolved();
+      if (conflictCount <= 1) finishChoices();
     }
     catch (err) {
       console.error('Error resolving sync conflict:', err);
@@ -82,15 +122,32 @@ const SyncConflictChoices = ({onLastResolved, onSpotsChosen = () => {}}) => {
     }
   };
 
+  // Uploading it again changes nothing until a sync sends it all; keeping it on this device stops syncing it
+  const handleResolveMissingProject = (keep) => {
+    if (keep === 'upload') {
+      dispatch(choseUploadProjectAgain());
+      isSyncNeededRef.current = true;
+    }
+    else dispatch(keptMissingProjectOnDevice());
+    if (conflictCount <= 1) finishChoices();
+  };
+
   // Changes only this device, with the server's copy the merge kept, so it needs no connection and nothing to wait for
   const handleResolveSpots = (conflicts, keep) => {
     if (keep === 'device') keepDeviceSpots(conflicts);
     else keepServerSpots(conflicts);
-    onSpotsChosen();
-    if (conflictCount <= conflicts.length) onLastResolved();
+    isSyncNeededRef.current = true;
+    if (conflictCount <= conflicts.length) finishChoices();
   };
 
   /* Logic Helpers */
+
+  // The last choice is made, so the caller goes on, told whether one still has to go up, which is then its to send
+  const finishChoices = () => {
+    const isSyncNeeded = isSyncNeededRef.current;
+    isSyncNeededRef.current = false;
+    onLastResolved(isSyncNeeded);
+  };
 
   // The server's copy the user chose to keep has since been deleted there, so they choose again: delete the dataset
   // here too, or upload this copy to put it back. Returns whether the conflict was resolved.
@@ -125,13 +182,6 @@ const SyncConflictChoices = ({onLastResolved, onSpotsChosen = () => {}}) => {
 
   /* Render Functions */
 
-  const renderDatasetDivider = datasetId => (
-    <SectionDivider
-      dividerText={'Dataset: ' + (datasets[datasetId]?.name || datasetId)}
-      leftIcon={<Icon color={WARNING_COLOR} name={BACKUP_ICON_NAMES.CONFLICT} size={18} type={ICON_TYPE}/>}
-    />
-  );
-
   // Keep Device and Keep Server, each under the column of the copy it keeps
   const renderChoiceButtons = ({isDisabled, onKeepDevice, onKeepServer, titleEnd = ''}) => (
     <View style={[syncConflictStyles.columnsRow, styles.buttonRow]}>
@@ -159,6 +209,13 @@ const SyncConflictChoices = ({onLastResolved, onSpotsChosen = () => {}}) => {
     </View>
   );
 
+  const renderConflictDivider = text => (
+    <SectionDivider
+      dividerText={text}
+      leftIcon={<Icon color={WARNING_COLOR} name={BACKUP_ICON_NAMES.CONFLICT} size={18} type={ICON_TYPE}/>}
+    />
+  );
+
   const renderDatasetConflict = (id) => {
     const isResolving = String(resolvingId) === String(id);
     return (
@@ -180,6 +237,40 @@ const SyncConflictChoices = ({onLastResolved, onSpotsChosen = () => {}}) => {
     );
   };
 
+  const renderDatasetDivider = datasetId => (
+    renderConflictDivider('Dataset: ' + (datasets[datasetId]?.name || datasetId)));
+
+  // The web works on the server's copy, so it can't keep the project apart from the server: it puts it back there or
+  // deletes it here too
+  const renderMissingProject = () => (
+    <View>
+      {renderConflictDivider('Project: ' + projectName)}
+      <Text style={[commonStyles.listItemTitle, styles.intro]}>
+        {'This project is no longer on the server. It may have been deleted there. Upload it again to put it back'
+          + (isWeb ? ', or leave it deleted to delete it here too.'
+            : ', or keep it on this device only and stop syncing it.')}
+      </Text>
+      <View style={styles.missingProjectButtonRow}>
+        <Button
+          buttonStyle={styles.button}
+          disabled={isChoiceBlocked}
+          onPress={() => handleResolveMissingProject('upload')}
+          title={'Upload It Again'}
+          titleStyle={styles.buttonTitle}
+          type={'outline'}
+        />
+        <Button
+          buttonStyle={styles.button}
+          disabled={isChoiceBlocked}
+          onPress={isWeb ? handleLeaveDeletedPressed : () => handleResolveMissingProject('device')}
+          title={isWeb ? 'Leave It Deleted' : 'Keep on This Device'}
+          titleStyle={styles.buttonTitle}
+          type={'outline'}
+        />
+      </View>
+    </View>
+  );
+
   const renderSpotConflicts = ({conflicts, datasetId}) => (
     <View key={'spots-' + datasetId}>
       {renderDatasetDivider(datasetId)}
@@ -200,10 +291,13 @@ const SyncConflictChoices = ({onLastResolved, onSpotsChosen = () => {}}) => {
 
   return (
     <>
-      <Text style={[commonStyles.listItemTitle, styles.intro]}>
-        These items were changed on both this device and the server. Choose which copy to keep for each.
-        The copy you don't keep will be overwritten.
-      </Text>
+      {isProjectMissingOnServer && renderMissingProject()}
+      {changeConflictCount > 0 && (
+        <Text style={[commonStyles.listItemTitle, styles.intro]}>
+          These items were changed on both this device and the server. Choose which copy to keep for each.
+          The copy you don't keep will be overwritten.
+        </Text>
+      )}
       {/* Keeping either copy of a whole dataset goes to the server; a Spot's changes this device, and syncs after */}
       {!isConnectionAvailable && conflictedDatasetIds.length > 0 && (
         <ConnectionRequiredMessage actionText={'resolve conflicts'}/>
@@ -243,6 +337,11 @@ const styles = StyleSheet.create({
   },
   intro: {
     paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
+  missingProjectButtonRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-evenly',
     paddingVertical: 10,
   },
   resolvingRow: {

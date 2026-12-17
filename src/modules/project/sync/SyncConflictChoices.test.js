@@ -1,11 +1,12 @@
 import React from 'react';
-import {Text} from 'react-native';
+import {Platform, Text} from 'react-native';
 
 import {combineReducers, configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
 import SyncConflictChoices from './SyncConflictChoices';
+import {MISSING_PROJECT_STATUS} from '../../connections/connections.constants';
 import connectionsReducer from '../../connections/connections.slice';
 import spotReducer from '../../spots/spots.slice';
 import projectReducer from '../projects.slice';
@@ -26,6 +27,7 @@ jest.mock('../datasets/useDeleteDataset', () => () => ({
   getDatasetDeleteCheck: () => ({readOnlyMessage: null}),
 }));
 jest.mock('../useProject', () => () => ({isReadOnlyDataset: () => mockIsReadOnly}));
+jest.mock('../../../services/device/useDevice', () => () => ({deleteProfileImageFile: jest.fn()}));
 jest.mock('./useSpotConflicts', () => () => (
   {keepDeviceSpots: mockKeepDeviceSpots, keepServerSpots: mockKeepServerSpots}));
 // Tested on their own
@@ -40,7 +42,8 @@ const SPOT_CONFLICTS = [
 
 // By default dataset 12 changed here and on the server, so it can only be kept whole
 const renderChoices = (onLastResolved, {
-  conflictedDatasetIds = ['12'], conflictedSpots = [], isAutoSyncing = false, isOnline = true, onSpotsChosen,
+  conflictedDatasetIds = ['12'], conflictedSpots = [], isAutoSyncing = false, isOnline = true,
+  missingProjectStatus = null,
 } = {}) => {
   const store = configureStore({
     preloadedState: {
@@ -50,10 +53,13 @@ const renderChoices = (onLastResolved, {
         conflictedSpots: conflictedSpots,
         isAutoSyncing: isAutoSyncing,
         isOnline: {isConnected: isOnline, isInternetReachable: isOnline},
+        lastSyncedDatasetTimestamps: {12: 4},
+        missingProjectStatus: missingProjectStatus,
       },
       project: {
         ...projectReducer(undefined, {type: 'init'}),
         datasets: {12: {id: 12, name: 'Dataset', spotIds: []}, 13: {id: 13, name: 'Second Dataset', spotIds: [5, 6]}},
+        project: {description: {project_name: 'Field Project'}, id: 1},
       },
     },
     reducer: combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer}),
@@ -62,7 +68,7 @@ const renderChoices = (onLastResolved, {
   ReactTestRenderer.act(() => {
     renderer = ReactTestRenderer.create(
       <Provider store={store}>
-        <SyncConflictChoices onLastResolved={onLastResolved} onSpotsChosen={onSpotsChosen}/>
+        <SyncConflictChoices onLastResolved={onLastResolved}/>
       </Provider>,
     );
   });
@@ -176,21 +182,30 @@ describe('Spots changed on both sides', () => {
     expect(findButtons(renderer, 'Keep Device')).toHaveLength(1);
   });
 
-  // The choice changes only this device, so whatever shows the choices finishes the sync
-  it('says when a Spot\'s copy was chosen', async () => {
-    const onSpotsChosen = jest.fn();
-    const {renderer} = renderChoices(jest.fn(),
-      {conflictedDatasetIds: [], conflictedSpots: SPOT_CONFLICTS, onSpotsChosen: onSpotsChosen});
+  // The choice changes only this device, so closing before the last one still sends it
+  it('asks for a sync on closing once a Spot\'s copy was chosen', async () => {
+    const {renderer, store} = renderSpotChoices(jest.fn());
     await press(renderer, 'Keep Device');
-    expect(onSpotsChosen).toHaveBeenCalled();
+    expect(store.getState().connections.isManualSyncRequested).toBe(false);
+    ReactTestRenderer.act(() => renderer.unmount());
+    expect(store.getState().connections.isManualSyncRequested).toBe(true);
   });
 
+  it('asks for no sync on closing with nothing chosen', () => {
+    const {renderer, store} = renderSpotChoices(jest.fn());
+    ReactTestRenderer.act(() => renderer.unmount());
+    expect(store.getState().connections.isManualSyncRequested).toBe(false);
+  });
+
+  // The last choice leaves the sync to whatever shows the choices, so closing then asks for no second one
   it('keeps one side\'s copy of every Spot at once', async () => {
     const onLastResolved = jest.fn();
-    const {renderer} = renderSpotChoices(onLastResolved);
+    const {renderer, store} = renderSpotChoices(onLastResolved);
     await press(renderer, 'Keep Device for All Spots');
     expect(mockKeepDeviceSpots).toHaveBeenCalledWith(SPOT_CONFLICTS);
-    expect(onLastResolved).toHaveBeenCalled();
+    expect(onLastResolved).toHaveBeenCalledWith(true);
+    ReactTestRenderer.act(() => renderer.unmount());
+    expect(store.getState().connections.isManualSyncRequested).toBe(false);
   });
 
   it('offers to keep all only when there is more than one Spot', () => {
@@ -205,6 +220,78 @@ describe('Spots changed on both sides', () => {
     findButtons(renderer, 'Keep Device').forEach(button => expect(button.props.disabled).toBe(false));
     const texts = renderer.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
     expect(texts.some(text => text.includes('to resolve conflicts.'))).toBe(false);
+  });
+});
+
+// Synced before and gone from the server: deleted there, maybe on purpose, so the user says what happens to it
+describe('a project the server no longer has', () => {
+  const renderMissingProject = onLastResolved => renderChoices(onLastResolved,
+    {conflictedDatasetIds: [], missingProjectStatus: MISSING_PROJECT_STATUS.MISSING});
+
+  // Only a sync sends it, and what it was synced with is kept until that sync finds the server still without it
+  it('is uploaded again by the next sync when the user chooses so', async () => {
+    const onLastResolved = jest.fn();
+    const {renderer, store} = renderMissingProject(onLastResolved);
+    await press(renderer, 'Upload It Again');
+    const {connections} = store.getState();
+    expect(connections.missingProjectStatus).toBe(MISSING_PROJECT_STATUS.UPLOAD_AGAIN);
+    expect(connections.lastSyncedDatasetTimestamps).toEqual({12: 4});
+    expect(onLastResolved).toHaveBeenCalledWith(true);
+  });
+
+  it('stops syncing when the user keeps it on this device', async () => {
+    const onLastResolved = jest.fn();
+    const {renderer, store} = renderMissingProject(onLastResolved);
+    await press(renderer, 'Keep on This Device');
+    expect(store.getState().connections.missingProjectStatus).toBe(MISSING_PROJECT_STATUS.KEPT_ON_DEVICE);
+    expect(onLastResolved).toHaveBeenCalledWith(false);
+  });
+
+  // The web works on the server's copy, so it can't keep the project apart from the server: deleted there, it is
+  // deleted here too
+  describe('on the web', () => {
+    const originalOS = Platform.OS;
+    beforeEach(() => {
+      Platform.OS = 'web';
+    });
+    afterEach(() => {
+      Platform.OS = originalOS;
+    });
+
+    it('offers leaving it deleted, not keeping it', () => {
+      const {renderer} = renderMissingProject(jest.fn());
+      expect(findButtons(renderer, 'Upload It Again')).toHaveLength(1);
+      expect(findButtons(renderer, 'Leave It Deleted')).toHaveLength(1);
+      expect(findButtons(renderer, 'Keep on This Device')).toHaveLength(0);
+    });
+
+    it('deletes it here too once the user confirms', async () => {
+      answerWith('Delete');
+      const onLastResolved = jest.fn();
+      const {renderer, store} = renderMissingProject(onLastResolved);
+      await press(renderer, 'Leave It Deleted');
+      expect(store.getState().project.project).toEqual({});
+      expect(store.getState().connections.missingProjectStatus).toBeNull();
+      expect(onLastResolved).toHaveBeenCalled();
+    });
+
+    // The question is left unanswered, as Cancel does
+    it('keeps it when the user cancels', async () => {
+      mockAlert.mockReset();
+      const onLastResolved = jest.fn();
+      const {renderer, store} = renderMissingProject(onLastResolved);
+      await press(renderer, 'Leave It Deleted');
+      expect(store.getState().project.project.id).toBe(1);
+      expect(onLastResolved).not.toHaveBeenCalled();
+    });
+  });
+
+  // The intro is about copies changed on both sides, which this isn't
+  it('shows only the project\'s choice when nothing else is in conflict', () => {
+    const {renderer} = renderMissingProject(jest.fn());
+    const texts = renderer.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
+    expect(texts.some(text => text.includes('changed on both this device and the server'))).toBe(false);
+    expect(texts.some(text => text.includes('no longer on the server'))).toBe(true);
   });
 });
 

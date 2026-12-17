@@ -165,7 +165,7 @@ const usePreparedProjects = () => {
     }
     const counts = await mergeProjectFromDevice(folderName);
     dispatch(addedStatusMessage(describeMergeCounts(counts) + '\n\nAll of your Spots and other data were kept.'
-      + ' Upload the project to save the changes to the server.'));
+      + ' Sync the project to save the changes to the server.'));
     return true;
   };
 

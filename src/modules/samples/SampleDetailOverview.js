@@ -16,8 +16,8 @@ import alert from '../../shared/ui/alert';
 import {getLabel, getSurvey} from '../form/form.helpers';
 import {setNotebookPageVisible} from '../notebook-panel/notebook.slice';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
-import UploadModal from '../project/sync/UploadModal';
-import useUploadModal from '../project/sync/useUploadModal';
+import SyncModal from '../project/sync/SyncModal';
+import useSyncModal from '../project/sync/useSyncModal';
 import {setSelectedAttributes} from '../spots/spots.slice';
 import useSpots from '../spots/useSpots';
 
@@ -36,7 +36,7 @@ const SampleDetailOverview = () => {
   } = useLinkSampleAction();
   const {openSamplePage, openUploadedSamplePage} = useSamples();
   const {isSpotReadOnly} = useSpots();
-  const {closeUploadModal, isUploadAutoStart, isUploadModalVisible, startUploadFromStatus} = useUploadModal();
+  const {closeSyncModal, isSyncAutoStart, isSyncModalVisible, startSyncAfterAlert} = useSyncModal();
 
   /* Derived Variables */
 
@@ -64,7 +64,7 @@ const SampleDetailOverview = () => {
 
   /* Event Handlers */
 
-  const onIGSNPressed = () => openSamplePage(spot.properties.id, startUploadFromStatus);
+  const onIGSNPressed = () => openSamplePage(spot.properties.id, startSyncAfterAlert);
 
   // Unlinking drops the Micro and Experimental data that came with the link, so it is confirmed
   const onUnlinkPressed = () => {
@@ -137,13 +137,17 @@ const SampleDetailOverview = () => {
       {!isReadOnly && isLinkOrUnlinkDisabled && (
         <Text style={sampleStyles.offlineNote}>Linking a sample needs an internet connection</Text>
       )}
-      <UploadModal
-        afterUploadActionTitle={sampleIGSN ? 'View IGSN' : 'Get IGSN'}
-        autoStart={isUploadAutoStart}
-        closeModal={closeUploadModal}
-        isVisible={isUploadModalVisible}
-        onAfterUploadActionPressed={() => openUploadedSamplePage(spot.properties.id)}
-      />
+      {/* Mounted only while showing, as its sync hooks re-render it on every project change */}
+      {isSyncModalVisible && (
+        <SyncModal
+          afterSyncActionSpotId={spot.properties.id}
+          afterSyncActionTitle={sampleIGSN ? 'View IGSN' : 'Get IGSN'}
+          autoStart={isSyncAutoStart}
+          closeModal={closeSyncModal}
+          isVisible={isSyncModalVisible}
+          onAfterSyncActionPressed={() => openUploadedSamplePage(spot.properties.id)}
+        />
+      )}
       <LinkSampleModal
         closeModal={closeLinkSampleModal}
         isVisible={isLinkSampleModalVisible}

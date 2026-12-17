@@ -1,0 +1,354 @@
+import React from 'react';
+
+import {combineReducers, configureStore} from '@reduxjs/toolkit';
+import {Provider} from 'react-redux';
+import ReactTestRenderer from 'react-test-renderer';
+
+import useSync from './useSync';
+import {MISSING_PROJECT_STATUS, SYNC_STATUS} from '../../modules/connections/connections.constants';
+import connectionsReducer, {
+  choseUploadProjectAgain,
+  clearProjectSyncNeeded,
+  keptMissingProjectOnDevice,
+  openedProjectFromDevice,
+  setConflictedDatasetIds,
+  setLastSyncedDatasetTimestamp,
+  setProjectMissingOnServer,
+} from '../../modules/connections/connections.slice';
+import projectReducer, {addedDataset, addedSampleSpotIdToUpload} from '../../modules/project/projects.slice';
+import userReducer from '../../modules/user/userProfile.slice';
+import {selectConflictCount} from '../files/syncConflicts.helpers';
+
+const mockApplyServerDownloads = jest.fn();
+const mockInitializeImageUpload = jest.fn();
+const mockUpload = {
+  classifyServerDatasets: jest.fn(),
+  uploadDatasetDeletes: jest.fn(),
+  uploadDatasetsByIds: jest.fn(),
+  uploadProject: jest.fn(),
+};
+let mockStore;
+
+jest.mock('../files/useDownload', () => () => ({applyServerDownloads: mockApplyServerDownloads}));
+jest.mock('../files/useUpload', () => () => mockUpload);
+jest.mock('../files/useUploadImages', () => () => ({initializeImageUpload: mockInitializeImageUpload}));
+jest.mock('../../store/ConfigureStore', () => ({store: {getState: () => mockStore.getState()}}));
+
+// On a cell connection with images set to Wi-Fi only, and a project change to send
+const renderHook = () => {
+  mockStore = configureStore({
+    preloadedState: {
+      connections: {
+        ...connectionsReducer(undefined, {type: 'init'}),
+        isOnline: {isConnected: true, type: 'cellular'},
+        isProjectSyncNeeded: true,
+        isWifiOnlyForImages: true,
+      },
+      project: {
+        ...projectReducer(undefined, {type: 'init'}),
+        datasets: {12: {id: 12, modified_timestamp: 1, name: 'Default'}},
+        project: {id: 1, modified_timestamp: 1},
+      },
+      user: userReducer(undefined, {type: 'init'}),
+    },
+    reducer: combineReducers({connections: connectionsReducer, project: projectReducer, user: userReducer}),
+  });
+  let api;
+  const Probe = () => {
+    api = useSync();
+    return null;
+  };
+  ReactTestRenderer.act(() => {
+    ReactTestRenderer.create(<Provider store={mockStore}><Probe/></Provider>);
+  });
+  return () => api;
+};
+
+// What the server check finds, by default nothing changed there
+const serverCheckFinds = found => mockUpload.classifyServerDatasets.mockResolvedValue(
+  {conflictIds: [], isProjectOnServer: true, mergedIds: [], toPull: [], ...found});
+
+const getMissingProjectStatus = () => mockStore.getState().connections.missingProjectStatus;
+
+// The datasets the sync sent, and the samples it said to send with them whatever else changed
+const getSentDatasetIds = () => mockUpload.uploadDatasetsByIds.mock.calls[0]?.[0];
+const getSentSampleSpotIds = () => [...mockUpload.uploadDatasetsByIds.mock.calls[0][1].sampleSpotIds];
+
+beforeEach(() => {
+  mockApplyServerDownloads.mockReset().mockResolvedValue(undefined);
+  mockInitializeImageUpload.mockReset().mockResolvedValue({failed: 0, success: 2});
+  Object.values(mockUpload).forEach(mockFn => mockFn.mockReset());
+  serverCheckFinds();
+});
+
+it('sends, uploads images, then brings down changes, saying as each step ends', async () => {
+  const getApi = renderHook();
+  // What has run by the end of each step: sending, images, bringing in
+  const steps = [];
+  const onStepDone = () => steps.push([mockUpload.uploadProject, mockInitializeImageUpload, mockApplyServerDownloads]
+    .map(mockFn => mockFn.mock.calls.length));
+  let result;
+  await ReactTestRenderer.act(async () => {
+    result = await getApi().syncProject({isUserStarted: true, onStepDone: onStepDone});
+  });
+  expect(steps).toEqual([[1, 0, 0], [1, 1, 0], [1, 1, 1]]);
+  expect(result).toEqual(expect.objectContaining({imageStatus: {failed: 0, success: 2}, status: SYNC_STATUS.DONE}));
+});
+
+// For the summary at the end of a sync the user asked for. A dataset merged brought in the server's changes too, and
+// one the server turned down wasn't sent.
+it('counts the datasets sent and brought in', async () => {
+  serverCheckFinds({mergedIds: ['13'], toPull: [{id: 14, modified_timestamp: 5}]});
+  const getApi = renderHook();
+  ReactTestRenderer.act(() => {
+    mockStore.dispatch(addedDataset({id: 15, modified_timestamp: 9, name: 'Changed here'}));
+  });
+  // The server takes 15, which records it as synced, and turns down 12, which stays to send
+  const datasetTimestamp = id => mockStore.getState().project.datasets[id].modified_timestamp;
+  mockUpload.uploadDatasetsByIds.mockImplementation(() => {
+    mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '15', timestamp: datasetTimestamp(15)}));
+  });
+  let result;
+  await ReactTestRenderer.act(async () => {
+    result = await getApi().syncProject({isUserStarted: true});
+  });
+  expect(getSentDatasetIds()).toEqual(['12', '15']);
+  expect(result).toEqual(expect.objectContaining({
+    hasUnsentDatasets: true,
+    isProjectSent: true,
+    receivedDatasetCount: 2,
+    sentDatasetCount: 1,
+  }));
+});
+
+// A merge moves the dataset's timestamp, so it goes up with nothing of its own changed here, as when its only change
+// is a Spot held in conflict, and takes the project with it. Neither is reported as sent then.
+it.each([
+  ['none of its Spots went up', [], 0],
+  ['one of its Spots went up', ['12'], 1],
+])('counts a merged dataset as sent only if one of its Spots went up: %s', async (_, spotChangeSentIds, sentCount) => {
+  serverCheckFinds({mergedIds: ['12']});
+  const getApi = renderHook();
+  ReactTestRenderer.act(() => {
+    mockStore.dispatch(clearProjectSyncNeeded());
+  });
+  mockUpload.uploadDatasetsByIds.mockImplementation(async () => {
+    mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '12', timestamp: 1}));
+    return spotChangeSentIds;
+  });
+  let result;
+  await ReactTestRenderer.act(async () => {
+    result = await getApi().syncProject({isUserStarted: true});
+  });
+  expect(mockUpload.uploadProject).toHaveBeenCalled();
+  expect(result).toEqual(expect.objectContaining({isProjectSent: false, sentDatasetCount: sentCount}));
+});
+
+it('sends nothing when the user asked and a dataset is in conflict whole', async () => {
+  serverCheckFinds({conflictIds: ['12']});
+  const getApi = renderHook();
+  let result;
+  await ReactTestRenderer.act(async () => {
+    result = await getApi().syncProject({isUserStarted: true});
+  });
+  expect(result).toEqual({status: SYNC_STATUS.CONFLICTS});
+  expect(mockUpload.uploadProject).not.toHaveBeenCalled();
+  expect(mockApplyServerDownloads).not.toHaveBeenCalled();
+  expect(mockStore.getState().connections.conflictedDatasetIds).toEqual(['12']);
+});
+
+it('syncs the rest around a dataset in conflict when no one asked', async () => {
+  serverCheckFinds({conflictIds: ['12']});
+  const getApi = renderHook();
+  await ReactTestRenderer.act(async () => {
+    await getApi().syncProject();
+  });
+  expect(mockUpload.uploadProject).toHaveBeenCalled();
+  expect(mockApplyServerDownloads).toHaveBeenCalled();
+});
+
+// Deleting a dataset leaves its conflict recorded, and with no copy here to keep it could never be resolved
+it('doesn\'t stop for a conflict of a dataset no longer on this device', async () => {
+  serverCheckFinds({conflictIds: ['99']});
+  const getApi = renderHook();
+  let result;
+  await ReactTestRenderer.act(async () => {
+    result = await getApi().syncProject({isUserStarted: true});
+  });
+  expect(result.status).toBe(SYNC_STATUS.DONE);
+  expect(mockUpload.uploadProject).toHaveBeenCalled();
+});
+
+// Listed as not on strabospot.org, as a save opened can leave it, its dataset looks unchanged and would never send it
+describe('a sample not on strabospot.org yet, in a dataset with nothing else to send', () => {
+  const syncWithSampleToSend = async ({isUserStarted}) => {
+    const getApi = renderHook();
+    ReactTestRenderer.act(() => {
+      mockStore.dispatch(addedDataset({id: 13, modified_timestamp: 3, name: 'Samples', spotIds: [7]}));
+      mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '13', timestamp: 3}));
+      mockStore.dispatch(addedSampleSpotIdToUpload(7));
+    });
+    await ReactTestRenderer.act(async () => {
+      await getApi().syncProject({isUserStarted: isUserStarted});
+    });
+  };
+
+  it('goes up with its dataset when the user asks', async () => {
+    await syncWithSampleToSend({isUserStarted: true});
+    expect(getSentDatasetIds()).toEqual(['12', '13']);
+    expect(getSentSampleSpotIds()).toEqual(['7']);
+  });
+
+  // One that can't go up, as in conflict, would otherwise send its dataset again on every sync
+  it('is left to the user\'s sync by auto sync', async () => {
+    await syncWithSampleToSend({isUserStarted: false});
+    expect(getSentDatasetIds()).toEqual(['12']);
+    expect(getSentSampleSpotIds()).toEqual([]);
+  });
+});
+
+describe('a project the server doesn\'t have', () => {
+  // Dataset 13 was synced before unless the test says otherwise; 12 never was
+  const syncWithoutProjectOnServer = async ({isUserStarted = false, wasSynced = true} = {}) => {
+    serverCheckFinds({isProjectOnServer: false});
+    const getApi = renderHook();
+    ReactTestRenderer.act(() => {
+      mockStore.dispatch(addedDataset({id: 13, modified_timestamp: 3, name: 'Unchanged'}));
+      if (wasSynced) mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '13', timestamp: 3}));
+    });
+    let result;
+    await ReactTestRenderer.act(async () => {
+      result = await getApi().syncProject({isUserStarted: isUserStarted});
+    });
+    return {...result, getApi};
+  };
+
+  // Not up yet, so the sync is what puts it there
+  it('goes up whole when it was never synced', async () => {
+    const result = await syncWithoutProjectOnServer({wasSynced: false});
+    expect(getSentDatasetIds()).toEqual(['12', '13']);
+    expect(result.status).toBe(SYNC_STATUS.DONE);
+    expect(getMissingProjectStatus()).toBeNull();
+  });
+
+  // Deleted there, maybe on purpose, so neither putting it back nor sending part of it happens without the user
+  it.each([['auto sync', false], ['a sync the user asked for', true]])(
+    'waits for the user\'s choice when it was synced before, from %s', async (name, isUserStarted) => {
+      const result = await syncWithoutProjectOnServer({isUserStarted: isUserStarted});
+      expect(result.status).toBe(SYNC_STATUS.MISSING_ON_SERVER);
+      expect(mockUpload.uploadProject).not.toHaveBeenCalled();
+      expect(mockUpload.uploadDatasetsByIds).not.toHaveBeenCalled();
+      expect(mockApplyServerDownloads).not.toHaveBeenCalled();
+      expect(getMissingProjectStatus()).toBe(MISSING_PROJECT_STATUS.MISSING);
+      expect(selectConflictCount(mockStore.getState())).toBe(1);
+    });
+
+  // Every dataset counts as never uploaded, so the sync puts it all back
+  it('goes up whole once the user chooses to upload it again', async () => {
+    const {getApi} = await syncWithoutProjectOnServer();
+    ReactTestRenderer.act(() => mockStore.dispatch(choseUploadProjectAgain()));
+    await ReactTestRenderer.act(async () => {
+      await getApi().syncProject();
+    });
+    expect(getSentDatasetIds()).toEqual(['12', '13']);
+    expect(getMissingProjectStatus()).toBeNull();
+  });
+
+  // Restored there before the choice: what it was synced with still tells which side changed, so a dataset changed on
+  // both is merged rather than kept whole
+  it('keeps what it was synced with when the server has it after all', async () => {
+    const {getApi} = await syncWithoutProjectOnServer();
+    ReactTestRenderer.act(() => mockStore.dispatch(choseUploadProjectAgain()));
+    serverCheckFinds();
+    await ReactTestRenderer.act(async () => {
+      await getApi().syncProject();
+    });
+    expect(mockStore.getState().connections.lastSyncedDatasetTimestamps).toEqual({13: 3});
+    expect(getMissingProjectStatus()).toBeNull();
+  });
+
+  it('isn\'t synced at all once the user keeps it on this device', async () => {
+    const {getApi} = await syncWithoutProjectOnServer();
+    ReactTestRenderer.act(() => mockStore.dispatch(keptMissingProjectOnDevice()));
+    mockUpload.classifyServerDatasets.mockClear();
+    let result;
+    await ReactTestRenderer.act(async () => {
+      result = await getApi().syncProject({isUserStarted: true});
+    });
+    expect(result.status).toBe(SYNC_STATUS.KEPT_ON_DEVICE);
+    expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+  });
+
+  // Opened from the device, its datasets are recorded as opened, so unchanged ones wouldn't count as changes to send
+  it('goes up whole when a copy opened from the device was never on the server', async () => {
+    serverCheckFinds({isProjectOnServer: false});
+    const getApi = renderHook();
+    ReactTestRenderer.act(() => {
+      mockStore.dispatch(addedDataset({id: 13, modified_timestamp: 3, name: 'Unchanged'}));
+      mockStore.dispatch(openedProjectFromDevice({12: 1, 13: 3}));
+    });
+    await ReactTestRenderer.act(async () => {
+      await getApi().syncProject({isUserStarted: true});
+    });
+    expect(getSentDatasetIds()).toEqual(['12', '13']);
+  });
+
+  // With no server copy left to compare with, keeping a dataset's copy would put part of the project back
+  it('drops the conflicts it had once found missing', async () => {
+    serverCheckFinds({isProjectOnServer: false});
+    const getApi = renderHook();
+    ReactTestRenderer.act(() => {
+      mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '12', timestamp: 1}));
+      mockStore.dispatch(setConflictedDatasetIds(['12']));
+    });
+    await ReactTestRenderer.act(async () => {
+      await getApi().syncProject();
+    });
+    expect(mockStore.getState().connections.conflictedDatasetIds).toEqual([]);
+    expect(selectConflictCount(mockStore.getState())).toBe(1);  // Only the missing project
+  });
+
+  // As after a restore on the server
+  it('syncs as before once the server has it again', async () => {
+    const getApi = renderHook();
+    ReactTestRenderer.act(() => mockStore.dispatch(setProjectMissingOnServer(true)));
+    let result;
+    await ReactTestRenderer.act(async () => {
+      result = await getApi().syncProject();
+    });
+    expect(getMissingProjectStatus()).toBeNull();
+    expect(result.status).toBe(SYNC_STATUS.DONE);
+    expect(mockUpload.uploadProject).toHaveBeenCalled();
+  });
+});
+
+it('moves images on any connection when the user asked', async () => {
+  const getApi = renderHook();
+  await ReactTestRenderer.act(async () => {
+    await getApi().syncProject({isUserStarted: true});
+  });
+  expect(mockInitializeImageUpload).toHaveBeenCalled();
+  expect(mockApplyServerDownloads).toHaveBeenCalledWith([], expect.objectContaining({isWifiOnlyIgnored: true}));
+});
+
+it('keeps images to Wi-Fi when no one asked', async () => {
+  const getApi = renderHook();
+  await ReactTestRenderer.act(async () => {
+    await getApi().syncProject();
+  });
+  expect(mockInitializeImageUpload).not.toHaveBeenCalled();
+  expect(mockApplyServerDownloads).toHaveBeenCalledWith([], expect.objectContaining({isWifiOnlyIgnored: false}));
+});
+
+// Images go wrong on their own: what was sent stays sent, and the next sync tries the images again
+it('reports a failed image upload and finishes the sync', async () => {
+  mockInitializeImageUpload.mockRejectedValue(Error('No space'));
+  const getApi = renderHook();
+  let result;
+  await ReactTestRenderer.act(async () => {
+    result = await getApi().syncProject({isUserStarted: true});
+  });
+  expect(result.imageError.message).toBe('No space');
+  expect(result.status).toBe(SYNC_STATUS.DONE);
+  expect(mockStore.getState().connections.isPendingImagesChanges).toBe(true);
+});

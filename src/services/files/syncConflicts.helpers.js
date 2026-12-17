@@ -4,6 +4,7 @@
 
 import {createSelector} from '@reduxjs/toolkit';
 
+import {MISSING_PROJECT_STATUS} from '../../modules/connections/connections.constants';
 import {getTimestampFromId, isEmpty, isSameId} from '../../shared/helpers';
 
 export const DATASET_STATUS = {IN_SYNC: 'in-sync', CONFLICT: 'conflict', PULL: 'pull'};
@@ -26,18 +27,40 @@ export const selectPendingUploadDatasetIds = createSelector(
     .map(([id]) => id),
 );
 
+// Whether the server no longer has a project synced before, which waits for the user to choose what to do with it
+export const selectIsProjectMissingOnServer = state => (
+  state.connections.missingProjectStatus === MISSING_PROJECT_STATUS.MISSING);
+
+// Whether the user chose to keep a project the server no longer has on this device only, so nothing syncs it
+export const selectIsProjectKeptOnDevice = state => (
+  state.connections.missingProjectStatus === MISSING_PROJECT_STATUS.KEPT_ON_DEVICE);
+
 // Whether the project has changes still to go up that a sync can send: not those of a dataset in conflict, which wait
-// for the user
+// for the user, nor any of a project kept on this device only, which nothing sends
 export const hasChangesToSend = (state) => {
   const {conflictedDatasetIds, isProjectSyncNeeded} = state.connections;
+  if (selectIsProjectKeptOnDevice(state)) return false;
   const isConflicted = id => conflictedDatasetIds.some(conflictedId => String(conflictedId) === String(id));
   return isProjectSyncNeeded || state.project.deletedDatasetIdsToUpload.length > 0
     || selectPendingUploadDatasetIds(state).some(id => !isConflicted(id));
 };
 
 // Whether anything here is not on the server yet: changes to send, or ones in conflict waiting for the user
-export const hasUnsentChanges = state => hasChangesToSend(state) || state.connections.conflictedDatasetIds.length > 0
-  || state.connections.conflictedSpots.length > 0;
+export const hasUnsentChanges = state => hasChangesToSend(state) || selectConflictCount(state) > 0;
+
+// Whether a Spot changed here and on the server waits for the user to choose a copy
+export const isSpotInConflict = (connections, spotId) => connections.conflictedSpots
+  .some(conflict => isSameId(conflict.spotId, spotId));
+
+// Whether the project or a dataset has changes for a sync to send, for the status to show. A project kept on this
+// device only has none, as nothing will send them.
+export const selectIsUploadPending = state => !selectIsProjectKeptOnDevice(state)
+  && (state.connections.isProjectSyncNeeded || selectPendingUploadDatasetIds(state).length > 0);
+
+// Whether the server has had this project: a sync recorded what it had of it or of a dataset. One opened from the
+// device keeps no such record, so it counts as never synced.
+export const wasProjectSynced = connections => connections.lastSyncedProjectTimestamp != null
+  || Object.keys(connections.lastSyncedDatasetTimestamps).length > 0;
 
 // Route one server dataset: one whose server copy has moved off its base (none, when not on this device) is a conflict
 // with a pending local edit and a safe pull without one; otherwise it's in sync. Comparing to the base, rather than a
@@ -47,9 +70,9 @@ export const classifyDatasetChange = ({serverTimestamp, base, isPendingLocalEdit
   return isPendingLocalEdit ? DATASET_STATUS.CONFLICT : DATASET_STATUS.PULL;
 };
 
-// How many choices the user has to make: whole datasets and single Spots
-export const selectConflictCount = state => (
-  state.connections.conflictedDatasetIds.length + state.connections.conflictedSpots.length);
+// How many choices the user has to make: whole datasets, single Spots, and a project the server no longer has
+export const selectConflictCount = state => state.connections.conflictedDatasetIds.length
+  + state.connections.conflictedSpots.length + (selectIsProjectMissingOnServer(state) ? 1 : 0);
 
 // Whether the server still has a Spot changed here as this device last had it, so the change can go up over it. With
 // no record of what it had (changed before the app kept one), a Spot made after the dataset was last synced is new

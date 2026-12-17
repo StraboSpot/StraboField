@@ -1,93 +1,25 @@
-import React, {useState} from 'react';
-import {Text, View} from 'react-native';
+import React from 'react';
 
-import {useToast} from 'react-native-toast-notifications';
 import {useSelector} from 'react-redux';
 
-import {runQAQC} from './qaqc_funcs';
-import useDownload from '../../services/files/useDownload';
-import useUpload from '../../services/files/useUpload';
-import ActionButton from '../../shared/ui/buttons/ActionButton';
-import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
-import useProject from '../project/useProject';
+import QAQCButton from './QAQCButton';
+import {isReadOnlyDatasetId} from '../spots/spots.helpers';
 
+// QAQC is offered only in testing mode, on a dataset and project that can be changed. Checked here with a few small
+// selectors, so the button's sync and download hooks are mounted only when it shows.
 const RunQAQC = ({dataset}) => {
   /* Data Hooks */
 
-  const {datasets, project} = useSelector(state => state.project);
-
-  const encodedLogin = useSelector(state => state.user.encoded_login);
+  const isDatasetReadOnly = useSelector(state => !!state.project.datasets[dataset.id]?.isReadOnly
+    || isReadOnlyDatasetId(state.project.readOnlyDatasetsIds, dataset.id));
+  const isProjectReadOnly = useSelector(state => !!state.project.project?.isReadOnly);
   const isTestingMode = useSelector(state => state.project.isTestingMode);
-
-  const {initializeDownload} = useDownload();
-  const {isReadOnlyDataset} = useProject();
-  const toast = useToast();
-  const {initializeUpload} = useUpload();
-
-  /* Local State */
-
-  const [isQAQCModalVisible, setIsQAQCModalVisible] = useState(false);
-
-  /* Derived Variables */
-
-  const isDatasetReadOnly = datasets[dataset.id]?.isReadOnly || isReadOnlyDataset(dataset.id);
-  const isProjectReadOnly = project?.isReadOnly;
-
-  /* Event Handlers */
-
-  const handleQAQCPressed = () => setIsQAQCModalVisible(true);
-
-  const handleUploadAndRunPressed = async () => {
-    setIsQAQCModalVisible(false);
-    const toastId = toast.show(`Uploading project: ${project.description.project_name}`,
-      {type: 'warning', animationType: 'slide-in', duration: 20000, placement: 'top'});
-    let uploadStatus;
-    try {
-      uploadStatus = await initializeUpload();
-    }
-    catch (err) {
-      toast.update(toastId, err.message, {type: 'error', duration: 5000});
-      return;
-    }
-    if (uploadStatus.datasets !== 'uploaded') {
-      toast.update(toastId, 'Failed to upload datasets.', {type: 'error', duration: 5000});
-      return;
-    }
-    try {
-      await runQAQC(dataset, project.id, encodedLogin, toast, toastId);
-      await initializeDownload(project, encodedLogin);
-    }
-    catch (err) {
-      console.error('Failed to run QAQC.', err);
-      toast.update(toastId, 'Failed to run QAQC.', {type: 'error', duration: 5000});
-    }
-  };
 
   /* View */
 
   if (!isTestingMode || isProjectReadOnly || isDatasetReadOnly) return null;
 
-  return (
-    <View style={{paddingBottom: 10}}>
-      <ActionButton
-        onPress={handleQAQCPressed}
-        title={'Run QAQC'}
-      />
-      {isQAQCModalVisible && (
-        <ModalWrapper
-          actionTitle={'Upload and Run'}
-          cancelTitle={'Cancel'}
-          headerTitle={'QAQC Confirmation'}
-          isVisible={isQAQCModalVisible}
-          onActionPressed={handleUploadAndRunPressed}
-          onCancelPress={() => setIsQAQCModalVisible(false)}
-          overlayStyleOverride={{height: 'auto'}}
-        >
-          <Text style={{textAlign: 'center'}}>{'Must upload any changes on device first'}</Text>
-        </ModalWrapper>
-      )}
-    </View>
-  );
+  return <QAQCButton dataset={dataset}/>;
 };
 
 export default RunQAQC;

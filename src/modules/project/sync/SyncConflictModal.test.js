@@ -34,28 +34,27 @@ const renderModal = () => {
 
 const act = callback => ReactTestRenderer.act(callback);
 
-// A Spot's choice only changes this device, so closing finishes the sync the conflict held up
-it('syncs on closing once a Spot\'s copy was chosen', () => {
+// A Spot's choice, or uploading the project again, only changes this device, so the last choice closes it and
+// finishes the sync the conflict held up
+it('closes and syncs once the last conflict is resolved with a choice that needs a sync', () => {
   const store = renderModal();
-  act(() => mockChoicesProps.onSpotsChosen());
-  act(() => mockModalProps.closeModal());
+  act(() => mockChoicesProps.onLastResolved(true));
   expect(store.getState().home.isSyncConflictModalVisible).toBe(false);
   expect(store.getState().connections.isManualSyncRequested).toBe(true);
   expect(store.getState().connections.nextAutoSyncTime).not.toBeNull();
 });
 
-// The last choice closes it too, which is when the sync is wanted most
-it('syncs once the last conflict is resolved with a Spot\'s choice', () => {
+it('closes without a sync when the last choice needs none', () => {
   const store = renderModal();
-  act(() => {
-    mockChoicesProps.onSpotsChosen();
-    mockChoicesProps.onLastResolved();
-  });
-  expect(store.getState().connections.isManualSyncRequested).toBe(true);
+  act(() => mockChoicesProps.onLastResolved(false));
+  expect(store.getState().home.isSyncConflictModalVisible).toBe(false);
+  expect(store.getState().connections.isManualSyncRequested).toBe(false);
 });
 
-it('does not sync on closing with no Spot chosen', () => {
+// A choice made before closing is sent by the choices themselves as they close (SyncConflictChoices.test.js)
+it('closes without a sync of its own', () => {
   const store = renderModal();
   act(() => mockModalProps.closeModal());
+  expect(store.getState().home.isSyncConflictModalVisible).toBe(false);
   expect(store.getState().connections.isManualSyncRequested).toBe(false);
 });

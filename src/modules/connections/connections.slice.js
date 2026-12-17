@@ -1,8 +1,20 @@
 import {createSlice} from '@reduxjs/toolkit';
 
+import {MISSING_PROJECT_STATUS} from './connections.constants';
 import {getNewUUID} from '../../shared/helpers';
 
 const initialConnectionsState = {
+  backupFrequency: {
+    save: 60,
+    sync: 0,
+  },
+  // Datasets that can only be kept whole, one side or the other: deleted on the server, renamed there while changed
+  // here, or opened from the device with no sync to go by
+  conflictedDatasetIds: [],
+  // Spots changed on both sides, found by merging their dataset Spot by Spot, each with the dataset it is in and the
+  // server's copy as the merge found it (null once deleted there), so either can be kept without the server. Kept
+  // until the user chooses, or a later merge of the dataset finds them otherwise.
+  conflictedSpots: [],
   databaseEndpoint: {
     endpoint: '',
     isSelected: false,
@@ -19,26 +31,19 @@ const initialConnectionsState = {
   isAutoSyncing: false,
   isForceOffline: false,
   isLocalSaveNeeded: false,
+  isManualSyncRequested: false,
   isOnline: {},
   isPendingImagesChanges: false,
-  isProjectSyncNeeded: false,
   isProfileUploadNeeded: false,
+  isProjectSyncNeeded: false,
   isTransferringImages: false,
-  backupFrequency: {
-    save: 60,
-    sync: 0,
-  },
   isWifiOnlyForImages: true,
-  // Datasets that can only be kept whole, one side or the other: deleted on the server, renamed there while changed
-  // here, or opened from the device with no sync to go by
-  conflictedDatasetIds: [],
-  // Spots changed on both sides, found by merging their dataset Spot by Spot, each with the dataset it is in and the
-  // server's copy as the merge found it (null once deleted there), so either can be kept without the server. Kept
-  // until the user chooses, or a later merge of the dataset finds them otherwise.
-  conflictedSpots: [],
-  isManualSyncRequested: false,
   lastSyncedDatasetTimestamps: {},
   lastSyncedProjectTimestamp: null,
+  // A project synced before that the server no longer has, deleted there or lost: a MISSING_PROJECT_STATUS, or null.
+  // Nothing syncs it until the user chooses to upload it again or keep it on this device only. A project never synced
+  // isn't missing, just not up yet.
+  missingProjectStatus: null,
   nextAutoSaveTime: null,
   nextAutoSyncTime: null,
   projectSaveStatus: null,
@@ -52,11 +57,10 @@ const connectionsSlice = createSlice({
   name: 'connections',
   initialState: initialConnectionsState,
   reducers: {
-    setAutoSaving(state, action) {
-      state.isAutoSaving = action.payload;
-    },
-    setAutoSyncing(state, action) {
-      state.isAutoSyncing = action.payload;
+    // Left as it is until a sync checks the server again, as what it was synced with is still needed if it is there
+    choseUploadProjectAgain(state) {
+      state.isProjectSyncNeeded = true;
+      state.missingProjectStatus = MISSING_PROJECT_STATUS.UPLOAD_AGAIN;
     },
     clearConflictedDatasetId(state, action) {
       // String-coerce: ids arrive as strings (from the server check) or numbers (dataset.id).
@@ -67,8 +71,14 @@ const connectionsSlice = createSlice({
     clearLocalSaveNeeded(state) {
       state.isLocalSaveNeeded = false;
     },
+    clearProfileUploadNeeded(state) {
+      state.isProfileUploadNeeded = false;
+    },
     clearProjectSyncNeeded(state) {
       state.isProjectSyncNeeded = false;
+    },
+    keptMissingProjectOnDevice(state) {
+      state.missingProjectStatus = MISSING_PROJECT_STATUS.KEPT_ON_DEVICE;
     },
     // A save keeps no sync state, and one opened may be among several looked through before one is picked, so nothing
     // syncs until the user turns auto sync back on. Then the datasets (id → modified_timestamp, the payload) are
@@ -79,10 +89,29 @@ const connectionsSlice = createSlice({
       state.isProjectSyncNeeded = true;
       state.uncheckedDatasetTimestamps = action.payload;
     },
+    // A sync found the server doesn't have the project, never synced or uploaded again by the user's choice, so it
+    // goes up whole. With no sync to go by, everything here counts as never uploaded, including datasets opened from
+    // the device, which would otherwise count as unchanged. The project slice drops its Spot deletes and moves with it,
+    // as a project sent whole has none to send.
+    preparedWholeProjectUpload(state) {
+      state.isProjectSyncNeeded = true;
+      state.lastSyncedDatasetTimestamps = {};
+      state.lastSyncedProjectTimestamp = null;
+      state.missingProjectStatus = null;
+      state.uncheckedDatasetTimestamps = {};
+    },
     // The user chose which copy of these Spots to keep
     removedConflictedSpots(state, action) {
       state.conflictedSpots = state.conflictedSpots.filter(
         conflict => !action.payload.some(spotId => String(spotId) === String(conflict.spotId)));
+    },
+    // Sync Now, or a choice that changed only this device: auto sync runs a sync at once, with auto sync off as well
+    requestedSyncNow: {
+      prepare: () => ({payload: Date.now()}),
+      reducer(state, action) {
+        state.isManualSyncRequested = true;
+        state.nextAutoSyncTime = action.payload;
+      },
     },
     resetSyncState(state) {
       state.conflictedDatasetIds = [];
@@ -92,7 +121,17 @@ const connectionsSlice = createSlice({
       state.isProjectSyncNeeded = false;
       state.lastSyncedDatasetTimestamps = {};
       state.lastSyncedProjectTimestamp = null;
+      state.missingProjectStatus = null;
       state.uncheckedDatasetTimestamps = {};
+    },
+    setAutoSaving(state, action) {
+      state.isAutoSaving = action.payload;
+    },
+    setAutoSyncing(state, action) {
+      state.isAutoSyncing = action.payload;
+    },
+    setBackupFrequency(state, action) {
+      state.backupFrequency = action.payload;
     },
     setConflictedDatasetIds(state, action) {
       state.conflictedDatasetIds = action.payload;
@@ -104,6 +143,18 @@ const connectionsSlice = createSlice({
         ...state.conflictedSpots.filter(conflict => String(conflict.datasetId) !== String(datasetId)),
         ...conflicts.map(conflict => ({...conflict, datasetId: datasetId})),
       ];
+    },
+    setCustomDatabaseUrl(state, action) {
+      state.databaseEndpoint.endpoint = action.payload;
+    },
+    setDatabaseIsSelected(state, action) {
+      state.databaseEndpoint.isSelected = action.payload;
+    },
+    setDatabaseVerify(state, action) {
+      state.databaseEndpoint.isVerified = action.payload;
+    },
+    setForceOffline(state, action) {
+      state.isForceOffline = action.payload;
     },
     setLastSyncedDatasetTimestamp(state, action) {
       const {id, timestamp} = action.payload;
@@ -121,41 +172,11 @@ const connectionsSlice = createSlice({
     setLastSyncedProjectTimestamp(state, action) {
       state.lastSyncedProjectTimestamp = action.payload;
     },
-    setManualSyncRequested(state, action) {
-      state.isManualSyncRequested = action.payload;
-    },
-    clearProfileUploadNeeded(state) {
-      state.isProfileUploadNeeded = false;
-    },
-    setBackupFrequency(state, action) {
-      state.backupFrequency = action.payload;
-    },
-    setCustomDatabaseUrl(state, action) {
-      state.databaseEndpoint.endpoint = action.payload;
-    },
-    setDatabaseIsSelected(state, action) {
-      state.databaseEndpoint.isSelected = action.payload;
-    },
-    setDatabaseVerify(state, action) {
-      state.databaseEndpoint.isVerified = action.payload;
-    },
-    setForceOffline(state, action) {
-      state.isForceOffline = action.payload;
-    },
-    setPendingImagesChanges(state, action) {
-      state.isPendingImagesChanges = action.payload;
-    },
     setLocalSaveNeeded(state) {
       state.isLocalSaveNeeded = true;
     },
-    setProfileUploadNeeded(state) {
-      state.isProfileUploadNeeded = true;
-    },
-    setProjectSaveStatus(state, action) {
-      state.projectSaveStatus = action.payload;
-    },
-    setSpotsUploadedTimestamp(state, action) {
-      state.spotsUploadedTimestamp = action.payload;
+    setManualSyncRequested(state, action) {
+      state.isManualSyncRequested = action.payload;
     },
     setNextAutoSaveTime(state, action) {
       state.nextAutoSaveTime = action.payload;
@@ -166,8 +187,28 @@ const connectionsSlice = createSlice({
     setOnlineStatus(state, action) {
       state.isOnline = action.payload;
     },
+    setPendingImagesChanges(state, action) {
+      state.isPendingImagesChanges = action.payload;
+    },
+    setProfileUploadNeeded(state) {
+      state.isProfileUploadNeeded = true;
+    },
+    // Gone from the server, the project has no server copy to compare a dataset or Spot with, so their conflicts go
+    // too. Kept, one could only be resolved by putting part of the project back without the user choosing to.
+    setProjectMissingOnServer(state, action) {
+      state.missingProjectStatus = action.payload ? MISSING_PROJECT_STATUS.MISSING : null;
+      if (!action.payload) return;
+      state.conflictedDatasetIds = [];
+      state.conflictedSpots = [];
+    },
+    setProjectSaveStatus(state, action) {
+      state.projectSaveStatus = action.payload;
+    },
     setProjectSyncNeeded(state) {
       state.isProjectSyncNeeded = true;
+    },
+    setSpotsUploadedTimestamp(state, action) {
+      state.spotsUploadedTimestamp = action.payload;
     },
     setTransferringImages(state, action) {
       state.isTransferringImages = action.payload;
@@ -189,12 +230,16 @@ const connectionsSlice = createSlice({
 });
 
 export const {
+  choseUploadProjectAgain,
   clearConflictedDatasetId,
   clearLocalSaveNeeded,
   clearProfileUploadNeeded,
   clearProjectSyncNeeded,
+  keptMissingProjectOnDevice,
   openedProjectFromDevice,
+  preparedWholeProjectUpload,
   removedConflictedSpots,
+  requestedSyncNow,
   resetSyncState,
   setAutoSaving,
   setAutoSyncing,
@@ -213,9 +258,10 @@ export const {
   setNextAutoSaveTime,
   setNextAutoSyncTime,
   setOnlineStatus,
-  setProfileUploadNeeded,
-  setProjectSaveStatus,
   setPendingImagesChanges,
+  setProfileUploadNeeded,
+  setProjectMissingOnServer,
+  setProjectSaveStatus,
   setProjectSyncNeeded,
   setSpotsUploadedTimestamp,
   setTransferringImages,

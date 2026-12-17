@@ -2,6 +2,7 @@ import {createSlice} from '@reduxjs/toolkit';
 
 import {DEFAULT_GEOLOGIC_TYPES, DEFAULT_RELATIONSHIP_TYPES} from './project.constants';
 import {getNewId, isEmpty, isEqual, isSameId} from '../../shared/helpers';
+import {preparedWholeProjectUpload} from '../connections/connections.slice';
 import {setNotebookPageVisible} from '../notebook-panel/notebook.slice';
 import {canMoveSpotIdsToDataset, isReadOnlyDatasetId, isSpotIdInDataset} from '../spots/spots.helpers';
 import {deletedSpot, deletedSpots, restoredIntervalDragSnapshot} from '../spots/spots.slice';
@@ -102,8 +103,8 @@ const initialProjectState = {
   project: {},
   projectTransferProgress: 0,
   readOnlyDatasetsIds: [],
-  // Sample Spots saved since the last upload, so strabospot.org does not have them as they are on the device yet.
-  // Native only: the web sends a change within seconds.
+  // Sample Spots saved since the last upload, so strabospot.org does not have them as they are on the device yet. The
+  // web sends a change within seconds, but one can still be waiting, retrying a failed save or held by a conflict.
   sampleSpotIdsToUpload: [],
   selectedTag: {},
   targetDatasetId: undefined,
@@ -275,69 +276,11 @@ const projectSlice = createSlice({
     doesDownloadsDirectoryExist(state, action) {
       state.downloadsDirectory = action.payload;
     },
-    movedSpotIdBetweenDatasets(state, action) {
-      const {spotIds, toDatasetId} = action.payload;
-      // Nothing is moved into or out of a read only dataset, whatever the caller asked for. The web listener asks the
-      // same question before sending the move to the server.
-      if (!canMoveSpotIdsToDataset(spotIds, toDatasetId, state.datasets, state.readOnlyDatasetsIds)) return;
-      // Only the datasets whose Spots change are written, so the rest are not marked modified. A Spot already in the
-      // dataset it is moved to keeps its place there, rather than going to the end and marking the dataset modified.
-      const movedSpotIds = spotIds.filter(spotId => !isSpotIdInDataset(state.datasets[toDatasetId], spotId));
-      Object.entries(state.datasets).forEach(([datasetId, dataset]) => {
-        const currentSpotIds = dataset.spotIds || [];
-        const updatedSpotIds = datasetId === toDatasetId.toString()
-          ? [...currentSpotIds, ...movedSpotIds]
-          : currentSpotIds.filter(id => !spotIds.some(spotId => isSameId(id, spotId)));
-        if (!isEqual(currentSpotIds, updatedSpotIds)) dataset.spotIds = updatedSpotIds;
-      });
-      // Only the last move of a Spot needs to go up
-      state.movedSpotsToUpload = [
-        ...state.movedSpotsToUpload.filter(({spotId}) => !movedSpotIds.some(movedId => isSameId(movedId, spotId))),
-        ...movedSpotIds.map(spotId => ({datasetId: toDatasetId, spotId: spotId})),
-      ];
-    },
-    // Once sent, a delete or move is left out of the next upload. Matched on the dataset too, so a Spot moved again
-    // while the first move was going up still has its second move to send.
-    removedSpotChangeUploaded(state, action) {
-      const {datasetId, isDelete, spotId} = action.payload;
-      const isSent = change => isSameId(change.spotId, spotId) && isSameId(change.datasetId, datasetId);
-      if (isDelete) {
-        state.deletedSpotsToUpload = state.deletedSpotsToUpload.filter(change => !isSent(change));
-        delete state.expectedServerTimestamps.spots[spotId];
-      }
-      else state.movedSpotsToUpload = state.movedSpotsToUpload.filter(change => !isSent(change));
-    },
-    // The server's copy of a dataset merged into this one Spot by Spot (mergeDatasetSpots): its Spots after the merge,
-    // and a timestamp later than the server's, so the changes made here still go up. Unlike addedDatasetFromServer,
-    // those changes and their records stay, joined by records for the Spots changed here that had none (newRecords). A
-    // load, so the timestamp given is kept. A Spot it gains was moved into it on the server, which this device has yet
-    // to bring down for the dataset it left, so it leaves that one here and now, as a Spot is in only one dataset.
-    mergedDatasetFromServer(state, action) {
-      const {id, modified_timestamp, newRecords = {}, spotIds} = action.payload;
-      const previousSpotIds = new Set((state.datasets[id]?.spotIds || []).map(String));
-      const gainedSpotIds = new Set(spotIds.map(String).filter(spotId => !previousSpotIds.has(spotId)));
-      const isGained = spotId => gainedSpotIds.has(String(spotId));
-      Object.values(state.datasets).forEach((dataset) => {
-        if (!isSameId(dataset.id, id) && dataset.spotIds?.some(isGained)) {
-          dataset.spotIds = dataset.spotIds.filter(spotId => !isGained(spotId));
-        }
-      });
-      state.datasets[id] = {...state.datasets[id], modified_timestamp: modified_timestamp, spotIds: spotIds};
-      Object.assign(state.expectedServerTimestamps.spots, newRecords);
-    },
     // This device's copies of Spots in conflict kept over the server's: each is recorded as changed since the server's
     // copy, given by its timestamp, or null when the server no longer has it, so it goes up over it.
     // {spotId: timestamp}
     keptDeviceSpots(state, action) {
       Object.assign(state.expectedServerTimestamps.spots, action.payload);
-    },
-    // Spots new to this project that weren't made here, such as a prepared package's, whose timestamps say when they
-    // were made, not when they arrived. Each is recorded as one the server doesn't have, so a sync sends it however old
-    // it is. A Spot already recorded keeps its record. [spotId]
-    recordedNewSpots(state, action) {
-      action.payload.forEach((spotId) => {
-        if (!(spotId in state.expectedServerTimestamps.spots)) state.expectedServerTimestamps.spots[spotId] = null;
-      });
     },
     // The server's copies of Spots in conflict kept over this device's, which the spot slice takes: each Spot goes back
     // to the dataset the server has it in, or out of every dataset when the server no longer has it, and what was
@@ -360,13 +303,44 @@ const projectSlice = createSlice({
         state.movedSpotsToUpload = state.movedSpotsToUpload.filter(change => !isSameId(change.spotId, spotId));
       });
     },
-    // The server has deleted the dataset too
-    removedDatasetDeleteUploaded(state, action) {
-      state.deletedDatasetIdsToUpload = state.deletedDatasetIdsToUpload.filter(id => !isSameId(id, action.payload));
+    // The server's copy of a dataset merged into this one Spot by Spot (mergeDatasetSpots): its Spots after the merge,
+    // and a timestamp later than the server's, so the changes made here still go up. Unlike addedDatasetFromServer,
+    // those changes and their records stay, joined by records for the Spots changed here that had none (newRecords). A
+    // load, so the timestamp given is kept. A Spot it gains was moved into it on the server, which this device has yet
+    // to bring down for the dataset it left, so it leaves that one here and now, as a Spot is in only one dataset.
+    mergedDatasetFromServer(state, action) {
+      const {id, modified_timestamp, newRecords = {}, spotIds} = action.payload;
+      const previousSpotIds = new Set((state.datasets[id]?.spotIds || []).map(String));
+      const gainedSpotIds = new Set(spotIds.map(String).filter(spotId => !previousSpotIds.has(spotId)));
+      const isGained = spotId => gainedSpotIds.has(String(spotId));
+      Object.values(state.datasets).forEach((dataset) => {
+        if (!isSameId(dataset.id, id) && dataset.spotIds?.some(isGained)) {
+          dataset.spotIds = dataset.spotIds.filter(spotId => !isGained(spotId));
+        }
+      });
+      state.datasets[id] = {...state.datasets[id], modified_timestamp: modified_timestamp, spotIds: spotIds};
+      Object.assign(state.expectedServerTimestamps.spots, newRecords);
     },
-    // The server has these Spots as they are here now
-    removedExpectedServerSpotTimestamps(state, action) {
-      action.payload.forEach(spotId => delete state.expectedServerTimestamps.spots[spotId]);
+    movedSpotIdBetweenDatasets(state, action) {
+      const {spotIds, toDatasetId} = action.payload;
+      // Nothing is moved into or out of a read only dataset, whatever the caller asked for. The web listener asks the
+      // same question before sending the move to the server.
+      if (!canMoveSpotIdsToDataset(spotIds, toDatasetId, state.datasets, state.readOnlyDatasetsIds)) return;
+      // Only the datasets whose Spots change are written, so the rest are not marked modified. A Spot already in the
+      // dataset it is moved to keeps its place there, rather than going to the end and marking the dataset modified.
+      const movedSpotIds = spotIds.filter(spotId => !isSpotIdInDataset(state.datasets[toDatasetId], spotId));
+      Object.entries(state.datasets).forEach(([datasetId, dataset]) => {
+        const currentSpotIds = dataset.spotIds || [];
+        const updatedSpotIds = datasetId === toDatasetId.toString()
+          ? [...currentSpotIds, ...movedSpotIds]
+          : currentSpotIds.filter(id => !spotIds.some(spotId => isSameId(id, spotId)));
+        if (!isEqual(currentSpotIds, updatedSpotIds)) dataset.spotIds = updatedSpotIds;
+      });
+      // Only the last move of a Spot needs to go up
+      state.movedSpotsToUpload = [
+        ...state.movedSpotsToUpload.filter(({spotId}) => !movedSpotIds.some(movedId => isSameId(movedId, spotId))),
+        ...movedSpotIds.map(spotId => ({datasetId: toDatasetId, spotId: spotId})),
+      ];
     },
     // What propagateModifiedTimestamps found an action changed, which it applies here rather than to the state itself:
     // redux-persist saves a slice only when the slice's own reducer changes it, so a change made around it is lost on a
@@ -381,8 +355,35 @@ const projectSlice = createSlice({
       });
       state.project.modified_timestamp = timestamp;
     },
+    // Spots new to this project that weren't made here, such as a prepared package's, whose timestamps say when they
+    // were made, not when they arrived. Each is recorded as one the server doesn't have, so a sync sends it however old
+    // it is. A Spot already recorded keeps its record. [spotId]
+    recordedNewSpots(state, action) {
+      action.payload.forEach((spotId) => {
+        if (!(spotId in state.expectedServerTimestamps.spots)) state.expectedServerTimestamps.spots[spotId] = null;
+      });
+    },
+    // The server has deleted the dataset too
+    removedDatasetDeleteUploaded(state, action) {
+      state.deletedDatasetIdsToUpload = state.deletedDatasetIdsToUpload.filter(id => !isSameId(id, action.payload));
+    },
+    // The server has these Spots as they are here now
+    removedExpectedServerSpotTimestamps(state, action) {
+      action.payload.forEach(spotId => delete state.expectedServerTimestamps.spots[spotId]);
+    },
     removedSampleSpotIdsToUpload(state, action) {
       state.sampleSpotIdsToUpload = state.sampleSpotIdsToUpload.filter(id => !action.payload.includes(id));
+    },
+    // Once sent, a delete or move is left out of the next upload. Matched on the dataset too, so a Spot moved again
+    // while the first move was going up still has its second move to send.
+    removedSpotChangeUploaded(state, action) {
+      const {datasetId, isDelete, spotId} = action.payload;
+      const isSent = change => isSameId(change.spotId, spotId) && isSameId(change.datasetId, datasetId);
+      if (isDelete) {
+        state.deletedSpotsToUpload = state.deletedSpotsToUpload.filter(change => !isSent(change));
+        delete state.expectedServerTimestamps.spots[spotId];
+      }
+      else state.movedSpotsToUpload = state.movedSpotsToUpload.filter(change => !isSent(change));
     },
     resetProjectState() {
       return initialProjectState;
@@ -480,7 +481,15 @@ const projectSlice = createSlice({
     });
     builder.addCase(deletedSpot, (state, action) => (
       removeDeletedSpotIds(state, [action.payload], action.meta.timestamp)));
-    builder.addCase(deletedSpots, (state, action) => removeDeletedSpotIds(state, action.payload, action.meta.timestamp));
+    builder.addCase(deletedSpots, (state, action) => (
+      removeDeletedSpotIds(state, action.payload, action.meta.timestamp)));
+    // Sent whole to a server without the project, every Spot goes up as it is here, so there is nothing to delete or
+    // move there and nothing to compare with what the server had
+    builder.addCase(preparedWholeProjectUpload, (state) => {
+      state.deletedSpotsToUpload = [];
+      state.expectedServerTimestamps.spots = {};
+      state.movedSpotsToUpload = [];
+    });
     // A canceled interval drag puts its Spots back as they were, so the records the drag made go too: those holding the
     // very timestamp a Spot is put back with. A record from before the drag holds an older one, as the change it records
     // gave the Spot a newer timestamp, so it stays.

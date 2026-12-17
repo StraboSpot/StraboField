@@ -1,5 +1,5 @@
 import React from 'react';
-import {Linking} from 'react-native';
+import {Linking, Platform} from 'react-native';
 
 import {configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
@@ -327,7 +327,7 @@ describe('linking and unlinking an uploaded sample', () => {
     });
   };
 
-  const isAskedToUpload = () => mockAlert.mock.calls.some(([title]) => title === 'Upload Project First');
+  const isAskedToSync = () => mockAlert.mock.calls.some(([title]) => title === 'Sync Project First');
 
   it('opens the page of an uploaded sample left as it is', async () => {
     const {getSamplesApi} = renderSelected(sampleSpot(sample));
@@ -343,8 +343,27 @@ describe('linking and unlinking an uploaded sample', () => {
     expect(store.getState().spot.spots[sampleId].properties.samples[0].strabosamples_id).toBe('abc-123');
     expect(store.getState().project.sampleSpotIdsToUpload).toEqual([sampleId]);
     await pressIGSN(getSamplesApi, sampleId);
-    expect(isAskedToUpload()).toBe(true);
+    expect(isAskedToSync()).toBe(true);
     expect(Linking.openURL).not.toHaveBeenCalled();
+  });
+
+  // The web sends a change within seconds, but the page still waits for it, as a save can be retrying or in conflict
+  it('asks for a sync on the web too after a Sample Spot is linked', async () => {
+    const originalOS = Platform.OS;
+    Platform.OS = 'web';
+    try {
+      const {getSamplesApi, store} = renderSelected(sampleSpot(sample));
+      ReactTestRenderer.act(() => {
+        getSamplesApi().linkSample(strabosample);
+      });
+      expect(store.getState().project.sampleSpotIdsToUpload).toEqual([sampleId]);
+      await pressIGSN(getSamplesApi, sampleId);
+      expect(isAskedToSync()).toBe(true);
+      expect(Linking.openURL).not.toHaveBeenCalled();
+    }
+    finally {
+      Platform.OS = originalOS;
+    }
   });
 
   it('asks for an upload after a Sample Spot is unlinked', async () => {
@@ -355,7 +374,7 @@ describe('linking and unlinking an uploaded sample', () => {
     expect(store.getState().spot.spots[sampleId].properties.samples[0].strabosamples_id).toBeUndefined();
     expect(store.getState().project.sampleSpotIdsToUpload).toEqual([sampleId]);
     await pressIGSN(getSamplesApi, sampleId);
-    expect(isAskedToUpload()).toBe(true);
+    expect(isAskedToSync()).toBe(true);
     expect(Linking.openURL).not.toHaveBeenCalled();
   });
 
@@ -370,7 +389,7 @@ describe('linking and unlinking an uploaded sample', () => {
     expect(store.getState().spot.spots[parentId].properties.samples[0].strabosamples_id).toBeUndefined();
     expect(store.getState().project.sampleSpotIdsToUpload).toEqual([parentId]);
     await pressIGSN(getSamplesApi, parentId);
-    expect(isAskedToUpload()).toBe(true);
+    expect(isAskedToSync()).toBe(true);
     expect(Linking.openURL).not.toHaveBeenCalled();
   });
 });

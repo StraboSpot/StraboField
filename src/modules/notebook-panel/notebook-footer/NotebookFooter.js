@@ -13,8 +13,8 @@ import IconButton from '../../../shared/ui/buttons/IconButton';
 import OutlineButton from '../../../shared/ui/buttons/OutlineButton';
 import {NOTEBOOK_PAGES} from '../../page/page.constants';
 import usePage from '../../page/usePage';
-import UploadModal from '../../project/sync/UploadModal';
-import useUploadModal from '../../project/sync/useUploadModal';
+import SyncModal from '../../project/sync/SyncModal';
+import useSyncModal from '../../project/sync/useSyncModal';
 import LinkSampleModal from '../../samples/LinkSampleModal';
 import {SAMPLE_IGSN_KEY} from '../../samples/samples.constants';
 import sampleStyles from '../../samples/samples.styles';
@@ -32,14 +32,11 @@ const NotebookFooter = ({
                         }) => {
   /* Data Hooks */
 
+  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
+
   const notebookPagesOn = useSelector(state => state.notebook.notebookPagesOn);
   const pagesState = useSelector(state => state.notebook.visibleNotebookPagesStack);
   const spot = useSelector(state => state.spot.selectedSpot);
-  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
-
-  const {getAllRelevantPages} = usePage();
-  const {createRichSample, openSamplePage, openUploadedSamplePage} = useSamples();
-  const {closeUploadModal, isUploadAutoStart, isUploadModalVisible, startUploadFromStatus} = useUploadModal();
   const {
     closeLinkSampleModal,
     isLinkOrUnlinkDisabled,
@@ -48,6 +45,9 @@ const NotebookFooter = ({
     linkOrUnlinkSample,
   } = useLinkSampleAction(
     sampleChangesRef);
+  const {getAllRelevantPages} = usePage();
+  const {createRichSample, openSamplePage, openUploadedSamplePage} = useSamples();
+  const {closeSyncModal, isSyncAutoStart, isSyncModalVisible, startSyncAfterAlert} = useSyncModal();
 
   /* Local State */
 
@@ -55,12 +55,12 @@ const NotebookFooter = ({
 
   /* Derived Variables */
 
-  const pagesToShow = getAllRelevantPages(isRichSample);
-  const notebookPagesValidOn = notebookPagesOn.filter(i => pagesToShow.find(p => p.key === i));
-  const notebookPageVisible = !isEmpty(pagesState) && pagesState.slice(-1)[0];
   const sampleIGSN = selectedSample?.[SAMPLE_IGSN_KEY];
   // Viewing an existing IGSN is fine read-only; getting one would change the sample
   const isGetIGSNHidden = !sampleIGSN && isReadOnly;
+  const pagesToShow = getAllRelevantPages(isRichSample);
+  const notebookPagesValidOn = notebookPagesOn.filter(i => pagesToShow.find(p => p.key === i));
+  const notebookPageVisible = !isEmpty(pagesState) && pagesState.slice(-1)[0];
   // The notebook is only about 400 wide even on a tablet, too narrow for three titles beside their icons, so each
   // icon goes above a shorter title
   const sampleButtonProps = {
@@ -71,6 +71,11 @@ const NotebookFooter = ({
   };
 
   /* Event Handlers */
+
+  // A sample kept on its parent Spot is uploaded with that Spot, so it is the parent that has to be on the server
+  const onIGSNPressed = () => openSamplePage(selectedSample.id, startSyncAfterAlert, spot?.properties?.id);
+
+  /* Logic Helpers */
 
   // The new sample is made from whatever is typed in the open sample form, not from the stored version, so an
   // edit that was never saved is carried into the conversion rather than left behind on a Spot that is about to
@@ -86,11 +91,6 @@ const NotebookFooter = ({
       console.error('Sample not converted to a rich sample', err);
     }
   };
-
-  // A sample kept on its parent Spot is uploaded with that Spot, so it is the parent that has to be on the server
-  const onIGSNPressed = () => openSamplePage(selectedSample.id, startUploadFromStatus, spot?.properties?.id);
-
-  /* Logic Helpers */
 
   const getPageIcon = (key) => {
     const page = NOTEBOOK_PAGES.find(p => p.key === key);
@@ -190,13 +190,14 @@ const NotebookFooter = ({
         isVisible={isLinkSampleModalVisible}
       />
       {/* Offered by Get IGSN when the sample's parent Spot is not on the server yet */}
-      {isUploadModalVisible && (
-        <UploadModal
-          afterUploadActionTitle={sampleIGSN ? 'View IGSN' : 'Get IGSN'}
-          autoStart={isUploadAutoStart}
-          closeModal={closeUploadModal}
-          isVisible={isUploadModalVisible}
-          onAfterUploadActionPressed={() => openUploadedSamplePage(selectedSample.id)}
+      {isSyncModalVisible && (
+        <SyncModal
+          afterSyncActionSpotId={spot?.properties?.id}
+          afterSyncActionTitle={sampleIGSN ? 'View IGSN' : 'Get IGSN'}
+          autoStart={isSyncAutoStart}
+          closeModal={closeSyncModal}
+          isVisible={isSyncModalVisible}
+          onAfterSyncActionPressed={() => openUploadedSamplePage(selectedSample.id)}
         />
       )}
     </View>

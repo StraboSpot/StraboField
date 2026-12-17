@@ -277,6 +277,9 @@ export const padWithLeadingZeros = (number, length) => {
   return number.toString().padStart(length, '0');
 };
 
+// A count with its noun, plural unless it is one: 1 image, 3 images
+export const pluralize = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
 export const readDataUrl = (file, callback) => {
   const reader = new FileReader();
   reader.onloadend = function (evt) {

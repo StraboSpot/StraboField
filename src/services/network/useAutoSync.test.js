@@ -9,7 +9,9 @@ import useAutoSync from './useAutoSync';
 import {PROJECT_SAVE_STATUS} from '../../modules/connections/connections.constants';
 import connectionsReducer, {
   clearProjectSyncNeeded,
+  setLastSyncedProjectTimestamp,
   setManualSyncRequested,
+  setProjectSaveStatus,
   setProjectSyncNeeded,
 } from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
@@ -26,7 +28,7 @@ const mockUpload = {
   uploadDatasetsByIds: jest.fn(),
   uploadProject: jest.fn(),
 };
-let mockIsManualUploadRunning;
+let mockIsManualSyncRunning;
 let mockStore;
 let renderer;
 const mockToastShow = jest.fn();
@@ -46,7 +48,7 @@ jest.mock('../files/useDownload', () => ({
 jest.mock('../files/useUpload', () => ({
   __esModule: true,
   default: () => mockUpload,
-  isManualUploadRunning: () => mockIsManualUploadRunning,
+  isManualSyncRunning: () => mockIsManualSyncRunning,
 }));
 jest.mock('../files/useUploadImages', () => () => ({initializeImageUpload: jest.fn()}));
 jest.mock('../../store/ConfigureStore', () => ({store: {getState: () => mockStore.getState()}}));
@@ -98,17 +100,20 @@ const renderHook = ({
   });
 };
 
+// What the server check finds, by default the project there with nothing changed
+const serverCheckResult = found => ({conflictIds: [], isProjectOnServer: true, mergedIds: [], toPull: [], ...found});
+
 // Unmounting clears the timer for the next scheduled sync, which would otherwise keep Jest running
 afterEach(() => {
   ReactTestRenderer.act(() => renderer.unmount());
 });
 
 beforeEach(() => {
-  mockIsManualUploadRunning = false;
+  mockIsManualSyncRunning = false;
   mockUpload.uploadDatasetsByIds.mockReset();
   mockUpload.uploadProject.mockReset();
   mockDownload.applyServerDownloads.mockReset().mockResolvedValue(undefined);
-  mockUpload.classifyServerDatasets.mockReset().mockResolvedValue({conflictIds: [], mergedIds: [], toPull: []});
+  mockUpload.classifyServerDatasets.mockReset().mockResolvedValue(serverCheckResult());
 });
 
 it('syncs when nothing is in the way', async () => {
@@ -123,14 +128,14 @@ it('drops a conflict the server check no longer finds', async () => {
 });
 
 it('keeps a conflict the server check still finds', async () => {
-  mockUpload.classifyServerDatasets.mockResolvedValue({conflictIds: ['12'], mergedIds: [], toPull: []});
+  mockUpload.classifyServerDatasets.mockResolvedValue(serverCheckResult({conflictIds: ['12']}));
   await renderHook({conflictedDatasetIds: ['12']});
   expect(mockStore.getState().connections.conflictedDatasetIds).toEqual(['12']);
 });
 
 // Spots taken from the server in a merge can show images this device doesn't have yet
 it('looks for the images of Spots a merge took from the server', async () => {
-  mockUpload.classifyServerDatasets.mockResolvedValue({conflictIds: [], mergedIds: ['12'], toPull: []});
+  mockUpload.classifyServerDatasets.mockResolvedValue(serverCheckResult({mergedIds: ['12']}));
   await renderHook();
   expect(mockDownload.applyServerDownloads).toHaveBeenCalledWith('old login', [],
     expect.objectContaining({hasMergedSpots: true}));
@@ -142,8 +147,8 @@ it('waits while the map is being edited', async () => {
   expect(mockDownload.applyServerDownloads).not.toHaveBeenCalled();
 });
 
-it('waits while a manual upload runs', async () => {
-  mockIsManualUploadRunning = true;
+it('waits while a manual sync runs', async () => {
+  mockIsManualSyncRunning = true;
   await renderHook();
   expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
 });
@@ -167,7 +172,7 @@ it('syncs with the login from signing in again', async () => {
 it('runs a Sync Now asked for during a sync once that sync ends', async () => {
   let endFirstSync;
   mockUpload.classifyServerDatasets.mockImplementationOnce(() => new Promise((resolve) => {
-    endFirstSync = () => resolve({conflictIds: [], mergedIds: [], toPull: []});
+    endFirstSync = () => resolve(serverCheckResult());
   }));
   await renderHook();
   const onAppStateChange = AppState.addEventListener.mock.calls.filter(([type]) => type === 'change').at(-1)[1];
@@ -294,6 +299,34 @@ describe('on the web', () => {
     expect(mockStore.getState().connections.projectSaveStatus).toBe(PROJECT_SAVE_STATUS.SAVED);
   });
 
+  // A change made after the project went up waits for a sync of its own, which may still save it
+  it('leaves a save made during a sync waiting when the sync saved', async () => {
+    await renderHook({syncFrequency: 0});
+    mockDownload.applyServerDownloads.mockImplementation(async () => {
+      mockStore.dispatch(setProjectSaveStatus(PROJECT_SAVE_STATUS.SAVING));
+    });
+    await change();
+    await advance(1500);
+    expect(mockUpload.uploadProject).toHaveBeenCalled();
+    expect(mockStore.getState().connections.projectSaveStatus).toBe(PROJECT_SAVE_STATUS.SAVING);
+  });
+
+  // Synced before and gone from the server, it saves nothing until the user chooses, so a dialog waiting on the save
+  // must not wait for good
+  it('says the save failed when the project is no longer on the server', async () => {
+    await renderHook({syncFrequency: 0});
+    await ReactTestRenderer.act(async () => {
+      mockStore.dispatch(setLastSyncedProjectTimestamp(1));
+    });
+    mockUpload.classifyServerDatasets.mockClear().mockResolvedValue(serverCheckResult({isProjectOnServer: false}));
+    await change();
+    await advance(1500);
+    expect(mockUpload.uploadProject).not.toHaveBeenCalled();
+    expect(mockStore.getState().connections.projectSaveStatus).toBe(PROJECT_SAVE_STATUS.ERROR);
+    expect(mockToastShow).toHaveBeenCalledTimes(1);
+    expect(mockToastShow.mock.calls[0][0]).toContain('no longer on the server');
+  });
+
   // The change stays recorded, so nothing is lost while the server can't be reached
   it('tries a failed save again later and later, saying so once', async () => {
     await renderHook({syncFrequency: 0});
@@ -331,7 +364,7 @@ describe('on the web', () => {
       mockStore.dispatch(setProjectSyncNeeded());
     });
     await advance(1500);
-    expect(mockUpload.uploadDatasetsByIds).toHaveBeenCalledWith(['12']);
+    expect(mockUpload.uploadDatasetsByIds).toHaveBeenCalledWith(['12'], expect.anything());
     await advance(1500);
     expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);
     await advance(4000);
@@ -432,7 +465,7 @@ describe('on the web', () => {
   it('doesn\'t ask before the page is left during a sync with nothing to send', async () => {
     let endSync;
     mockUpload.classifyServerDatasets.mockImplementationOnce(() => new Promise((resolve) => {
-      endSync = () => resolve({conflictIds: [], mergedIds: [], toPull: []});
+      endSync = () => resolve(serverCheckResult());
     }));
     await renderHook({syncFrequency: 0});
     expect(leavePage()).toBe(false);
@@ -474,7 +507,7 @@ it('doesn\'t ask the server every 30 seconds on a device', async () => {
 it('stops when another project is opened while checking the server', async () => {
   mockUpload.classifyServerDatasets.mockImplementation(async () => {
     mockStore.dispatch(addedProjectFromServer({id: 2, modified_timestamp: 1}));
-    return {conflictIds: ['7'], mergedIds: [], toPull: []};
+    return serverCheckResult({conflictIds: ['7']});
   });
   await renderHook({isProjectSyncNeeded: true});
   expect(mockUpload.uploadProject).not.toHaveBeenCalled();

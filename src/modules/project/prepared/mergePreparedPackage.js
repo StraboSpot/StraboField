@@ -1,4 +1,4 @@
-import {isEmpty} from '../../../shared/helpers';
+import {isEmpty, pluralize} from '../../../shared/helpers';
 import {mergeTemplates} from '../../templates/templates.helpers';
 
 // Folds a newer package of a prepared project into the student's copy of that project. The student's copy is the
@@ -113,12 +113,11 @@ export const mergePreparedPackage = (current, packageData, timestamp = Date.now(
 };
 
 export const describeMergeCounts = ({customMaps, offlineMaps, spots, tags}) => {
-  const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
   const added = [
-    tags && plural(tags, 'tag'),
-    customMaps && plural(customMaps, 'custom map'),
-    offlineMaps && plural(offlineMaps, 'offline map'),
-    spots && plural(spots, 'Spot'),
+    tags && pluralize(tags, 'tag'),
+    customMaps && pluralize(customMaps, 'custom map'),
+    offlineMaps && pluralize(offlineMaps, 'offline map'),
+    spots && pluralize(spots, 'Spot'),
   ].filter(Boolean);
   return isEmpty(added) ? 'Nothing new was added; the package had nothing your project lacked.'
     : 'Added ' + added.join(', ') + '.';

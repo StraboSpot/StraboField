@@ -7,10 +7,12 @@ import {useSelector} from 'react-redux';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from './backup.constants';
 import backupStatusStyles from './backupStatus.styles';
 import BackupStatusModal from './BackupStatusModal';
-import {selectConflictCount, selectPendingUploadDatasetIds} from '../../../services/files/syncConflicts.helpers';
+import {selectConflictCount, selectIsUploadPending} from '../../../services/files/syncConflicts.helpers';
 import * as themes from '../../../shared/styles.constants';
 import homeStyles from '../../home/home.styles';
 import SyncConflictModal from '../sync/SyncConflictModal';
+import SyncModal from '../sync/SyncModal';
+import useSyncModal from '../sync/useSyncModal';
 
 const useBounceAnimation = (isActive) => {
   const bounceValue = useRef(new Animated.Value(0)).current;
@@ -56,14 +58,14 @@ const BackupStatusIcons = () => {
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
   const isLocalSaveNeeded = useSelector(state => state.connections.isLocalSaveNeeded);
   const isPendingImagesChanges = useSelector(state => state.connections.isPendingImagesChanges);
-  const isProjectSyncNeeded = useSelector(state => state.connections.isProjectSyncNeeded);
   const isTransferringImages = useSelector(state => state.connections.isTransferringImages);
-  const pendingUploadDatasetIds = useSelector(selectPendingUploadDatasetIds);
+  const isUploadPending = useSelector(selectIsUploadPending);
   const saveFrequency = useSelector(state => state.connections.backupFrequency?.save);
 
   const imagesBounce = useBounceAnimation(isTransferringImages);
   const saveBounce = useBounceAnimation(isAutoSaving);
   const syncBounce = useBounceAnimation(isAutoSyncing);
+  const {closeSyncModal, isSyncAutoStart, isSyncModalVisible, isSyncPending, startSyncFromStatusModal} = useSyncModal();
 
   /* Local State */
 
@@ -71,27 +73,36 @@ const BackupStatusIcons = () => {
 
   /* Derived Variables */
 
-  // Uploads and downloads save first even with auto save off, so a running save always shows. The web has no device to
-  // save to.
-  const isSaveVisible = Platform.OS !== 'web' && (isAutoSaving || (!!saveFrequency && isLocalSaveNeeded));
-  const isUploadPending = isProjectSyncNeeded || pendingUploadDatasetIds.length > 0;
+  // Conflicts persist across restart, so surface them regardless of sync frequency.
+  const isConflictVisible = conflictCount > 0;
   const isImagesActive = isPendingImagesChanges || isTransferringImages;
-  // Shown with auto sync off too: the changes still need syncing, just with Sync Now
-  const isSyncVisible = isUploadPending || isAutoSyncing;
   // A distinct icon for when images are the only thing left to sync - if project/dataset
   // changes are pending or a sync is running, the upload icon above already covers it.
   const isImagesOnlyVisible = isImagesActive && !isUploadPending && !isAutoSyncing;
-  // Conflicts persist across restart, so surface them regardless of sync frequency.
-  const isConflictVisible = conflictCount > 0;
+  // Kept while a modal it opened is up or about to be, which a sync that leaves nothing to show would otherwise close
+  const isModalShown = isModalVisible || isSyncPending || isSyncModalVisible;
+  // Uploads and downloads save first even with auto save off, so a running save always shows. The web has no device to
+  // save to.
+  const isSaveVisible = Platform.OS !== 'web' && (isAutoSaving || (!!saveFrequency && isLocalSaveNeeded));
+  // Shown with auto sync off too: the changes still need syncing, just with Sync Now
+  const isSyncVisible = isUploadPending || isAutoSyncing;
+
+  if (!isSaveVisible && !isSyncVisible && !isImagesOnlyVisible && !isConflictVisible && !isModalShown) return null;
 
   /* View */
 
-  if (!isSaveVisible && !isSyncVisible && !isImagesOnlyVisible && !isConflictVisible && !isModalVisible) return null;
-
   return (
     <>
-      <BackupStatusModal isVisible={isModalVisible} onClose={() => setIsModalVisible(false)}/>
+      <BackupStatusModal
+        isVisible={isModalVisible}
+        onClose={() => setIsModalVisible(false)}
+        onSyncNow={startSyncFromStatusModal}
+      />
       <SyncConflictModal/>
+      {/* Mounted only while showing: hidden, its hooks would still re-render it on every Spot edit and sync */}
+      {isSyncModalVisible && (
+        <SyncModal autoStart={isSyncAutoStart} closeModal={closeSyncModal} isVisible={isSyncModalVisible}/>
+      )}
       <TouchableOpacity onPress={() => setIsModalVisible(true)}>
         <View style={backupStatusStyles.backupStatusContainer}>
           {isConflictVisible && (

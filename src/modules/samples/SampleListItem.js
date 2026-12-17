@@ -14,8 +14,8 @@ import {isEmpty, truncateText} from '../../shared/helpers';
 import {BLACK, SAMPLES_COLOR} from '../../shared/styles.constants';
 import AvatarWrapper from '../../shared/ui/avatars/AvatarWrapper';
 import CheckboxList from '../../shared/ui/CheckboxList';
-import UploadModal from '../project/sync/UploadModal';
-import useUploadModal from '../project/sync/useUploadModal';
+import SyncModal from '../project/sync/SyncModal';
+import useSyncModal from '../project/sync/useSyncModal';
 import SpotDataIcons from '../spots/SpotDataIcons';
 import {getSampleSpotIconSource} from '../spots/spots.helpers';
 import useSpots from '../spots/useSpots';
@@ -41,36 +41,36 @@ const SampleListItem = ({
   const {openSamplePage, openUploadedSamplePage} = useSamples();
   const {isSpotReadOnly} = useSpots();
   const {getStraboSampleUrl, openStraboSampleWebPage} = useStraboSampleWebPage();
+  const {closeSyncModal, isSyncAutoStart, isSyncModalVisible, startSyncAfterAlert} = useSyncModal();
   const {addRemoveSpotFromTag} = useTags();
-  const {closeUploadModal, isUploadAutoStart, isUploadModalVisible, startUploadFromStatus} = useUploadModal();
 
   /* Derived Variables */
+
+  const sampleMetadata = getSampleMetadata(sample);
+  // A linked sample's page on the StraboSamples website, which can only be opened online
+  const isLinked = !isEmpty(sampleMetadata.strabosamples_id);
 
   const isReadOnly = !canPickReadOnly && isSpotReadOnly(parentSpot);
   // A rich sample is a Spot of its own, which can sit in a different dataset to its parent
   const isSampleReadOnly = isReadOnly || (!!sample.properties?.isSample && isSpotReadOnly(sample));
-  const sampleMetadata = getSampleMetadata(sample);
   const oriented = sampleMetadata.oriented_sample === 'yes' ? 'Oriented' : 'Unoriented';
-  // A linked sample's page on the StraboSamples website, which can only be opened online
-  const isLinked = !isEmpty(sampleMetadata.strabosamples_id);
   const sampleUrl = getStraboSampleUrl(sampleMetadata.strabosamples_id);
+  // The Spot holding the sample: its own Spot, or the parent it is kept on. Tags, the server and its link know the
+  // sample by it, so it is the one that has to be uploaded.
+  const holdingSpotId = sample.properties?.isSample ? sample.properties.id : parentSpot?.properties?.id;
 
   /* Event Handlers */
-
-  // The server knows the link by the Spot holding the sample: its own Spot, or the parent it is kept on
-  const handleLinkIconPressed = () => openStraboSampleWebPage(sampleMetadata.strabosamples_id,
-    sample.properties?.isSample ? sample.properties.id : parentSpot.properties.id);
-
-  const handleIGSNButtonPressed = () => openSamplePage(sampleMetadata.id, startUploadFromStatus,
-    sample.properties?.isSample ? sample.properties.id : parentSpot?.properties?.id);
 
   // A caller with its own onChecked takes the press instead of the tag write, and gets the parent Spot too
   // since a legacy sample carries no id of its own that means anything outside it
   const handleCheckBoxPressed = () => {
     if (onChecked) return onChecked(sample, parentSpot);
-    return addRemoveSpotFromTag(sample.properties?.isSample ? sample.properties.id : parentSpot.properties.id,
-      selectedTag);
+    return addRemoveSpotFromTag(holdingSpotId, selectedTag);
   };
+
+  const handleIGSNButtonPressed = () => openSamplePage(sampleMetadata.id, startSyncAfterAlert, holdingSpotId);
+
+  const handleLinkIconPressed = () => openStraboSampleWebPage(sampleMetadata.strabosamples_id, holdingSpotId);
 
   /* View */
 
@@ -132,14 +132,15 @@ const SampleListItem = ({
           </>
         )}
       </ListItem>
-      {/* Mounted only while showing so a long list doesn't carry an upload modal per row */}
-      {isUploadModalVisible && (
-        <UploadModal
-          afterUploadActionTitle={sampleMetadata.Sample_IGSN ? 'View IGSN' : 'Get IGSN'}
-          autoStart={isUploadAutoStart}
-          closeModal={closeUploadModal}
-          isVisible={isUploadModalVisible}
-          onAfterUploadActionPressed={() => openUploadedSamplePage(sampleMetadata.id)}
+      {/* Mounted only while showing so a long list doesn't carry a sync modal per row */}
+      {isSyncModalVisible && (
+        <SyncModal
+          afterSyncActionSpotId={holdingSpotId}
+          afterSyncActionTitle={sampleMetadata.Sample_IGSN ? 'View IGSN' : 'Get IGSN'}
+          autoStart={isSyncAutoStart}
+          closeModal={closeSyncModal}
+          isVisible={isSyncModalVisible}
+          onAfterSyncActionPressed={() => openUploadedSamplePage(sampleMetadata.id)}
         />
       )}
     </>

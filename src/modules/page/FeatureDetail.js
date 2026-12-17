@@ -254,7 +254,7 @@ const FeatureDetail = ({
       else editedPageData.splice(i, 1, editedFeatureData);
       const spotId = spot.properties.id;
       dispatch(editedSpotProperties({field: pageKey, value: editedPageData, spotId: spotId}));
-      if (page.key === PAGE_KEYS.SAMPLES && Platform.OS !== 'web') dispatch(addedSampleSpotIdToUpload(spotId));
+      if (page.key === PAGE_KEYS.SAMPLES) dispatch(addedSampleSpotIdToUpload(spotId));
 
       if (page.key === PAGE_KEYS.SAMPLES && editedFeatureData.sample_id_name) {
         if (spot.properties.isSample && spot.properties.name !== editedFeatureData.sample_id_name) {
