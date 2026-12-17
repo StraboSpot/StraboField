@@ -121,10 +121,11 @@ const ExperimentPDFLinks = ({isReadOnly, spot}) => {
             containerStyle={{flex: 1}}
             disabled={isDisabled || (!!loadingExperimentId && loadingExperimentId !== experimentLink.pkey)}
             icon={{color: PRIMARY_ACCENT_COLOR, name: 'document-text-outline', size: 20, type: 'ionicon'}}
-            iconContainerStyle={{position: 'absolute', left: 15}}
+            // The icon sits beside the title rather than pinned to the left, so a long experiment name can't run under it
             loading={loadingExperimentId === experimentLink.pkey}
             onPress={() => onPress(experimentLink)}
-            title={`View Experiment ${getExperimentLabel(experimentLink)} PDF`}
+            title={`${getExperimentLabel(experimentLink)} PDF`}
+            titleStyle={{flexShrink: 1}}
           />
           {!isReadOnly && (
             <Icon
