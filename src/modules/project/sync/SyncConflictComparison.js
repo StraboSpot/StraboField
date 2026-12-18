@@ -56,7 +56,7 @@ const isList = value => isEmpty(value) || Array.isArray(value);
 
 // A point as its coordinates, anything else as its kind and how many points make it up
 const describeLocation = (geometry) => {
-  if (isEmpty(geometry)) return 'nothing';
+  if (isEmpty(geometry)) return 'No location';
   if (geometry.type === 'Point') {
     const [lng, lat] = geometry.coordinates;
     return `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`;
@@ -71,7 +71,7 @@ const describeLocation = (geometry) => {
 // told apart.
 const describeValue = (key, value, otherValue, formName) => {
   if (key === 'geometry') return describeLocation(value);
-  if (isEmpty(value)) return 'nothing';
+  if (isEmpty(value)) return 'Empty';
   if (isPlainValue(otherValue) && isPlainValue(value)) return getValueLabel(key, value, formName);
   if (isList(value) && isList(otherValue)) {
     return value.every(isPrimitive) ? value.map(item => getValueLabel(key, item, formName)).join(', ')
@@ -104,9 +104,9 @@ const getRecordStepIndex = (path) => {
 };
 
 // A record's name on one side, with its place in that side's list where another record shown with it has the same name,
-// so the two can be told apart and found in the notebook: "Bedding (2 of 3)". Nothing where that side has no record.
+// so the two can be told apart and found in the notebook: "Bedding (2 of 3)". "Not in this copy" where that side has no record.
 const getRecordNameText = (name, position, count, isNameRepeated) => {
-  if (name === null) return 'nothing';
+  if (name === null) return 'Not in this copy';
   return isNameRepeated ? `${name} (${position} of ${count})` : name;
 };
 
@@ -221,7 +221,7 @@ const renderLastChangedRow = ({deviceTimestamp, missingText, serverTimestamp}) =
 
 // Each image that differs between the two copies of a Spot (getImagesThatDiffer), as each side's picture under its
 // column with its title beneath, so which one to keep can be seen: this device's file and the server's. An image on one
-// side only has nothing on the other.
+// side only has "No image" on the other.
 const ImagesComparison = ({imagesThatDiffer}) => {
   /* Data Hooks */
 
@@ -237,7 +237,7 @@ const ImagesComparison = ({imagesThatDiffer}) => {
           {thumbnail}
           {!!image.title && <Text style={[styles.detailText, styles.imageTitle]}>{image.title}</Text>}
         </>
-      ) : <Text style={styles.detailText}>nothing</Text>}
+      ) : <Text style={styles.detailText}>No image</Text>}
     </View>
   );
 
@@ -401,7 +401,7 @@ const SyncConflictComparison = ({datasetId}) => {
           {renderLastChangedRow({
             // moment() of nothing is now, so a dataset no longer here would show the current time
             deviceTimestamp: deviceDataset?.modified_timestamp,
-            missingText: 'nothing',
+            missingText: 'Not in this copy',
             serverTimestamp: serverCopy.dataset.modified_timestamp,
           })}
           {/* Equal counts say nothing, as the Spots that differ are listed below */}

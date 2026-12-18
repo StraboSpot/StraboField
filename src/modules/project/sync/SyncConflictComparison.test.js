@@ -7,6 +7,7 @@ import ReactTestRenderer from 'react-test-renderer';
 
 import SyncConflictComparison from './SyncConflictComparison';
 import connectionsReducer from '../../connections/connections.slice';
+import mapReducer from '../../maps/maps.slice';
 import spotReducer from '../../spots/spots.slice';
 import projectReducer from '../projects.slice';
 
@@ -16,8 +17,8 @@ jest.mock('../../../services/network/useServerRequests', () => () => mockServer)
 
 const makeSpot = (id, modifiedTimestamp) => ({properties: {id: id, modified_timestamp: modifiedTimestamp, name: 'Spot ' + id}});
 
-// Dataset 12 holds Spots 1 and 2 on this device, Spot 2 with any properties given
-const renderComparison = async ({isOnline = true, spot2Properties = {}} = {}) => {
+// Dataset 12 holds Spots 1 and 2 on this device, Spot 2 with any properties given. Any other datasetId is not here.
+const renderComparison = async ({datasetId = '12', isOnline = true, spot2Properties = {}} = {}) => {
   const store = configureStore({
     preloadedState: {
       connections: {
@@ -40,6 +41,7 @@ const renderComparison = async ({isOnline = true, spot2Properties = {}} = {}) =>
     },
     reducer: combineReducers({
       connections: connectionsReducer,
+      map: mapReducer,
       project: projectReducer,
       spot: spotReducer,
       user: (state = {}) => state,
@@ -47,7 +49,7 @@ const renderComparison = async ({isOnline = true, spot2Properties = {}} = {}) =>
   });
   let renderer;
   await ReactTestRenderer.act(async () => {
-    renderer = ReactTestRenderer.create(<Provider store={store}><SyncConflictComparison datasetId={'12'}/></Provider>);
+    renderer = ReactTestRenderer.create(<Provider store={store}><SyncConflictComparison datasetId={datasetId}/></Provider>);
   });
   // Nested Text, as a group's title is, joined into the line it reads as
   const getText = node => (typeof node === 'string' ? node
@@ -90,7 +92,7 @@ it('lays out what differs with this device on the left and the server on the rig
   expect(lines.slice(spotIndex, spotIndex + 4)).toEqual(['Spot 2', 'Last changed',
     expect.stringMatching(/ \(newer\)$/), expect.not.stringContaining('newer')]);
   expectRow(lines, 'Notes', 'Fault gouge', 'Fault gouge, red');
-  expectRow(lines, 'Measurements', 'nothing', '2 entries');
+  expectRow(lines, 'Measurements', 'Empty', '2 entries');
 });
 
 it('shows how many Spots each side has only when the counts differ', async () => {
@@ -154,14 +156,34 @@ it('says when nothing entered differs between the two copies of a Spot', async (
   expect(lines).not.toContain('Measurements');
 });
 
-it('shows a measurement on only one side by its name, with nothing on the other', async () => {
+it('shows a measurement on only one side by its name, and the other as not having it', async () => {
   const serverSpot2 = makeSpot(2, 7);
   serverSpot2.properties.notes = 'Fault gouge';
   serverSpot2.properties.orientation_data = [{id: 'p1', label: 'Bedding', strike: 10}];
   mockServer.getDatasetSpots.mockResolvedValue({features: [serverSpot2, makeSpot(3, 5)]});
   const lines = await renderComparison({spot2Properties: {orientation_data: []}});
-  expectRow(lines, 'Label', 'nothing', 'Bedding');
+  expectRow(lines, 'Label', 'Not in this copy', 'Bedding');
   expect(lines).not.toContain('Strike');
+});
+
+it('shows an image on only one side with its title, and the other as having no image', async () => {
+  const serverSpot2 = makeSpot(2, 7);
+  serverSpot2.properties.notes = 'Fault gouge';
+  serverSpot2.properties.images = [{id: 101, modified_timestamp: 7, title: 'Outcrop'}];
+  mockServer.getDatasetSpots.mockResolvedValue({features: [serverSpot2, makeSpot(3, 5)]});
+  const lines = await renderComparison();
+  expectRow(lines, 'Images', 'No image', 'Outcrop');
+});
+
+// With no time of its own to compare, neither side is marked newer
+it('shows a dataset no longer on this device as not in its copy', async () => {
+  mockServer.getDatasets.mockResolvedValue({datasets: [{id: 13, modified_timestamp: 7}]});
+  mockServer.getDatasetSpots.mockResolvedValue({features: [makeSpot(4, 5)]});
+  const lines = await renderComparison({datasetId: '13'});
+  const datasetIndex = lines.indexOf('Last changed');
+  expect(lines.slice(datasetIndex, datasetIndex + 3)).toEqual(['Last changed', 'Not in this copy',
+    expect.not.stringContaining('newer')]);
+  expectRow(lines, 'Spots', '0', '1');
 });
 
 it('says when the server no longer has the dataset', async () => {
