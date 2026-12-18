@@ -1,4 +1,4 @@
-import {useRef, useState} from 'react';
+import {useState} from 'react';
 
 import {useDispatch, useSelector} from 'react-redux';
 
@@ -68,7 +68,6 @@ const useUpload = () => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const spots = useSelector(state => state.spot.spots);
   const user = useSelector(state => state.user);
 
   const {autoSaveNow} = useAutoSaveNow();
@@ -90,14 +89,8 @@ const useUpload = () => {
 
   /* Local State */
 
-  const spotsRef = useRef(spots);
-
   // Why the backup saved before an upload failed, for the sync modal to warn of
   const [backupStatusMessage, setBackupStatusMessage] = useState('');
-
-  /* Derived Variables */
-
-  spotsRef.current = spots;
 
   /* Internal Functions */
 
@@ -248,7 +241,7 @@ const useUpload = () => {
       if (!isProjectStillOpen(projectId)) return false;
       // The server gives the Spot the timestamp sent, so it is the Spot's own: a later one would have the server turn
       // down the Spot when it goes up next, as an older copy
-      const spotTimestamp = spotsRef.current[move.spotId]?.properties.modified_timestamp ?? dataset.modified_timestamp;
+      const spotTimestamp = store.getState().spot.spots[move.spotId]?.properties.modified_timestamp ?? dataset.modified_timestamp;
       try {
         await moveSpotToDataset(move.spotId, dataset.id, spotTimestamp);
       }
@@ -267,7 +260,9 @@ const useUpload = () => {
   const uploadSpots = async (dataset, projectId, {isSendingAllSpots = false, sampleSpotIds = new Set()} = {}) => {
     let datasetSpots;
     if (dataset.spotIds) {
-      const idsSet = new Set(dataset.spotIds);
+      // Read live, not from the last render, whose copy can belong to the project open before. Matched as strings,
+      // since a numeric id can arrive as one.
+      const idsSet = new Set(dataset.spotIds.map(String));
       // Only the Spots changed since the server last had them: those the project's record holds, and, changed before
       // the app kept one, those changed since the dataset was last synced. A dataset never synced sends them all, as
       // does one put back on the server after it was deleted there (isSendingAllSpots). The samples the sync says
@@ -278,7 +273,7 @@ const useUpload = () => {
       const isChanged = spot => isSendingAllSpots || base == null
         || spot.properties.id in expectedServerTimestamps.spots || spot.properties.modified_timestamp > base
         || sampleSpotIds.has(String(spot.properties.id));
-      datasetSpots = Object.values(spotsRef.current).filter(spot => idsSet.has(spot.properties.id) && isChanged(spot)
+      datasetSpots = Object.values(store.getState().spot.spots).filter(spot => idsSet.has(String(spot.properties.id)) && isChanged(spot)
         && !isSpotChangeHeld(spot.properties.id));
       datasetSpots.forEach(spotValue => checkValidDateTime(spotValue));
     }
@@ -551,7 +546,7 @@ const useUpload = () => {
     const {conflictedProjectParts} = store.getState().connections;
     const projectToSend = setPartValues(liveProject, conflictedProjectParts, 'server');
     console.log(`Uploading ${liveProject.description.project_name} Properties...`);
-    console.log('Uploading Project JSON', JSON.stringify(projectToSend));
+    // console.log('Uploading Project JSON', JSON.stringify(projectToSend));
     const uploadedTimestamp = liveProject.modified_timestamp;
     const uploadProjectResponse = await updateProject(projectToSend);
     console.log('Response Project JSON', JSON.stringify(uploadProjectResponse));

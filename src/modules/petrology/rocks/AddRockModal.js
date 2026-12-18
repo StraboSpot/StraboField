@@ -44,12 +44,10 @@ const AddRockModal = ({modalKey}) => {
   const closeTemplatesRef = useRef(null);
   const formRef = useRef(null);
 
-  const [choices, setChoices] = useState({});
   const [choicesViewKey, setChoicesViewKey] = useState(null);
   const [initialValues, setInitialValues] = useState({id: getNewUUID()});
   const [isShowTemplates, setIsShowTemplates] = useState(false);
   const [selectedTypeIndex, setSelectedTypeIndex] = useState(0);
-  const [survey, setSurvey] = useState({});
   const [templatesHeaderTitle, setTemplatesHeaderTitle] = useState(null);
 
   /* Derived Variables */
@@ -63,6 +61,9 @@ const AddRockModal = ({modalKey}) => {
   const templatesInUse = getIsTemplateInUse(templates, rockKey) ? getActiveTemplateList(templates, rockKey) : undefined;
   const areMultipleTemplates = templatesInUse?.length > 1;
   const groupKey = modalKey === PAGE_KEYS.ROCK_TYPE_SEDIMENTARY ? 'sed' : 'pet';
+  // Derived with the rock key, so the rock's form has its choices and survey on the first render too
+  const choices = getChoices([groupKey, rockKey]);
+  const survey = getSurvey([groupKey, rockKey]);
 
   /* Side Effects */
 
@@ -80,8 +81,6 @@ const AddRockModal = ({modalKey}) => {
     }
     const formName = [groupKey, rockKey];
     formRef.current?.setStatus({formName: formName});
-    setSurvey(getSurvey(formName));
-    setChoices(getChoices(formName));
     setChoicesViewKey(null);
   }, [modalValues, pageKey, templates]);
 
@@ -106,8 +105,6 @@ const AddRockModal = ({modalKey}) => {
       dispatch(setModalValues({id: getNewUUID(), igneous_rock_class: type}));
       const formNameSwitched = ['pet', type];
       formRef.current?.setStatus({formName: formNameSwitched});
-      setSurvey(getSurvey(formNameSwitched));
-      setChoices(getChoices(formNameSwitched));
     }
   };
 

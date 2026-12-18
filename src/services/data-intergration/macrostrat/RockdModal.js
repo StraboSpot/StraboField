@@ -5,7 +5,15 @@ import {Icon, ListItem} from '@rn-vui/base';
 import RNFS from 'react-native-fs';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {buildCheckinUpdate, getPhotoRecord, getRemovedPhotos, getRockdImageName, getRockdPhotos} from './rockd.helpers';
+import {
+  buildCheckinUpdate,
+  getPendingUploads,
+  getPhotoRecord,
+  getRemovedPhotos,
+  getRockdImageName,
+  getRockdPhotos,
+  withUploadsDone,
+} from './rockd.helpers';
 import RockdLogo from '../../../assets/images/logos/rockd_transparent.png';
 import ImageThumbnail from '../../../modules/images/ImageThumbnail';
 import {getDisplayedVersion, getLocalImageURI} from '../../../modules/images/imageURIs.helpers';
@@ -18,6 +26,7 @@ import {isEmpty, toError} from '../../../shared/helpers';
 import {BLUE, DARKGREY} from '../../../shared/styles.constants';
 import OutlineButton from '../../../shared/ui/buttons/OutlineButton';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
+import {store} from '../../../store/ConfigureStore';
 import LottieAnimations from '../../../utils/animations/LottieAnimations';
 import useDevice from '../../device/useDevice';
 import useServerRequests from '../../network/useServerRequests';
@@ -54,7 +63,6 @@ const RockdModal = ({closeModal, isVisible}) => {
   const [availableImages, setAvailableImages] = React.useState([]);
   const [errorMessage, setErrorMessage] = React.useState('');
   const [imagesNotSentCount, setImagesNotSentCount] = React.useState(0);
-  const [pendingUploads, setPendingUploads] = React.useState(null);
   const [selectedImageId, setSelectedImageId] = React.useState(null);
   const [uploadProgress, setUploadProgress] = React.useState({current: 0, total: 0});
 
@@ -127,16 +135,18 @@ const RockdModal = ({closeModal, isVisible}) => {
       const checkin = getResponse?.success?.data?.[0];
       if (!checkin) throw new Error(getResponse?.error?.message ?? 'Rockd did not return the check-in');
 
-      const rockdPhotos = getRockdPhotos(selectedSpot, checkin);
+      // Read now rather than at render, as finishing an earlier send may have just changed the Spot's photo record
+      const spot = getSpot();
+      const rockdPhotos = getRockdPhotos(spot, checkin);
       const sentImageIds = rockdPhotos.map(photo => photo.image_id);
       const newImages = await getImagesOnDevice(
-        (selectedSpot.properties.images ?? []).filter(image => !sentImageIds.includes(image.id)));
-      const removedPhotos = getRemovedPhotos(rockdPhotos, checkin, selectedSpot.properties.images);
+        (spot.properties.images ?? []).filter(image => !sentImageIds.includes(image.id)));
+      const removedPhotos = getRemovedPhotos(rockdPhotos, checkin, spot.properties.images);
 
       console.log('RockdModal update CONVERTING');
       setCheckInStatus('converting');
       const converted = await convertSpotToMacrostrat(
-        {...selectedSpot, properties: {...selectedSpot.properties, images: []}});
+        {...spot, properties: {...spot.properties, images: []}});
       if (!converted) throw new Error('Conversion returned an empty result');
 
       console.log('RockdModal update UPDATING');
@@ -155,7 +165,7 @@ const RockdModal = ({closeModal, isVisible}) => {
       ]);
       const uploads = getUploads(updateResponse, newImages);
       if (uploads.length < newImages.length) throw new Error('Rockd did not say where to send the new images');
-      await uploadImages({doneStatus: 'updated', spotId: selectedSpot.properties.id, uploads});
+      await uploadImages({doneStatus: 'updated', spotId: spot.properties.id, uploads});
     }
     catch (err) {
       showError('RockdModal update error', err);
@@ -176,12 +186,8 @@ const RockdModal = ({closeModal, isVisible}) => {
     handleCheckIn();
   };
 
-  // Once the check-in exists, send only the images still to go, since repeating the check-in would duplicate it in Rockd
-  const handleRetry = () => (
-    pendingUploads?.spotId === selectedSpot.properties.id ? uploadImages(pendingUploads)
-      : selectedSpot.properties.rockd_checkin_id ? handleUpdate(selectedSpot.properties.rockd_checkin_id)
-        : handleCheckIn(coverImage)
-  );
+  // Once the check-in exists, carry on from it, since repeating the check-in would duplicate it in Rockd
+  const handleRetry = () => (getSpot().properties.rockd_checkin_id ? startCheckIn() : handleCheckIn(coverImage));
 
   // An image not on this device, as on one the project was downloaded to without its images, is got from StraboSpot
   // first. Those it doesn't have either are counted, to say they weren't sent.
@@ -198,6 +204,8 @@ const RockdModal = ({closeModal, isVisible}) => {
     setImagesNotSentCount(images.length - imagesOnDevice.length);
     return imagesOnDevice;
   };
+
+  const getSpot = () => store.getState().spot.spots[selectedSpot.properties.id] ?? selectedSpot;
 
   // Each photo comes back with the type and id to post its image to, matched by local_id (<image id>.jpg)
   const getUploads = (response, images) => (
@@ -219,10 +227,29 @@ const RockdModal = ({closeModal, isVisible}) => {
     setCheckInStatus('error');
   };
 
+  // Image files left unsent by an earlier send are sent first, then the check-in is updated with any edits since
   const startCheckIn = async () => {
-    if (pendingUploads?.spotId === selectedSpot.properties.id) return uploadImages(pendingUploads);
-    if (selectedSpot.properties.rockd_checkin_id) return handleUpdate(selectedSpot.properties.rockd_checkin_id);
+    const spot = getSpot();
+    const pendingUploads = getPendingUploads(spot);
+    if (!isEmpty(pendingUploads)) return resumeUploads(spot, pendingUploads);
+    if (spot.properties.rockd_checkin_id) return handleUpdate(spot.properties.rockd_checkin_id);
     return startNewCheckIn();
+  };
+
+  // Rockd already has these photos, only not their files. One whose image can't be had from the device or StraboSpot
+  // stays in Rockd without its file, as it can't be sent, and is no longer waited on.
+  const resumeUploads = async (spot, pendingUploads) => {
+    const imagesOnDevice = await getImagesOnDevice(pendingUploads.map(upload => upload.image));
+    const unavailableIds = pendingUploads.map(upload => upload.image.id)
+      .filter(id => !imagesOnDevice.some(image => image.id === id));
+    if (!isEmpty(unavailableIds)) setSpotUploadsDone(spot.properties.id, unavailableIds);
+    const uploads = pendingUploads.filter(upload => !unavailableIds.includes(upload.image.id));
+    if (await uploadImages({spotId: spot.properties.id, uploads})) await handleUpdate(spot.properties.rockd_checkin_id);
+  };
+
+  const setSpotUploadsDone = (spotId, imageIds) => {
+    const rockdPhotos = store.getState().spot.spots[spotId]?.properties.rockd_photos;
+    dispatch(editedSpotProperties({field: 'rockd_photos', spotId, value: withUploadsDone(rockdPhotos, imageIds)}));
   };
 
   const startNewCheckIn = async () => {
@@ -234,7 +261,8 @@ const RockdModal = ({closeModal, isVisible}) => {
     else setCheckInStatus('selectingImage');
   };
 
-  // Rockd takes one image per request
+  // Rockd takes one image per request. Each file sent is struck off the Spot's record, so a send cut off part way
+  // carries on from where it stopped. With no doneStatus, the caller carries on, told whether every file went.
   const uploadImages = async ({doneStatus, spotId, uploads}) => {
     let sent = 0;
     try {
@@ -246,16 +274,18 @@ const RockdModal = ({closeModal, isVisible}) => {
         const imageBase64 = await RNFS.readFile(resizedImage.uri.split('?')[0].replace('file://', ''), 'base64');
         const imageResponse = await postCheckinImageToRockd(type, id, imageBase64, macrostratToken);
         if (imageResponse?.error) throw new Error(imageResponse.error.message);
+        setSpotUploadsDone(spotId, [image.id]);
         sent++;
       }
-      setPendingUploads(null);
+      if (!doneStatus) return true;
       // Rockd has everything from the Spot now, so later edits are what it doesn't have
       dispatch(syncedSpotToRockd(spotId));
       setCheckInStatus(doneStatus);
+      return true;
     }
     catch (err) {
-      setPendingUploads({doneStatus, spotId, uploads: uploads.slice(sent)});
       showError('RockdModal image upload error', err);
+      return false;
     }
     finally {
       await deleteTempImagesFolder();

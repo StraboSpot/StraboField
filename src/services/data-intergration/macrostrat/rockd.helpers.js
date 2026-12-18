@@ -18,14 +18,32 @@ export const getRockdImageName = image => `${image.id}.jpg`;
 
 // Which of the Spot's images Rockd holds, from the photos a check-in or update response lists: each comes back with
 // its file name (local_id) and the id its file is posted to, the observation's for every photo but the cover.
-// The cover is marked, with obs_id null, since Rockd can't delete it.
+// The cover is marked, with obs_id null, since Rockd can't delete it. Until its file is sent, each photo keeps where to
+// send it (upload), so a send cut off part way can be finished later, even after the Rockd window is closed.
 export const getPhotoRecord = (response, images, coverName) => (
   (response?.success?.data?.photos ?? []).reduce((acc, photo) => {
     const image = images.find(i => getRockdImageName(i) === photo.local_id);
     if (!image) return acc;
-    return [...acc, photo.local_id === coverName ? {image_id: image.id, obs_id: null, cover: true}
-      : {image_id: image.id, obs_id: String(photo.id)}];
+    const upload = {id: photo.id, type: photo.type};
+    return [...acc, photo.local_id === coverName ? {image_id: image.id, obs_id: null, cover: true, upload}
+      : {image_id: image.id, obs_id: String(photo.id), upload}];
   }, [])
+);
+
+// The image files Rockd is still waiting for, for the images the Spot still has
+export const getPendingUploads = (spot) => {
+  const images = spot?.properties?.images ?? [];
+  return (spot?.properties?.rockd_photos ?? []).reduce((acc, photo) => {
+    const image = photo.upload && images.find(i => i.id === photo.image_id);
+    return image ? [...acc, {...photo.upload, image}] : acc;
+  }, []);
+};
+
+// The record with the files of these images no longer waiting to be sent
+export const withUploadsDone = (rockdPhotos, imageIds) => (
+  (rockdPhotos ?? []).map(({upload, ...photo}) => (
+    upload && !imageIds.includes(photo.image_id) ? {...photo, upload} : photo
+  ))
 );
 
 // The image the Spot's check-in shows as its overview in Rockd. A record kept before the cover was marked still has it

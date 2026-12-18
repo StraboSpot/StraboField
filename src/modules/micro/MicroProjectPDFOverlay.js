@@ -14,7 +14,8 @@ import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import overlayStyles from '../../shared/ui/modals/overlay.styles';
 import {useWindowSize} from '../../shared/ui/useWindowSize';
 
-const MicroProjectPDFOverlay = ({doc, setVisible, visible}) => {
+// Shows a PDF saved on the device. exportPDF copies it somewhere the user can reach, a StraboMicro project's by default.
+const MicroProjectPDFOverlay = ({doc, exportPDF, setVisible, visible}) => {
   /* Data Hooks */
 
   const {exportMicroProjectPDF} = useDevice();
@@ -41,7 +42,7 @@ const MicroProjectPDFOverlay = ({doc, setVisible, visible}) => {
   const handleExport = async () => {
     try {
       setLoading(true);
-      await exportMicroProjectPDF(doc);
+      await (exportPDF || exportMicroProjectPDF)(doc);
       console.log('Done Exporting Project');
       showToast('PDF Exported to Device!', 'success');
       setWasExported(true);

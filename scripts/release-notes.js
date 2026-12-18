@@ -31,7 +31,7 @@
  * ['web']) are left out of the other platform's store notes.
  *
  * Also writes WHAT_TO_TEST.txt at the repo root — a tester-facing rendering of the same curated
- * notes, refreshed on every run for paste into TestFlight / Play testing notes. It is gitignored
+ * notes, limited to the items tagged with this build (`build`) when any are, refreshed on every run for paste into TestFlight / Play testing notes. It is gitignored
  * (a local aid, not a tracked artifact), so any hand-edits are overwritten on the next run.
  *
  * Usage:
@@ -114,6 +114,13 @@ function forPlatform(entries, platform) {
       .map(g => ({...g, items: g.items.filter(i => !i.platforms || i.platforms.includes(platform))}))
       .filter(g => g.items.length),
   }));
+}
+
+// The groups of a release entry cut down to the items tagged with this build, dropping groups left empty.
+function forBuild(entry, versionCode) {
+  return entry.groups
+    .map(g => ({...g, items: g.items.filter(i => String(i.build) === String(versionCode))}))
+    .filter(g => g.items.length);
 }
 
 // A feature release (x.y.0) outranks the patches that follow it.
@@ -200,9 +207,10 @@ function playGroupText(groups, header) {
 // group, a bullet per item — as plain text, since the TestFlight / Play boxes don't render Markdown. TestFlight caps these at the
 // same 4000 chars as the App Store, so when the full text overflows, leading groups keep their full
 // items and the rest shrink to one line of item labels — every area still gets named for testers.
-function whatToTestText(groups, version, versionCode) {
+function whatToTestText(groups, version, versionCode, isThisBuildOnly) {
+  const scope = isThisBuildOnly ? 'New in this build' : `New in ${version}`;
   const header = `What to Test — StraboField ${version} (build ${versionCode})\n\n`
-    + 'New in this build — please exercise each area and report anything off, with your device model and OS version.\n';
+    + `${scope} — please exercise each area and report anything off, with your device model and OS version.\n`;
   if (!groups.length) return `${header}\n• General stability and reliability improvements.\n`;
   const full = groups.map(g => [g.title.toUpperCase(), ...g.items.map(i => `• ${i.text}`)].join('\n'));
   const compact = groups.map(g => `${g.title.toUpperCase()}\n• ${g.items.map(i => label(i.text)).join('; ')}`);
@@ -265,7 +273,12 @@ async function main() {
 
   const appStore = appStoreText(mergeGroups(forPlatform(entries, 'ios')), notesUrl);
   const play = playText(forPlatform(entries, 'android'), target, storeVersion);
-  const whatToTest = whatToTestText(mergeGroups(entries), target, versionCode);
+  // Testers already have the earlier builds of this version, so What to Test lists only the items tagged with
+  // this build. With none tagged, it falls back to the whole version.
+  const thisBuild = forBuild(RELEASE_NOTES.find(r => r.version === target), versionCode);
+  const whatToTest = thisBuild.length
+    ? whatToTestText(thisBuild, target, versionCode, true)
+    : whatToTestText(mergeGroups([RELEASE_NOTES.find(r => r.version === target)]), target, versionCode, false);
 
   const appFile = path.join(ROOT, 'fastlane/metadata/en-US/release_notes.txt');
   const playFile = path.join(ROOT, `fastlane/metadata/android/en-US/changelogs/${versionCode || 'draft'}.txt`);

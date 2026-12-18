@@ -99,7 +99,13 @@ const MainMenuPanel = forwardRef(({
     return (
       <>
         {!isSidePanelVisible && !PAGES_WITH_OWN_HEADER.includes(mainMenuPageVisible)
-          && <MainMenuPanelHeader onOverflowMenuPress={isTagsPage && (() => setIsTagsOverflowMenuVisible(true))}/>
+          && (
+            <MainMenuPanelHeader
+              closeMainMenuPanel={closeMainMenuPanel}
+              closeNotebookPanel={closeNotebookPanel}
+              onOverflowMenuPress={isTagsPage && (() => setIsTagsOverflowMenuVisible(true))}
+            />
+          )
         }
         {renderMainMenuList()}
       </>

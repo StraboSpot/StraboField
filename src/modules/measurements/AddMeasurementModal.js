@@ -66,7 +66,6 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
   const prevValuesRef = useRef({compassMeasurementTypes: null, templates: null});
 
   const [assocChoicesViewKey, setAssocChoicesViewKey] = useState(null);
-  const [choices, setChoices] = useState({});
   const [choicesViewKey, setChoicesViewKey] = useState(null);
   const [initialValues, setInitialValues] = useState({id: getNewUUID()});
   const [isFormInvalid, setIsFormInvalid] = useState(false);
@@ -76,7 +75,6 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
   const [relevantTemplates, setRelevantTemplates] = useState([]);
   const [selectedTypeIndex, setSelectedTypeIndex] = useState(0);
   const [sliderValue, setSliderValue] = useState(6);
-  const [survey, setSurvey] = useState({});
   const [templatesHeaderTitle, setTemplatesHeaderTitle] = useState(null);
 
   /* Derived Variables */
@@ -89,6 +87,10 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
   const isSelectedAttitude = !isEmpty(selectedAttributes) && selectedAttributes?.length > 0;
   // The shortcut makes its own Spot at the current location, where the Notebook is editing the Spot it is open on
   const isShortcutMeasurement = activeModal === MODAL_KEYS.SHORTCUTS.MEASUREMENT;
+
+  // Derived with the form's measurement type, so a form never renders without its choices and survey
+  const choices = getChoices([MEASUREMENT_GROUP_KEY, measurementTypeForForm]);
+  const survey = getSurvey([MEASUREMENT_GROUP_KEY, measurementTypeForForm]);
 
   /* Side Effects */
 
@@ -144,8 +146,6 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
     setMeasurementTypeForForm(initialValuesTemp.type);
     const formName = [MEASUREMENT_GROUP_KEY, initialValuesTemp.type];
     formRef.current?.setStatus({formName: formName});
-    setSurvey(getSurvey(formName));
-    setChoices(getChoices(formName));
   }, [compassMeasurementTypes, templates]);
 
   /* Event Handlers */
@@ -165,10 +165,6 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
       formRef.current?.resetForm();
       const typeObj = MEASUREMENT_TYPES[i];
       setMeasurementTypeForForm(typeObj.form_keys[0]);
-      const formType = typeObj.form_keys[0];
-      const formName = [MEASUREMENT_GROUP_KEY, formType];
-      setSurvey(getSurvey(formName));
-      setChoices(getChoices(formName));
       dispatch(setCompassMeasurementTypes(typeObj.compass_toggles));
     }
   };

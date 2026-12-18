@@ -33,14 +33,15 @@ const AddFabricModal = () => {
 
   const formRef = useRef(null);
 
-  const [choices, setChoices] = useState({});
   const [choicesViewKey, setChoicesViewKey] = useState(null);
   const [selectedTypeIndex, setSelectedTypeIndex] = useState(null);
-  const [survey, setSurvey] = useState({});
 
   /* Derived Variables */
 
   const types = Object.keys(FABRIC_TYPES);
+  // Derived with the selected type, so a form never renders without its choices and survey
+  const choices = getChoices([FABRICS_GROUP_KEY, types[selectedTypeIndex]]);
+  const survey = getSurvey([FABRICS_GROUP_KEY, types[selectedTypeIndex]]);
 
   /* Side Effects */
 
@@ -56,8 +57,6 @@ const AddFabricModal = () => {
     setSelectedTypeIndex(types.indexOf(initialValues.type));
     const formName = [FABRICS_GROUP_KEY, initialValues.type];
     formRef.current?.setStatus({formName: formName});
-    setSurvey(getSurvey(formName));
-    setChoices(getChoices(formName));
   }, [modalValues]);
 
   /* Event Handlers */
@@ -70,8 +69,6 @@ const AddFabricModal = () => {
       formRef.current?.setFieldValue('type', type);
       const formName = [FABRICS_GROUP_KEY, type];
       formRef.current?.setStatus({formName: formName});
-      setSurvey(getSurvey(formName));
-      setChoices(getChoices(formName));
     }
   };
 

@@ -9,9 +9,16 @@ SPOTS & SAMPLES
 • Recent Views: opening a sample counts as viewing its parent Spot
 • Sample filters: the IGSN and On MySESAR filters find every sample
 • Rockd: editing a Spot updates its Rockd check-in
+• Rockd images: a check-in's photos finish sending even if you close the Rockd window partway through
 
 SAMPLES
-• Linked samples: the IGSN button opens a sample linked to StraboSamples on its own page instead of showing "Sample not found", and asks you to upload first after linking or unlinking
-• Moving a link: linking a StraboSamples sample that another sample in the project already holds moves the link to the new sample, instead of leaving it stuck on "Not uploaded yet"
+• StraboExperimental: link a sample to your StraboExperimental experiments and view their PDFs, even offline
+• Micro and Experimental data: linked data shows as easy-to-read cards, with PDF buttons named for their project
+• StraboSamples page: a linked sample's StraboSamples page opens already signed in
+• Sample Detail: the Field tab has a back button in place of Cancel, with Save on the right
+
+PROJECTS
+• Reload project: a new button in the Main Menu header replaces the project on this device with the copy on the server, after backing it up
+• Uploads: a failed upload no longer counts as done or empties a dataset's Spots on the server
 
 Thanks for using StraboSpot!

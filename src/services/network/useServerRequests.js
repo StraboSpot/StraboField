@@ -6,17 +6,20 @@ import {
   deleteRequest,
   getDeviceIdHeader,
   getRequest,
+  handleAuthenticationError,
   postFormDataRequest,
   postRequest,
   timeoutPromise,
 } from './serverRequests.helpers';
-import {MACROSTRAT_PATHS, MICRO_PATHS, SAMPLES_PATHS, STRABO_APIS} from './urls.constants';
+import {EXPERIMENTAL_PATHS, MACROSTRAT_PATHS, MICRO_PATHS, SAMPLES_PATHS, STRABO_APIS} from './urls.constants';
 import {userAgent} from './userAgent.constants';
 import {MISSING_STRABO_USER_ID_MESSAGE} from '../../modules/samples/samples.constants';
 import {toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 
 const ROCKD_IMAGE_TIMEOUT = 300000;
+// An image goes up whole on what can be a weak field connection, so it gets as long as a dataset's Spots
+const IMAGE_UPLOAD_TIMEOUT = 300000;
 
 const useServerRequests = () => {
   /* Data Hooks */
@@ -128,6 +131,12 @@ const useServerRequests = () => {
   // A public endpoint, so no auth - but through getRequest like everything else, for its timeout and the
   // User-Agent identifying the app.
   const getMyMapsBbox = mapUrl => getRequest(mapUrl);
+
+  // A StraboExperimental project with its experiments, each naming the sample it was run on by sample_strabo_id
+  const getExperimentalProject = projectId =>
+    getRequest(`${domain}${EXPERIMENTAL_PATHS.PROJECT}${projectId}`, basicAuth());
+
+  const getMyExperimentalProjects = () => getRequest(`${domain}${EXPERIMENTAL_PATHS.MY_PROJECTS}`, basicAuth());
 
   const getMyMicroProjects = () => getRequest(`${domain}${MICRO_PATHS.MY_PROJECTS}`, basicAuth());
 
@@ -242,12 +251,21 @@ const useServerRequests = () => {
       xhr.upload.addEventListener('progress', (event) => {
         if (event.total > 0) onProgress?.(event.loaded / event.total);
       });
-      xhr.addEventListener('load', () => xhr.status === 404 ? reject(false) : resolve(xhr.response));
+      const url = `${baseUrl}${isProfileImage ? '/profileImage' : '/image'}`;
+      // Only a 2xx stored the file. A gateway timeout, a file too large or a server error used to count as uploaded.
+      xhr.addEventListener('load', () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response);
+        else if (xhr.status === 401) handleAuthenticationError(url, basicAuth()).catch(reject);
+        else if (xhr.status === 413) reject(new Error('The image is too large for the server to accept.'));
+        else reject(new Error(`The server answered ${xhr.status} and did not save the image.`));
+      });
       xhr.addEventListener('error', (err) => {
         console.error('Error Uploading Image', err);
-        reject(false);
+        reject(new Error('The image could not be sent. Check the connection and try again.'));
       });
-      const url = `${baseUrl}${isProfileImage ? '/profileImage' : '/image'}`;
+      // Without one, a connection that stalls leaves the upload waiting for good
+      xhr.timeout = IMAGE_UPLOAD_TIMEOUT;
+      xhr.addEventListener('timeout', () => reject(new Error('The image upload timed out.')));
       xhr.open('POST', url);
       xhr.setRequestHeader('Content-Type', 'multipart/form-data');
       xhr.setRequestHeader('Authorization', `Basic ${encoded_login}`);
@@ -292,6 +310,8 @@ const useServerRequests = () => {
     getMacrostratData,
     openMacrostratLogin,
     getMyMapsBbox,
+    getExperimentalProject,
+    getMyExperimentalProjects,
     getMyMicroProjects,
     getMyProjects,
     getMySamples,
