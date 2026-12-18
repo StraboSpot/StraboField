@@ -76,7 +76,7 @@ const FreehandVertexSpacing = () => {
         closeModal={() => setIsVisible(false)}
         headerTitle={'Freehand Vertex Spacing'}
         isVisible={isVisible}
-        overlayStyleOverride={{width: 350, height: 'auto'}}
+        overlayStyleOverride={{height: 'auto'}}
         showActionButton={false}
         showCancelButton={false}
         showCloseButton
