@@ -1,5 +1,5 @@
 import React from 'react';
-import {Text, View} from 'react-native';
+import {ScrollView, Text, View} from 'react-native';
 
 import {combineReducers, configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
@@ -12,11 +12,13 @@ import homeReducer, {
   addedStatusMessage,
   failedProjectDownload,
   finishedProjectDownload,
+  finishedProjectDownloadDataset,
   finishedProjectDownloadStep,
   openedProjectLoadStatusModal,
   setIsProjectDownloadWaitingForSync,
   setIsStatusMessagesModalVisible,
   setLoadingStatus,
+  setProjectDownloadDatasets,
 } from '../../../modules/home/home.slice';
 
 jest.mock('./ModalWrapper', () => props => props.children);
@@ -53,6 +55,38 @@ describe('a project download', () => {
     const {renderer} = renderModal(startedDownload, finishedProjectDownloadStep(DOWNLOAD_STEP.PROJECT));
     expect(getStepStates(renderer)).toEqual(['Get project: done', 'Get datasets and Spots: running']);
     expect(getLines(renderer).some(line => line.startsWith('animation'))).toBe(false);
+  });
+
+  it('checks off each dataset under its step as its Spots arrive', () => {
+    const {renderer} = renderModal(
+      startedDownload,
+      finishedProjectDownloadStep(DOWNLOAD_STEP.PROJECT),
+      setProjectDownloadDatasets([{id: 1, name: 'Bedding'}, {id: 2, name: 'Faults'}, {id: 3, name: 'Folds'}]),
+      finishedProjectDownloadDataset(1),
+    );
+    expect(getStepStates(renderer)).toEqual([
+      'Get project: done',
+      'Get datasets and Spots: running',
+      'Bedding: done',
+      'Faults: running',
+      'Folds: waiting',
+    ]);
+  });
+
+  // Six rows show before the list scrolls, so the seventh running is one row down
+  it('scrolls the datasets to keep the one running in sight', () => {
+    const datasets = Array.from({length: 8}, (value, index) => ({id: index, name: 'Dataset ' + index}));
+    const {renderer, store} = renderModal(
+      startedDownload,
+      setProjectDownloadDatasets(datasets),
+      ...datasets.slice(0, 5).map(dataset => finishedProjectDownloadDataset(dataset.id)),
+    );
+    const scrollTo = jest.spyOn(renderer.root.findByType(ScrollView).instance, 'scrollTo');
+    ReactTestRenderer.act(() => {
+      store.dispatch(finishedProjectDownloadDataset(5));
+    });
+    expect(getStepStates(renderer)).toContain('Dataset 6: running');
+    expect(scrollTo).toHaveBeenCalledWith({y: 28});
   });
 
   it('runs no step while it waits for a sync already running', () => {

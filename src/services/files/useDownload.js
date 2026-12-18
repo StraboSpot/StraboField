@@ -23,6 +23,7 @@ import {
   clearedStatusMessages,
   failedProjectDownload,
   finishedProjectDownload,
+  finishedProjectDownloadDataset,
   finishedProjectDownloadStep,
   openedProjectLoadStatusModal,
   removedLastStatusMessage,
@@ -30,6 +31,7 @@ import {
   setIsProjectLoadSelectionModalVisible,
   setIsStatusMessagesModalVisible,
   setLoadingStatus,
+  setProjectDownloadDatasets,
   setStatusMessageModalTitle,
 } from '../../modules/home/home.slice';
 import {
@@ -162,6 +164,7 @@ const useDownload = () => {
       const res = await getDatasets(selectedProject.id, encodedLoginScoped);
       const datasets = res?.datasets || [];
       console.log('Datasets Response:', JSON.stringify(res));
+      dispatch(setProjectDownloadDatasets(datasets.map(({id, name}) => ({id, name}))));
       let isTargetDatasetCleared = false;
       let datasetSelection;
 
@@ -189,7 +192,11 @@ const useDownload = () => {
       }
       datasetsObjToSave = Object.assign({},
         ...datasets.map(item => ({[item.id]: {...item, modified_timestamp: item.modified_timestamp || Date.now()}})));
-      await doGetDatasetSpots(datasets, encodedLoginScoped);
+      // One at a time, each checked off in the status modal as its Spots arrive
+      for (const dataset of datasets) {
+        await downloadSpots(dataset, encodedLoginScoped);
+        dispatch(finishedProjectDownloadDataset(dataset.id));
+      }
       // The user had a target and did not choose to drop it
       if (isTargetDatasetCleared) {
         dispatch(addedProjectDownloadWarning('The previous target dataset was removed or is turned off, so no target '

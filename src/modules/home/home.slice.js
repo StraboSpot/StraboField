@@ -82,6 +82,9 @@ const homeSlice = createSlice({
     finishedProjectDownload(state, action) {
       if (state.projectDownload) state.projectDownload.result = action.payload;
     },
+    finishedProjectDownloadDataset(state, action) {
+      state.projectDownload?.doneDatasetIds.push(action.payload);
+    },
     finishedProjectDownloadStep(state, action) {
       state.projectDownload?.doneStepKeys.push(action.payload);
     },
@@ -99,7 +102,9 @@ const homeSlice = createSlice({
       state.isProjectLoadStatus = true;
       state.loading.modal = true;
       state.projectDownload = action.payload?.isDownload
-        ? {doneStepKeys: [], errorMessage: '', isWaitingForSync: false, result: null, warnings: []} : null;
+        ? {datasets: [], doneDatasetIds: [], doneStepKeys: [], errorMessage: '', isWaitingForSync: false, result: null,
+          warnings: []}
+        : null;
     },
     removedLastStatusMessage(state) {
       state.statusMessages = state.statusMessages.slice(0, -1);
@@ -136,6 +141,10 @@ const homeSlice = createSlice({
     },
     setIsProjectDownloadWaitingForSync(state, action) {
       if (state.projectDownload) state.projectDownload.isWaitingForSync = action.payload;
+    },
+    // The datasets ({id, name}) a download gets the Spots of, in the order it gets them
+    setProjectDownloadDatasets(state, action) {
+      if (state.projectDownload) state.projectDownload.datasets = action.payload;
     },
     setIsProjectLoadSelectionModalVisible(state, action) {
       state.isProjectLoadSelectionModalVisible = action.payload;
@@ -217,6 +226,7 @@ export const {
   closedMessageModal,
   failedProjectDownload,
   finishedProjectDownload,
+  finishedProjectDownloadDataset,
   finishedProjectDownloadStep,
   openedMessageModal,
   openedOfflineMapsModalForMap,
@@ -232,6 +242,7 @@ export const {
   setIsProgressModalVisible,
   setIsProjectDownloadWaitingForSync,
   setIsProjectLoadSelectionModalVisible,
+  setProjectDownloadDatasets,
   setIsSessionExpiredModalVisible,
   setIsStatusMessagesModalVisible,
   setIsSyncConflictModalVisible,
