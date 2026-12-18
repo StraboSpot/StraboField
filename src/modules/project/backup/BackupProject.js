@@ -51,8 +51,13 @@ const BackupProject = () => {
 
   /* Derived Variables */
 
-  const FREQUENCY_OPTIONS = [0, 10, 30, 60];
-  const choices = FREQUENCY_OPTIONS.map(choice => ({label: choice === 0 ? 'Off' : choice + ' minutes', value: choice}));
+  // A sync also brings in what collaborators sent, so it can run more often than a save to the device needs to
+  const SAVE_FREQUENCY_OPTIONS = [0, 10, 30, 60];
+  const SYNC_FREQUENCY_OPTIONS = [0, 5, 15, 30, 60];
+  const toChoices = options => options.map(choice => (
+    {label: choice === 0 ? 'Off' : choice + ' minutes', value: choice}));
+  const saveChoices = toChoices(SAVE_FREQUENCY_OPTIONS);
+  const syncChoices = toChoices(SYNC_FREQUENCY_OPTIONS);
 
   /* Logic Helpers */
 
@@ -80,7 +85,7 @@ const BackupProject = () => {
           <View style={{paddingHorizontal: 10}}>
             <View style={{paddingVertical: 5}}>
               <SelectInputField
-                choices={choices}
+                choices={saveChoices}
                 dropdownStyle={{paddingVertical: 5}}
                 isSingleSelect
                 label={'Auto-Save to Device Frequency'}
@@ -107,7 +112,7 @@ const BackupProject = () => {
                 )}
               </Text>
               <SelectInputField
-                choices={choices}
+                choices={syncChoices}
                 dropdownStyle={{paddingVertical: 5}}
                 isSingleSelect
                 label={'Auto-Sync to Server Frequency'}
