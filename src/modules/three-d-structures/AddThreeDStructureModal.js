@@ -37,11 +37,15 @@ const AddThreeDStructureModal = () => {
 
   const formRef = useRef(null);
 
-  const [choices, setChoices] = useState({});
   const [choicesViewKey, setChoicesViewKey] = useState(null);
   const [isFormInvalid, setIsFormInvalid] = useState(false);
   const [selectedTypeIndex, setSelectedTypeIndex] = useState(null);
-  const [survey, setSurvey] = useState({});
+
+  /* Derived Variables */
+
+  // Derived with the selected type, so a form never renders without its choices and survey
+  const choices = getChoices([groupKey, types[selectedTypeIndex]]);
+  const survey = getSurvey([groupKey, types[selectedTypeIndex]]);
 
   /* Side Effects */
 
@@ -57,8 +61,6 @@ const AddThreeDStructureModal = () => {
     setSelectedTypeIndex(types.indexOf(initialValues.type));
     const formName = [groupKey, initialValues.type];
     formRef.current?.setStatus({formName: formName});
-    setSurvey(getSurvey(formName));
-    setChoices(getChoices(formName));
   }, [modalValues]);
 
   /* Logic Helpers */
@@ -73,8 +75,6 @@ const AddThreeDStructureModal = () => {
       formRef.current?.setFieldValue('type', type);
       const formName = [groupKey, type];
       formRef.current?.setStatus({formName: formName});
-      setSurvey(getSurvey(formName));
-      setChoices(getChoices(formName));
     }
   };
 
