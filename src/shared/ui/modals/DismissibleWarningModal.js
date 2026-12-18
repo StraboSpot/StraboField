@@ -6,7 +6,7 @@ import {useDispatch} from 'react-redux';
 
 import ModalWrapper from './ModalWrapper';
 import {setIsWarningHidden} from '../../../modules/home/home.slice';
-import {PRIMARY_TEXT_COLOR, SMALL_TEXT_SIZE} from '../../styles.constants';
+import {MODAL_WIDTH_NARROW, PRIMARY_TEXT_COLOR, SMALL_TEXT_SIZE} from '../../styles.constants';
 
 // Reusable "heads-up" dialog with a persisted "Don't show this again" checkbox.
 // warningKey should be a value from DISMISSIBLE_WARNINGS (home.constants); the checkbox state
@@ -37,7 +37,7 @@ const DismissibleWarningModal = ({headerTitle, isVisible, message, onCancel, onC
       isVisible={isVisible}
       onActionPressed={handleContinuePressed}
       onCancelPress={onCancel}
-      overlayStyleOverride={{width: 350, height: 'auto'}}
+      overlayStyleOverride={{width: MODAL_WIDTH_NARROW, height: 'auto'}}
       showActionButton
       showCancelButton
       showCloseButton={false}

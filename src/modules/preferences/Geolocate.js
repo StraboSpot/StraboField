@@ -8,6 +8,7 @@ import {convertMillisecondsToSliderValue} from './preferences.helpers';
 import styles from './preferences.styles';
 import commonStyles from '../../shared/common.styles';
 import {convertMillisecondsToTime, convertSliderValueToMilliseconds} from '../../shared/helpers';
+import {MODAL_WIDTH_NARROW} from '../../shared/styles.constants';
 import OutlineButton from '../../shared/ui/buttons/OutlineButton';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import uiStyles from '../../shared/ui/ui.styles';
@@ -70,7 +71,7 @@ const Geolocate = () => {
         closeModal={() => setIsGeolocationVisible(false)}
         headerTitle={'Geolocation Options'}
         isVisible={isGeolocationVisible}
-        overlayStyleOverride={{width: 350, height: 'auto'}}
+        overlayStyleOverride={{width: MODAL_WIDTH_NARROW, height: 'auto'}}
         showActionButton={false}
         showCancelButton={false}
         showCloseButton

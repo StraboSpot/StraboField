@@ -65,7 +65,7 @@ const GenerateRandomSpots = () => {
           isLoading={loading}
           isVisible={isSpotGeneratorVisible}
           onActionPressed={generateRandomSpots}
-          overlayStyleOverride={{height: 'auto'}}
+          overlayStyleOverride={{height: 'auto', width: themes.MODAL_WIDTH_NARROW}}
           showCancelButton={false}
           showCloseButton
         >

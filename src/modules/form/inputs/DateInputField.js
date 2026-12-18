@@ -6,6 +6,7 @@ import {useField, useFormikContext} from 'formik';
 import moment from 'moment';
 
 import FieldLabel from './FieldLabel';
+import {MODAL_WIDTH_NARROW} from '../../../shared/styles.constants';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import formStyles from '../form.styles';
 
@@ -103,7 +104,7 @@ const DateInputField = ({
         headerTitle={'Pick ' + label}
         isVisible={isDatePickerModalVisible}
         onActionPressed={onSavePressed}
-        overlayStyleOverride={{width: 350, maxHeight: 350}}
+        overlayStyleOverride={{width: MODAL_WIDTH_NARROW, maxHeight: 350}}
         showCancelButton={false}
       >
         {renderDatePicker()}

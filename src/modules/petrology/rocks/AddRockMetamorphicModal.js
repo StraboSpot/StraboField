@@ -5,9 +5,8 @@ import {Button} from '@rn-vui/base';
 
 import {ADD_ROCK_KEYS} from './rocks.constants';
 import {isEmpty} from '../../../shared/helpers';
-import {PRIMARY_ACCENT_COLOR, SECONDARY_BACKGROUND_COLOR} from '../../../shared/styles.constants';
+import {MODAL_WIDTH_WIDE, PRIMARY_ACCENT_COLOR, SECONDARY_BACKGROUND_COLOR} from '../../../shared/styles.constants';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
-import {useWindowSize} from '../../../shared/ui/useWindowSize';
 import Form from '../../form/Form';
 import {getLabel} from '../../form/form.helpers';
 import formStyles from '../../form/form.styles';
@@ -16,10 +15,6 @@ import MainButtons from '../../form/MainButtons';
 const {firstKeys, secondKeys, thirdKeys, fourthKeys, lastKeys} = ADD_ROCK_KEYS.metamorphic;
 
 const AddRockMetamorphicModal = ({formName, formProps, setChoicesViewKey, survey}) => {
-  /* Data Hooks */
-
-  const {width} = useWindowSize();
-
   /* Local State */
 
   const [isFaciesModalVisible, setIsFaciesModalVisible] = useState(false);
@@ -72,13 +67,12 @@ const AddRockMetamorphicModal = ({formName, formProps, setChoicesViewKey, survey
   );
 
   const renderFaciesModal = () => {
-    const faciesModalWidth = width > 520 ? 700 : '90%';
     return (
       <ModalWrapper
         actionTitle={'Done'}
         headerTitle={'Facies'}
         onActionPressed={() => setIsFaciesModalVisible(false)}
-        overlayStyleOverride={{width: faciesModalWidth, left: 20, height: '50%'}}
+        overlayStyleOverride={{width: MODAL_WIDTH_WIDE, left: 20, height: '50%'}}
         showActionButton
         showCancelButton={false}
       >

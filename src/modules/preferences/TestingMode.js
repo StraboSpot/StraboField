@@ -74,7 +74,7 @@ const TestingMode = ({isTestingMode, textStyles}) => {
       isVisible={isTestingModalVisible}
       onActionPressed={verifyPassword}
       onCancelPress={closeModal}
-      overlayStyleOverride={{height: 'auto'}}
+      overlayStyleOverride={{height: 'auto', width: themes.MODAL_WIDTH_NARROW}}
     >
       <Text style={commonStyles.importantText}>
         Data saved under pages that are in testing may NOT be compatible with future versions of StraboSpot.

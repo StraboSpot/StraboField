@@ -305,7 +305,7 @@ const RockdModal = ({closeModal, isVisible}) => {
       isVisible={isVisible}
       onActionPressed={isCheckinMissing ? handleSendAsNew : () => handleCheckIn(coverImage)}
       onBackdropPress={closeModal}
-      overlayStyleOverride={{height: 'auto', width: '80%', maxWidth: 400, maxHeight: '80%'}}
+      overlayStyleOverride={{height: 'auto', maxHeight: '80%'}}
       showActionButton={isSelectingImage || isCheckinMissing}
       showCancelButton={false}
       showCloseButton={true}

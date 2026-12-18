@@ -5,7 +5,7 @@ import {ListItem, Slider} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
 import commonStyles from '../../shared/common.styles';
-import {PRIMARY_ACCENT_COLOR} from '../../shared/styles.constants';
+import {MODAL_WIDTH_NARROW, PRIMARY_ACCENT_COLOR} from '../../shared/styles.constants';
 import OutlineButton from '../../shared/ui/buttons/OutlineButton';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import SectionDivider from '../../shared/ui/SectionDivider';
@@ -60,7 +60,7 @@ const SnapToSpots = () => {
         closeModal={() => setIsVisible(false)}
         headerTitle={'Snap Tolerance'}
         isVisible={isVisible}
-        overlayStyleOverride={{width: 350, height: 'auto'}}
+        overlayStyleOverride={{width: MODAL_WIDTH_NARROW, height: 'auto'}}
         showActionButton={false}
         showCancelButton={false}
         showCloseButton
