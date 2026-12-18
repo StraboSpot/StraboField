@@ -15,7 +15,7 @@ import connectionsReducer, {
 } from '../../connections/connections.slice';
 import homeReducer from '../../home/home.slice';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from '../backup/backup.constants';
-import projectReducer from '../projects.slice';
+import projectReducer, {addedDataset} from '../projects.slice';
 
 let mockStore;
 const mockSyncProjectNow = jest.fn();
@@ -81,12 +81,13 @@ it('shows what the sync did in place of the checklist once it ends, leaving out 
   const renderer = await renderModal();
   await act(async () => {
     Object.values(SYNC_STEP).forEach(sync.step);
-    sync.finish({imageStatus: {success: 0}, receivedDatasetCount: 0, sentDatasetCount: 1, status: SYNC_STATUS.DONE});
+    mockStore.dispatch(addedDataset({id: 12, modified_timestamp: 1, name: 'Bedding'}));
+    sync.finish({imageStatus: {success: 0}, receivedDatasetIds: [], sentDatasetIds: ['12'], status: SYNC_STATUS.DONE});
   });
   expect(getStepStates(renderer)).toEqual([]);
   const lines = getLines(renderer);
   expect(lines.filter(line => line === 'animation: complete')).toHaveLength(1);  // One for the sync, not one a step
-  expect(lines).toContain('Sent changes in 1 dataset.');
+  expect(lines).toContain('Sent changes in Bedding.');
   expect(lines.some(line => line.includes('image'))).toBe(false);
   expect(lines.some(line => line.includes('Brought in'))).toBe(false);
 });
@@ -98,7 +99,7 @@ describe('a sync that leaves Spots in conflict', () => {
     const renderer = await renderModal();
     await act(async () => {
       mockStore.dispatch(setConflictedSpotsOfDataset({conflicts: [{serverSpot: null, spotId: 1}], datasetId: 12}));
-      sync.finish({imageStatus: {success: 0}, receivedDatasetCount: 0, sentDatasetCount: 0, spotConflictCount: 1,
+      sync.finish({imageStatus: {success: 0}, receivedDatasetIds: [], sentDatasetIds: [], spotConflictCount: 1,
         status: SYNC_STATUS.DONE});
     });
     return renderer;

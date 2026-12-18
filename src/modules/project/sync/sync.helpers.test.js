@@ -9,22 +9,45 @@ import {TRANSFER_DIRECTION} from '../../connections/connections.constants';
 
 // What a sync's summary lists, each row marked with the way it went, in the order the sync runs its steps
 describe('the summary of a sync', () => {
+  const datasets = {
+    1: {id: 1, name: 'Bedding'},
+    2: {id: 2, name: 'Faults'},
+    3: {id: 3, name: 'Folds'},
+    4: {id: 4, name: 'Veins'},
+    5: {id: 5, name: 'Joints'},
+  };
+
   it('lists what went up, then what came down, in the order of the steps', () => {
-    expect(getSyncSummaryItems({imageStatus: {success: 3}, receivedDatasetCount: 2, sentDatasetCount: 1})).toEqual([
-      {direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes in 1 dataset.'},
+    const result = {imageStatus: {success: 3}, receivedDatasetIds: ['2', '3'], sentDatasetIds: ['1']};
+    expect(getSyncSummaryItems(result, datasets)).toEqual([
+      {direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes in Bedding.'},
       {direction: TRANSFER_DIRECTION.SENT, text: 'Uploaded 3 images.'},
-      {direction: TRANSFER_DIRECTION.RECEIVED, text: 'Brought in changes to 2 datasets.'},
+      {direction: TRANSFER_DIRECTION.RECEIVED, text: 'Brought in changes to Faults and Folds.'},
     ]);
+  });
+
+  it.each([
+    [['1', '2', '3'], 'Bedding, Faults and Folds'],
+    [['1', '2', '3', '4'], 'Bedding, Faults and 2 other datasets'],
+    [['1', '2', '3', '4', '5'], 'Bedding, Faults and 3 other datasets'],
+  ])('names up to three datasets, and counts the rest past that: %j', (sentDatasetIds, list) => {
+    expect(getSyncSummaryItems({sentDatasetIds: sentDatasetIds}, datasets))
+      .toEqual([{direction: TRANSFER_DIRECTION.SENT, text: `Sent changes in ${list}.`}]);
+  });
+
+  it('says a dataset with no name is unnamed', () => {
+    expect(getSyncSummaryItems({sentDatasetIds: ['6']}, {6: {id: 6}}))
+      .toEqual([{direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes in an unnamed dataset.'}]);
   });
 
   // A step with nothing to do has nothing to say
   it('leaves out the steps that did nothing', () => {
-    expect(getSyncSummaryItems({imageStatus: {success: 0}, receivedDatasetCount: 0, sentDatasetCount: 1}))
-      .toEqual([{direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes in 1 dataset.'}]);
+    expect(getSyncSummaryItems({imageStatus: {success: 0}, receivedDatasetIds: [], sentDatasetIds: ['1']}, datasets))
+      .toEqual([{direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes in Bedding.'}]);
   });
 
   it('says the project was sent when only its own changes went up', () => {
-    expect(getSyncSummaryItems({isProjectSent: true, sentDatasetCount: 0}))
+    expect(getSyncSummaryItems({isProjectSent: true, sentDatasetIds: []}))
       .toEqual([{direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes to the project.'}]);
   });
 

@@ -181,7 +181,7 @@ const SyncModal = ({
   const showSyncResult = (result) => {
     const {hasUnsentDatasets, imageError, imageStatus = {}} = result;
     const {failed = 0, imagesNotFound = 0} = imageStatus;
-    setSummaryItems(getSyncSummaryItems(result));
+    setSummaryItems(getSyncSummaryItems(result, store.getState().project.datasets));
     const retryableErrors = [];
     if (imageError) retryableErrors.push(`Images couldn't be uploaded: ${toError(imageError).message}`);
     if (failed > 0) retryableErrors.push(`${pluralize(failed, 'image')} failed to upload.`);

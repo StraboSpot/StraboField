@@ -161,8 +161,8 @@ const useSync = () => {
       // Only for changes made here: one pushed just because a dataset went up has nothing of the user's to report
       isProjectSent: shouldPushProject && hasProjectChanges,
       // Merged ones count only if they took something from the server, not when they found only Spots in conflict
-      receivedDatasetCount: toPull.length + mergedReceivedIds.length,
-      sentDatasetCount: sentIds.length,
+      receivedDatasetIds: [...toPull.map(serverDataset => String(serverDataset.id)), ...mergedReceivedIds],
+      sentDatasetIds: sentIds,
       spotConflictCount: store.getState().connections.conflictedSpots.length,
       status: isSameProjectOpen() ? SYNC_STATUS.DONE : SYNC_STATUS.PROJECT_CHANGED,
     };
