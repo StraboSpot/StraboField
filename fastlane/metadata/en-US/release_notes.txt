@@ -1,8 +1,11 @@
-SAMPLES
-• Linked samples: the IGSN button opens a sample linked to StraboSamples on its own page instead of showing "Sample not found", and asks you to upload first after linking or unlinking
-• Moving a link: linking a StraboSamples sample that another sample in the project already holds moves the link to the new sample, instead of leaving it stuck on "Not uploaded yet"
+UPLOADS
+• Safer uploads: a failed upload is no longer reported as done, and it can no longer empty a dataset's Spots on the server. If a dataset's Spots can't be found on the device, the upload stops with an error and leaves the server copy alone
+• Image uploads: an image the server didn't save (too large, a server error or a stalled connection) now shows an error instead of counting as uploaded, and an expired sign-in asks you to sign in again
 
-STABILITY IMPROVEMENTS
-• Stability Improvements. No user facing changes
+FORMS
+• Add Rock: opening the Add Rock modal no longer crashes the app, and the Add Measurement, Add Fabric and Add 3D Structure modals open with their form ready
+
+NOTEBOOK
+• MORE menu: the More Pages menu stays on screen when you rotate the device to landscape with it open
 
 Thanks for using StraboSpot!
