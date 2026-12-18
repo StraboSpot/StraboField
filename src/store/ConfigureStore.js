@@ -85,6 +85,7 @@ const homeConfig = {
     'isProgressModalVisible',
     'isProjectLoadSelectionModalVisible',
     'isProjectLoadStatus',
+    'projectDownload',
     'isSessionExpiredModalVisible',
     'isStatusMessagesModalVisible',
     'isSyncConflictModalVisible',

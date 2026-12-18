@@ -1,11 +1,11 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, Text, View} from 'react-native';
+import {Text, View} from 'react-native';
 
-import {Button, Icon} from '@rn-vui/base';
+import {Button} from '@rn-vui/base';
 import ProgressBar from 'react-native-progress/Bar';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {getSyncSummaryItems, SYNC_DIRECTION} from './sync.helpers';
+import {getSyncSummaryItems} from './sync.helpers';
 import syncConflictStyles from './syncConflict.styles';
 import SyncConflictChoices from './SyncConflictChoices';
 import syncModalStyles from './syncModal.styles';
@@ -13,16 +13,11 @@ import {selectIsProjectMissingOnServer} from '../../../services/files/syncConfli
 import useSync from '../../../services/network/useSync';
 import commonStyles from '../../../shared/common.styles';
 import {pluralize, toError} from '../../../shared/helpers';
-import {
-  MEDIUMGREY,
-  POSITIVE_COLOR,
-  PRIMARY_ACCENT_COLOR,
-  SMALL_TEXT_SIZE,
-  WARNING_COLOR,
-} from '../../../shared/styles.constants';
+import {SMALL_TEXT_SIZE, WARNING_COLOR} from '../../../shared/styles.constants';
 import alert from '../../../shared/ui/alert';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import overlayStyles from '../../../shared/ui/modals/overlay.styles';
+import {IconRow, TransferChecklist, TransferSummary} from '../../../shared/ui/TransferProgress';
 import {store} from '../../../store/ConfigureStore';
 import LottieAnimations from '../../../utils/animations/LottieAnimations';
 import {SYNC_STATUS, SYNC_STEP} from '../../connections/connections.constants';
@@ -32,23 +27,11 @@ import {BACKUP_ICON_NAMES, ICON_TYPE} from '../backup/backup.constants';
 import {setIsImageTransferring} from '../projects.slice';
 
 // The steps of a sync, listed as a checklist while it runs
-const STEPS = [
+const SYNC_STEPS = [
   {key: SYNC_STEP.SEND, label: 'Send changes'},
   {key: SYNC_STEP.IMAGES, label: 'Upload images'},
   {key: SYNC_STEP.BRING_IN, label: 'Bring in changes'},
 ];
-
-// The state of a step in the checklist, as its icon shows it and a screen reader says it
-const STEP_STATE = {DONE: 'done', RUNNING: 'running', WAITING: 'waiting'};
-
-// The icon of a step done or waiting. One running shows a spinner.
-const STEP_ICONS = {
-  [STEP_STATE.DONE]: {color: POSITIVE_COLOR, name: 'checkmark-circle'},
-  [STEP_STATE.WAITING]: {color: MEDIUMGREY, name: 'ellipse-outline'},
-};
-
-// The arrow before a row of the summary, by the way it went
-const DIRECTION_ICONS = {[SYNC_DIRECTION.RECEIVED]: 'arrow-down', [SYNC_DIRECTION.SENT]: 'arrow-up'};
 
 // The header for each state. An error with a summary is a sync that ran to its end but left something unsent.
 const getModalTitle = (syncState, hasSummary) => ({
@@ -161,13 +144,6 @@ const SyncModal = ({
 
   /* Logic Helpers */
 
-  // Done once the sync says so; running if it is the first step not yet done, as the steps run in order
-  const getStepState = (key) => {
-    if (doneStepKeys.includes(key)) return STEP_STATE.DONE;
-    const runningStep = STEPS.find(step => !doneStepKeys.includes(step.key));
-    return syncState !== 'waiting' && runningStep?.key === key ? STEP_STATE.RUNNING : STEP_STATE.WAITING;
-  };
-
   const initiateSync = async () => {
     setDoneStepKeys([]);
     setSummaryItems([]);
@@ -236,21 +212,13 @@ const SyncModal = ({
           doesLoop={false}
           type={'error'}
         />
-        {renderSummary()}
+        <TransferSummary items={summaryItems}/>
         {renderBackupWarning()}
         <Text style={{marginTop: 24, textAlign: 'center'}}>{errorMessage}</Text>
         {renderSpotConflicts()}
       </View>
     );
   };
-
-  // A line of the result, after an icon when there is one ({color, name, type})
-  const renderIconRow = ({icon, text}) => (
-    <View key={text} style={syncModalStyles.summaryRow}>
-      {icon && <Icon {...icon} size={18}/>}
-      <Text style={syncModalStyles.summaryText}>{text}</Text>
-    </View>
-  );
 
   const renderImageUploadingProgress = () => {
     const {failed, success} = currentImageStatus;
@@ -307,11 +275,11 @@ const SyncModal = ({
     if (!isEnded || spotConflictCount === 0) return;
     return (
       <View style={{alignItems: 'center', paddingTop: 16}}>
-        {renderIconRow({
+        <IconRow
           // As the status bar marks a conflict
-          icon: {color: WARNING_COLOR, name: BACKUP_ICON_NAMES.CONFLICT, type: ICON_TYPE},
-          text: `${pluralize(spotConflictCount, 'Spot')} changed here and on the server.`,
-        })}
+          icon={{color: WARNING_COLOR, name: BACKUP_ICON_NAMES.CONFLICT, type: ICON_TYPE}}
+          text={`${pluralize(spotConflictCount, 'Spot')} changed here and on the server.`}
+        />
         <Button
           buttonStyle={[syncConflictStyles.resolveConflictsButton, {marginTop: 8}]}
           onPress={handleResolveConflictsPressed}
@@ -323,49 +291,22 @@ const SyncModal = ({
     );
   };
 
-  // A step of the checklist with an icon for its state: a check once done, a spinner while running, a hollow circle
-  // until then. None runs while waiting for another sync. The image upload's progress shows under its own step.
-  const renderStep = ({key, label}) => {
-    const stepState = getStepState(key);
-    return (
-      <View key={key}>
-        <View accessibilityLabel={`${label}: ${stepState}`} style={syncModalStyles.stepRow}>
-          <View style={syncModalStyles.stepIcon}>
-            {stepState === STEP_STATE.RUNNING ? <ActivityIndicator color={PRIMARY_ACCENT_COLOR} size={'small'}/>
-              : <Icon {...STEP_ICONS[stepState]} size={22} type={'ionicon'}/>}
-          </View>
-          <Text style={stepState === STEP_STATE.WAITING && syncModalStyles.waitingStepText}>{label}</Text>
-        </View>
-        {key === SYNC_STEP.IMAGES && isImageTransferring && renderImageUploadingProgress()}
-      </View>
-    );
-  };
-
-  // What the sync did, a row each with an arrow for the way it went
-  const renderSummary = () => summaryItems.length > 0 && (
-    <View style={syncModalStyles.summaryContainer}>
-      {summaryItems.map(({direction, text}) => renderIconRow({
-        icon: direction && {color: PRIMARY_ACCENT_COLOR, name: DIRECTION_ICONS[direction], type: 'ionicon'},
-        text: text,
-      }))}
-    </View>
-  );
-
-  // While it runs, a checklist of its steps; once it ends, what it did in their place
+  // While it runs, a checklist of its steps, with the image upload's progress under its own step; once it ends, what it
+  // did in their place
   const renderSyncProgress = () => (
     <View>
       {isEnded ? (
         <>
           <LottieAnimations doesLoop={false} type={'complete'}/>
-          {renderSummary()}
+          <TransferSummary items={summaryItems}/>
         </>
       ) : (
-        <View style={syncModalStyles.stepsContainer}>
-          {syncState === 'waiting' && (
-            <Text style={syncModalStyles.messageText}>Waiting for the sync already running...</Text>
-          )}
-          {STEPS.map(renderStep)}
-        </View>
+        <TransferChecklist
+          doneStepKeys={doneStepKeys}
+          isWaitingForSync={syncState === 'waiting'}
+          renderUnderStep={key => key === SYNC_STEP.IMAGES && isImageTransferring && renderImageUploadingProgress()}
+          steps={SYNC_STEPS}
+        />
       )}
       {renderBackupWarning()}
       {renderSpotConflicts()}

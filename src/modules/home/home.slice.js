@@ -29,6 +29,8 @@ const initialHomeState = {
   isStatusMessagesModalVisible: false,
   // Whether the status modal was opened for a project load, which also offers that project's dataset preferences
   isProjectLoadStatus: false,
+  // A project download the status modal shows as a checklist of its steps, then what it brought in, or null
+  projectDownload: null,
   isProgressModalVisible: false,
   isProjectLoadSelectionModalVisible: false,
   isSyncConflictModalVisible: false,
@@ -58,6 +60,10 @@ const homeSlice = createSlice({
   name: 'home',
   initialState: initialHomeState,
   reducers: {
+    // The project download reducers do nothing when no download is shown, such as one that fails before its modal opens
+    addedProjectDownloadWarning(state, action) {
+      state.projectDownload?.warnings.push(action.payload);
+    },
     addedStatusMessage(state, action) {
       state.statusMessages.push(action.payload);
     },
@@ -70,6 +76,15 @@ const homeSlice = createSlice({
     closedMessageModal(state) {
       state.messageModal.isVisible = false;
     },
+    failedProjectDownload(state, action) {
+      if (state.projectDownload) state.projectDownload.errorMessage = action.payload;
+    },
+    finishedProjectDownload(state, action) {
+      if (state.projectDownload) state.projectDownload.result = action.payload;
+    },
+    finishedProjectDownloadStep(state, action) {
+      state.projectDownload?.doneStepKeys.push(action.payload);
+    },
     openedMessageModal(state, action) {
       const {message, title} = action.payload;
       state.messageModal = {isVisible: true, message, title};
@@ -78,11 +93,13 @@ const homeSlice = createSlice({
       state.isOfflineMapModalVisible = true;
       state.offlineMapToSaveId = action.payload;
     },
-    // A project load is under way from the moment its status modal opens
-    openedProjectLoadStatusModal(state) {
+    // A project load is under way from the moment its status modal opens. A download passes {isDownload: true}.
+    openedProjectLoadStatusModal(state, action) {
       state.isStatusMessagesModalVisible = true;
       state.isProjectLoadStatus = true;
       state.loading.modal = true;
+      state.projectDownload = action.payload?.isDownload
+        ? {doneStepKeys: [], errorMessage: '', isWaitingForSync: false, result: null, warnings: []} : null;
     },
     removedLastStatusMessage(state) {
       state.statusMessages = state.statusMessages.slice(0, -1);
@@ -117,6 +134,9 @@ const homeSlice = createSlice({
     setIsProgressModalVisible(state, action) {
       state.isProgressModalVisible = action.payload;
     },
+    setIsProjectDownloadWaitingForSync(state, action) {
+      if (state.projectDownload) state.projectDownload.isWaitingForSync = action.payload;
+    },
     setIsProjectLoadSelectionModalVisible(state, action) {
       state.isProjectLoadSelectionModalVisible = action.payload;
     },
@@ -125,7 +145,10 @@ const homeSlice = createSlice({
     },
     // Any other opening is not a project load. Closing leaves it, so the modal doesn't change as it fades out.
     setIsStatusMessagesModalVisible(state, action) {
-      if (action.payload) state.isProjectLoadStatus = false;
+      if (action.payload) {
+        state.isProjectLoadStatus = false;
+        state.projectDownload = null;
+      }
       state.isStatusMessagesModalVisible = action.payload;
     },
     setIsSyncConflictModalVisible(state, action) {
@@ -187,10 +210,14 @@ const homeSlice = createSlice({
 });
 
 export const {
+  addedProjectDownloadWarning,
   addedStatusMessage,
   applyPendingModal,
   clearedStatusMessages,
   closedMessageModal,
+  failedProjectDownload,
+  finishedProjectDownload,
+  finishedProjectDownloadStep,
   openedMessageModal,
   openedOfflineMapsModalForMap,
   openedProjectLoadStatusModal,
@@ -203,6 +230,7 @@ export const {
   setIsMainMenuPanelVisible,
   setIsOfflineMapsModalVisible,
   setIsProgressModalVisible,
+  setIsProjectDownloadWaitingForSync,
   setIsProjectLoadSelectionModalVisible,
   setIsSessionExpiredModalVisible,
   setIsStatusMessagesModalVisible,

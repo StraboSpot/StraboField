@@ -4,28 +4,28 @@ import {
   getNestedDifferences,
   getSpotDifferences,
   getSyncSummaryItems,
-  SYNC_DIRECTION,
 } from './sync.helpers';
+import {TRANSFER_DIRECTION} from '../../connections/connections.constants';
 
 // What a sync's summary lists, each row marked with the way it went, in the order the sync runs its steps
 describe('the summary of a sync', () => {
   it('lists what went up, then what came down, in the order of the steps', () => {
     expect(getSyncSummaryItems({imageStatus: {success: 3}, receivedDatasetCount: 2, sentDatasetCount: 1})).toEqual([
-      {direction: SYNC_DIRECTION.SENT, text: 'Sent changes in 1 dataset.'},
-      {direction: SYNC_DIRECTION.SENT, text: 'Uploaded 3 images.'},
-      {direction: SYNC_DIRECTION.RECEIVED, text: 'Brought in changes to 2 datasets.'},
+      {direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes in 1 dataset.'},
+      {direction: TRANSFER_DIRECTION.SENT, text: 'Uploaded 3 images.'},
+      {direction: TRANSFER_DIRECTION.RECEIVED, text: 'Brought in changes to 2 datasets.'},
     ]);
   });
 
   // A step with nothing to do has nothing to say
   it('leaves out the steps that did nothing', () => {
     expect(getSyncSummaryItems({imageStatus: {success: 0}, receivedDatasetCount: 0, sentDatasetCount: 1}))
-      .toEqual([{direction: SYNC_DIRECTION.SENT, text: 'Sent changes in 1 dataset.'}]);
+      .toEqual([{direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes in 1 dataset.'}]);
   });
 
   it('says the project was sent when only its own changes went up', () => {
     expect(getSyncSummaryItems({isProjectSent: true, sentDatasetCount: 0}))
-      .toEqual([{direction: SYNC_DIRECTION.SENT, text: 'Sent changes to the project.'}]);
+      .toEqual([{direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes to the project.'}]);
   });
 
   it('says so when there was nothing to do', () => {

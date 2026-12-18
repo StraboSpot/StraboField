@@ -6,11 +6,20 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import ModalWrapper from './ModalWrapper';
 import overlayStyles from './overlay.styles';
+import {DOWNLOAD_STEP} from '../../../modules/connections/connections.constants';
 import {setIsProjectLoadSelectionModalVisible, setIsStatusMessagesModalVisible} from '../../../modules/home/home.slice';
 import DatasetPreferences from '../../../modules/project/datasets/DatasetPreferences';
+import {getDownloadSummaryItems} from '../../../modules/project/load/download.helpers';
 import LottieAnimations from '../../../utils/animations/LottieAnimations';
 import {isEmpty} from '../../helpers';
 import OutlineButton from '../buttons/OutlineButton';
+import {TransferChecklist, TransferSummary} from '../TransferProgress';
+
+// The steps of a project download, listed as a checklist while it runs
+const DOWNLOAD_STEPS = [
+  {key: DOWNLOAD_STEP.PROJECT, label: 'Get project'},
+  {key: DOWNLOAD_STEP.DATASETS, label: 'Get datasets and Spots'},
+];
 
 const StatusModal = () => {
   /* Data Hooks */
@@ -22,6 +31,7 @@ const StatusModal = () => {
   const isProjectLoadSelectionModalVisible = useSelector(state => state.home.isProjectLoadSelectionModalVisible);
   const isStatusMessagesModalVisible = useSelector(state => state.home.isStatusMessagesModalVisible);
   const mapImportProgress = useSelector(state => state.home.mapImportProgress);
+  const projectDownload = useSelector(state => state.home.projectDownload);
   const statusMessages = useSelector(state => state.home.statusMessages);
 
   /* Local State */
@@ -30,9 +40,10 @@ const StatusModal = () => {
 
   /* Derived Variables */
 
-  // Match the actual failure headlines the flows emit ('Error ...', 'Download/Upload Failed!') without tripping on
-  // benign progress lines like 'Failed Images: 0/5'.
-  const isError = statusMessages.some(msg => /^(Error|Failed)|Failed!/i.test(msg));
+  // A download says when it failed. The other flows' failure headlines ('Error ...', 'Upload Failed!') are matched,
+  // without tripping on benign progress lines like 'Failed Images: 0/5'.
+  const isError = projectDownload ? !!projectDownload.errorMessage
+    : statusMessages.some(msg => /^(Error|Failed)|Failed!/i.test(msg));
   // Web is entered with the project already chosen, so the download's status lines are never the point there — the
   // dataset preferences are. They wait for the load to finish, as the project they list arrives only at its end, and a
   // failed load shows its error instead. Deriving this instead of storing it keeps it true while the modal animates
@@ -69,6 +80,13 @@ const StatusModal = () => {
     dispatch(setIsStatusMessagesModalVisible(false));
   };
 
+  const getHeaderTitle = () => {
+    if (isShowingDatasetPreferences) return 'Dataset Preferences';
+    if (!projectDownload) return 'Status';
+    if (projectDownload.errorMessage) return 'Download Failed';
+    return projectDownload.result ? 'Download Complete' : 'Downloading';
+  };
+
   const getOverlayStyle = () => {
     // When showing dataset preferences, make modal larger
     if (isShowingDatasetPreferences) {
@@ -84,13 +102,30 @@ const StatusModal = () => {
     };
   };
 
+  /* Render Functions */
+
+  // While it runs, a checklist of its steps; once it ends, what it brought in, or why it failed, in their place. What
+  // didn't stop it shows under either.
+  const renderProjectDownload = () => {
+    const {doneStepKeys, errorMessage, isWaitingForSync, result, warnings} = projectDownload;
+    return (
+      <View>
+        {errorMessage || result ? <LottieAnimations doesLoop={false} type={errorMessage ? 'error' : 'complete'}/> : (
+          <TransferChecklist doneStepKeys={doneStepKeys} isWaitingForSync={isWaitingForSync} steps={DOWNLOAD_STEPS}/>
+        )}
+        <TransferSummary items={result ? getDownloadSummaryItems(result) : []} warnings={warnings}/>
+        {!!errorMessage && <Text style={overlayStyles.statusMessageText}>{errorMessage}</Text>}
+      </View>
+    );
+  };
+
   /* View */
 
   return (
     <ModalWrapper
       actionTitle={'Ok'}
       closeModal={closeModal}
-      headerTitle={isShowingDatasetPreferences ? 'Dataset Preferences' : 'Status'}
+      headerTitle={getHeaderTitle()}
       isLoading={isModalLoading && !isShowingDatasetPreferences}
       isVisible={isStatusMessagesModalVisible && !isWaitingForWebProjectLoad}
       onActionPressed={closeModal}
@@ -100,7 +135,8 @@ const StatusModal = () => {
       showCancelButton={false}
       showCloseButton={!isModalLoading || isShowingDatasetPreferences}
     >
-      {!isShowingDatasetPreferences && (
+      {!isShowingDatasetPreferences && projectDownload && isShowingStatusMessages && renderProjectDownload()}
+      {!isShowingDatasetPreferences && !projectDownload && (
         <View>
           <LottieAnimations
             doesLoop={isModalLoading}

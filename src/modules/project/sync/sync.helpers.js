@@ -1,8 +1,6 @@
 import {isEmpty, isEqual, pluralize} from '../../../shared/helpers';
+import {TRANSFER_DIRECTION} from '../../connections/connections.constants';
 import {getFileVersion, getImageVersion} from '../../images/imageFileVersions.helpers';
-
-// Which way a row of a sync's summary went
-export const SYNC_DIRECTION = {RECEIVED: 'received', SENT: 'sent'};
 
 // Spot properties the app keeps for itself rather than what the user entered, so they say nothing about which copy
 // to keep. notesTimestamp changes with every notes edit, and self is the server's own address for the Spot. The same
@@ -150,14 +148,14 @@ export const getSyncSummaryItems = ({
 }) => {
   const items = [];
   if (sentDatasetCount > 0) {
-    items.push({direction: SYNC_DIRECTION.SENT, text: `Sent changes in ${pluralize(sentDatasetCount, 'dataset')}.`});
+    items.push({direction: TRANSFER_DIRECTION.SENT, text: `Sent changes in ${pluralize(sentDatasetCount, 'dataset')}.`});
   }
-  else if (isProjectSent) items.push({direction: SYNC_DIRECTION.SENT, text: 'Sent changes to the project.'});
+  else if (isProjectSent) items.push({direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes to the project.'});
   if (imageStatus.success > 0) {
-    items.push({direction: SYNC_DIRECTION.SENT, text: `Uploaded ${pluralize(imageStatus.success, 'image')}.`});
+    items.push({direction: TRANSFER_DIRECTION.SENT, text: `Uploaded ${pluralize(imageStatus.success, 'image')}.`});
   }
   if (receivedDatasetCount > 0) {
-    items.push({direction: SYNC_DIRECTION.RECEIVED,
+    items.push({direction: TRANSFER_DIRECTION.RECEIVED,
       text: `Brought in changes to ${pluralize(receivedDatasetCount, 'dataset')}.`});
   }
   if (items.length) return items;

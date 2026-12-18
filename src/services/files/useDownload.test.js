@@ -6,6 +6,7 @@ import ReactTestRenderer from 'react-test-renderer';
 
 import {selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import useDownload, {isDownloadRunning} from './useDownload';
+import {DOWNLOAD_STEP} from '../../modules/connections/connections.constants';
 import connectionsReducer, {setAutoSyncing} from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import {CUSTOM_MAP_SOURCES} from '../../modules/maps/custom-maps/customMaps.constants';
@@ -150,15 +151,37 @@ it('saves the open project to the device before replacing it', async () => {
   const snapshot = mockDevice.saveProjectToDevice.mock.calls[0][0];
   expect(snapshot.projectDb.project.id).toBe(1);
   expect(snapshot.spotsDb).toEqual({1: makeSpot(1, 'Open')});
-  expect(store.getState().home.statusMessages).toContain('Saved a backup of the current project to the device.');
+  expect(store.getState().home.projectDownload.warnings).toEqual([]);  // Only a backup that failed is worth saying
 });
 
 it('skips the save when nothing has changed since the last one', async () => {
-  const {getHook, store} = renderHook();
+  const {getHook} = renderHook();
   expect(await download(getHook)).toBeUndefined();
   expect(mockDevice.saveProjectToDevice).not.toHaveBeenCalled();
   expect(mockAlert).not.toHaveBeenCalled();
-  expect(store.getState().home.statusMessages.some(msg => msg.includes('backup'))).toBe(false);
+});
+
+// The status modal shows them as a checklist, then what was brought in
+it('reports each step as it ends, then what it brought in', async () => {
+  const {getHook, store} = renderHook();
+  expect(await download(getHook)).toBeUndefined();
+  expect(store.getState().home.projectDownload).toEqual({
+    doneStepKeys: [DOWNLOAD_STEP.PROJECT, DOWNLOAD_STEP.DATASETS],
+    errorMessage: '',
+    isWaitingForSync: false,
+    result: {datasetCount: 1, linkedSampleCount: 0, memoImageCount: 0, spotCount: 1},
+    warnings: [],
+  });
+});
+
+it('reports why it failed', async () => {
+  mockServer.getDatasetSpots.mockRejectedValue('Network error');
+  const {getHook, store} = renderHook();
+  await download(getHook);
+  const {projectDownload} = store.getState().home;
+  expect(projectDownload.doneStepKeys).toEqual([DOWNLOAD_STEP.PROJECT]);
+  expect(projectDownload.errorMessage).toBe('Network error');
+  expect(projectDownload.result).toBeNull();
 });
 
 describe('when the save before the download fails', () => {
@@ -191,8 +214,8 @@ describe('when the save before the download fails', () => {
     expect(await download(getHook)).toBeUndefined();
     expect(mockAlert).toHaveBeenCalledTimes(1);
     expect(store.getState().project.project.id).toBe(2);
-    expect(store.getState().home.statusMessages)
-      .toContain('Could not save a backup of the current project to the device.');
+    expect(store.getState().home.projectDownload.warnings)
+      .toEqual(['Could not save a backup of the current project to the device.']);
   });
 });
 
@@ -219,6 +242,7 @@ it('waits for a running auto sync to finish before downloading', async () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(mockServer.getProject).not.toHaveBeenCalled();
     expect(isDownloadRunning()).toBe(true);
+    expect(store.getState().home.projectDownload.isWaitingForSync).toBe(true);
     store.dispatch(setAutoSyncing(false));
     await downloading;
   });
@@ -440,7 +464,7 @@ describe('custom maps', () => {
     const {getHook, store} = renderHook();
     const error = await download(getHook);
     const {home, map} = store.getState();
-    return {customMaps: map.customMaps, error, statusMessages: home.statusMessages};
+    return {customMaps: map.customMaps, error, warnings: home.projectDownload.warnings};
   };
 
   it('keeps a My Maps map whose check finishes after the rest of the download', async () => {
@@ -454,9 +478,9 @@ describe('custom maps', () => {
   // One map whose tiles aren't on the endpoint must not take the others with it, or fail the download
   it('keeps the other maps when one My Maps map fails its check', async () => {
     mockServer.testCustomMapUrl.mockImplementation(url => resolveLater(!url.endsWith(otherMyMap.id)));
-    const {customMaps, error, statusMessages} = await downloadWithMaps([myMap, otherMyMap, mapboxMap]);
+    const {customMaps, error, warnings} = await downloadWithMaps([myMap, otherMyMap, mapboxMap]);
     expect(error).toBeUndefined();
     expect(Object.keys(customMaps).sort()).toEqual(['my-map', 'user/style']);
-    expect(statusMessages).toContain('Custom Map Not Loaded: Other My Map');
+    expect(warnings).toEqual(['The custom map Other My Map isn\'t on the custom endpoint, so it wasn\'t loaded.']);
   });
 });

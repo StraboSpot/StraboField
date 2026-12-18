@@ -6,6 +6,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import {APP_DIRECTORIES} from './directories.constants';
 import {getDatasetTimestamps, selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
+import {DOWNLOAD_STEP} from '../../modules/connections/connections.constants';
 import {
   clearConflictedDatasetId,
   resetSyncState,
@@ -17,10 +18,15 @@ import {
   updatedImageFileVersions,
 } from '../../modules/connections/connections.slice';
 import {
+  addedProjectDownloadWarning,
   addedStatusMessage,
   clearedStatusMessages,
+  failedProjectDownload,
+  finishedProjectDownload,
+  finishedProjectDownloadStep,
   openedProjectLoadStatusModal,
   removedLastStatusMessage,
+  setIsProjectDownloadWaitingForSync,
   setIsProjectLoadSelectionModalVisible,
   setIsStatusMessagesModalVisible,
   setLoadingStatus,
@@ -56,7 +62,7 @@ import {getSampleMetadata, getStraboSampleFromResponse} from '../../modules/samp
 import {addedSpotsFromServer} from '../../modules/spots/spots.slice';
 import {setUserData} from '../../modules/user/userProfile.slice';
 import useUserProfile from '../../modules/user/useUserProfile';
-import {isEmpty, isEqual, toError} from '../../shared/helpers';
+import {isEmpty, isEqual, pluralize, toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {MODAL_TRANSITION_DELAY} from '../../shared/ui/modals/modal.constants';
 import {store} from '../../store/ConfigureStore';
@@ -153,7 +159,6 @@ const useDownload = () => {
   // Returns which datasets to show and which takes new Spots, for initializeDownload to set once everything has arrived
   const downloadDatasets = async (selectedProject, encodedLoginScoped) => {
     try {
-      dispatch(addedStatusMessage('Downloading Datasets...'));
       const res = await getDatasets(selectedProject.id, encodedLoginScoped);
       const datasets = res?.datasets || [];
       console.log('Datasets Response:', JSON.stringify(res));
@@ -185,12 +190,9 @@ const useDownload = () => {
       datasetsObjToSave = Object.assign({},
         ...datasets.map(item => ({[item.id]: {...item, modified_timestamp: item.modified_timestamp || Date.now()}})));
       await doGetDatasetSpots(datasets, encodedLoginScoped);
-      dispatch(removedLastStatusMessage());
-      dispatch(addedStatusMessage('Downloaded ' + spotsToSave.length + ' Spots\nDownloaded '
-        + Object.keys(datasetsObjToSave).length + ' Datasets\nFinished Downloading Datasets'));
       // The user had a target and did not choose to drop it
       if (isTargetDatasetCleared) {
-        dispatch(addedStatusMessage('The previous target dataset was removed or is turned off, so no target '
+        dispatch(addedProjectDownloadWarning('The previous target dataset was removed or is turned off, so no target '
           + 'dataset is set. Choose one to add new Spots.'));
       }
       return datasetSelection;
@@ -202,17 +204,15 @@ const useDownload = () => {
   };
 
   // A linked Sample Spot's StraboMicro and StraboExperimental data can change after it was uploaded, so fetch it
-  // fresh. A sample that can't be fetched keeps what came down with its Spot.
+  // fresh. A sample that can't be fetched keeps what came down with its Spot. Returns how many were fetched.
   const downloadLinkedSampleData = async (encodedLoginScoped) => {
     const linkedSpots = spotsToSave.filter(
       spot => spot.properties?.isSample && !isEmpty(getSampleMetadata(spot).strabosamples_id));
-    if (isEmpty(linkedSpots)) return;
-    dispatch(addedStatusMessage('Downloading Linked Sample Data...'));  // Before the user id, which may be fetched
+    if (isEmpty(linkedSpots)) return 0;
     const straboUserId = await getStraboUserId();
     if (isEmpty(straboUserId)) {
-      dispatch(removedLastStatusMessage());
-      dispatch(addedStatusMessage(`Linked Sample Data Not Downloaded\n${MISSING_STRABO_USER_ID_MESSAGE}`));
-      return;
+      dispatch(addedProjectDownloadWarning(`Linked sample data wasn't downloaded. ${MISSING_STRABO_USER_ID_MESSAGE}`));
+      return 0;
     }
     let fetchedCount = 0;
     for (const spot of linkedSpots) {
@@ -231,8 +231,12 @@ const useDownload = () => {
         console.warn(spot.properties.id + ': Error Downloading Linked Sample Data for', strabosamplesId, err);
       }
     }
-    dispatch(removedLastStatusMessage());
-    dispatch(addedStatusMessage(`Downloaded Linked Sample Data for ${fetchedCount} of ${linkedSpots.length} Samples`));
+    const failedCount = linkedSpots.length - fetchedCount;
+    if (failedCount > 0) {
+      dispatch(addedProjectDownloadWarning(
+        `Linked sample data couldn't be downloaded for ${pluralize(failedCount, 'sample')}.`));
+    }
+    return fetchedCount;
   };
 
   // Download Project Properties, for initializeDownload to save once everything has arrived. Memo images are saved to
@@ -240,16 +244,12 @@ const useDownload = () => {
   const downloadProject = async (selectedProject, encodedLoginScoped) => {
     try {
       console.log('Downloading Project Properties...');
-      dispatch(addedStatusMessage('Downloading Project Properties...'));
       const projectResponse = await getProject(selectedProject.id, encodedLoginScoped);
       // Strip before anything downstream reads it — loadCustomMaps spreads the whole map object through.
       if (!isEmpty(projectResponse.other_maps)) {
         projectResponse.other_maps = projectResponse.other_maps.map(stripMapboxToken);
       }
       console.log('Finished Downloading Project Properties.', projectResponse);
-      dispatch(removedLastStatusMessage());
-      dispatch(addedStatusMessage('Finished Downloading Project Properties'));
-      // Loaded after the message above replaces 'Downloading Project Properties...', or it would replace a map's own
       if (!isEmpty(projectResponse.other_maps)) await loadCustomMaps(projectResponse.other_maps);
       // Web shows memo images from the server and has no device storage to save them to
       if (Platform.OS !== 'web' && !isEmpty(projectResponse.reports)) {
@@ -259,8 +259,6 @@ const useDownload = () => {
     }
     catch (err) {
       console.error('Error Downloading Project Properties.', err);
-      dispatch(removedLastStatusMessage());
-      dispatch(addedStatusMessage('Error Downloading Project Properties. ' + err));
       throw err;
     }
   };
@@ -282,7 +280,6 @@ const useDownload = () => {
 
       if (!isEmpty(neededImagesIds)) {
         console.log('Downloading Needed Memo Images...');
-        dispatch(addedStatusMessage('Downloading ' + neededImagesIds.length + ' Needed Memo Images...'));
         // Check path first and if it doesn't exist, then create
         await doesDeviceDirectoryExist(APP_DIRECTORIES.IMAGES);
         for (const imageId of neededImagesIds) {
@@ -290,16 +287,13 @@ const useDownload = () => {
           if (success) imagesDownloadedCount++;
           else imagesFailedCount++;
         }
-        dispatch(removedLastStatusMessage());
-        dispatch(addedStatusMessage('Finished Downloading Memo Images'));
         if (imagesFailedCount > 0) {
-          dispatch(addedStatusMessage(imagesFailedCount + ' Memo Image' + (imagesFailedCount === 1 ? '' : 's')
-            + ' Failed To Download'));
+          dispatch(addedProjectDownloadWarning(`${pluralize(imagesFailedCount, 'memo image')} couldn't be downloaded.`));
         }
       }
     }
     catch (err) {
-      dispatch(addedStatusMessage('Error Downloading Memo Images!'));
+      dispatch(addedProjectDownloadWarning('Memo images couldn\'t be downloaded.'));
       console.warn('Error Downloading Memo Images: ' + err);
     }
   };
@@ -320,7 +314,6 @@ const useDownload = () => {
     }
     catch (err) {
       console.error(dataset.name, ':', 'Error Downloading Spots.', err);
-      dispatch(addedStatusMessage('Error Downloading Spots.' + err));
       throw err;
     }
   };
@@ -387,7 +380,8 @@ const useDownload = () => {
       if (map.source === CUSTOM_MAP_SOURCES.STRABO_MY_MAPS && !isEmpty(endpoint) && isSelected) {
         if (!await testCustomMapUrl(endpoint.replace('/db', '/strabo_mymaps_check/') + map.id)) {
           console.warn(map.id + ': My Maps map not found on the custom endpoint', map);
-          dispatch(addedStatusMessage(`Custom Map Not Loaded: ${map.title || map.id}`));
+          dispatch(addedProjectDownloadWarning(
+            `The custom map ${map.title || map.id} isn't on the custom endpoint, so it wasn't loaded.`));
           return;
         }
         providerInfo = {...providerInfo, url: [endpoint.replace('/db', '/geotiff/tiles/')]};
@@ -550,30 +544,29 @@ const useDownload = () => {
       if (setIsProjectLoadSelectionModalVisible) dispatch(setIsProjectLoadSelectionModalVisible(false));
       const projectName = selectedProject.name || selectedProject?.description?.project_name || 'Unknown';
       dispatch(setStatusMessageModalTitle(projectName));
-      dispatch(clearedStatusMessages());
       // A native modal is animating out right now — either the project-load modal (dismissed just above) or the
       // overwrite-confirm modal (closed before this ran). On iOS, presenting the status modal in the same beat runs a
       // native present and dismiss at once and trips UIViewControllerHierarchyInconsistency (Sentry STRABOSPOT-2-6JN).
       // Let it finish dismissing first.
       if (Platform.OS === 'ios') await new Promise(resolve => setTimeout(resolve, MODAL_TRANSITION_DELAY));
       // Saved before the status modal opens, so a failure's question never shows over it
-      const {hasFailed, hasSaved} = await autoSaveNow();
+      const {hasFailed} = await autoSaveNow();
       if (hasFailed && !await confirmDownloadWithoutBackup()) return false;
-      dispatch(openedProjectLoadStatusModal());
-      if (hasSaved) dispatch(addedStatusMessage('Saved a backup of the current project to the device.'));
-      if (hasFailed) dispatch(addedStatusMessage('Could not save a backup of the current project to the device.'));
-      // isDownloadInFlight already keeps a new sync from starting, so only one already running is waited out. The
-      // message stays: the sync can add its own meanwhile, so the last one is not necessarily this one.
+      dispatch(openedProjectLoadStatusModal({isDownload: true}));
+      // A backup that couldn't be saved first is the one thing about it worth saying
+      if (hasFailed) dispatch(addedProjectDownloadWarning('Could not save a backup of the current project to the device.'));
+      // isDownloadInFlight already keeps a new sync from starting, so only one already running is waited out
       if (store.getState().connections.isAutoSyncing) {
-        dispatch(addedStatusMessage('Waiting for the sync with the server to finish...'));
+        dispatch(setIsProjectDownloadWaitingForSync(true));
         await waitForAutoSyncToFinish();
+        dispatch(setIsProjectDownloadWaitingForSync(false));
       }
-      dispatch(addedStatusMessage(`Downloading Project: ${projectName}`));
       const projectResponse = await downloadProject(selectedProject, encodedLoginScoped);
+      dispatch(finishedProjectDownloadStep(DOWNLOAD_STEP.PROJECT));
       const datasetSelection = await downloadDatasets(selectedProject, encodedLoginScoped);
-      await downloadLinkedSampleData(encodedLoginScoped);
+      const linkedSampleCount = await downloadLinkedSampleData(encodedLoginScoped);
+      dispatch(finishedProjectDownloadStep(DOWNLOAD_STEP.DATASETS));
       console.log('Download Complete! Spots Downloaded!');
-      dispatch(addedStatusMessage('------------------'));
       // A download of the open project replaces this device's copy, its image files included: each one other than the
       // server's version is thrown away for the server's, as keeping the server's copy over a conflict does
       const imagesBefore = project.id === selectedProject.id ? getImagesOf(Object.values(spots), project.reports) : [];
@@ -600,12 +593,17 @@ const useDownload = () => {
       dispatch(setActiveDatasetsMultiple(datasetSelection.activeDatasetIds));
       dispatch(setTargetDataset(datasetSelection.targetDatasetId));
       dispatch(addedCustomMapsFromBackup(customMapsToSave));
-      dispatch(addedStatusMessage('Complete!'));
+      dispatch(finishedProjectDownload({
+        datasetCount: Object.keys(datasetsObjToSave).length,
+        linkedSampleCount: linkedSampleCount,
+        memoImageCount: imagesDownloadedCount,
+        spotCount: spotsToSave.length,
+      }));
       return true;
     }
     catch (err) {
       console.error('Error Initializing Download.', err);
-      dispatch(addedStatusMessage(`Download Failed!\n\n${err}`));
+      dispatch(failedProjectDownload(toError(err).message));
       throw err;
     }
     finally {

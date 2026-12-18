@@ -35,3 +35,13 @@ export const SYNC_STEP = {
   IMAGES: 'images',
   BRING_IN: 'bringIn',
 };
+
+// Which way a row of a sync's or a download's summary went
+export const TRANSFER_DIRECTION = {RECEIVED: 'received', SENT: 'sent'};
+
+// The steps of a project download, each said to be done (finishedProjectDownloadStep) as it ends: getting the project,
+// then its datasets and Spots
+export const DOWNLOAD_STEP = {
+  PROJECT: 'project',
+  DATASETS: 'datasets',
+};
