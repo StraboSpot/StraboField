@@ -142,7 +142,7 @@ it('deletes a dataset after moving its samples to the dataset of their parent fi
 // The server deletes the dataset only when asked, and the sync asks once its moves out of it have gone up
 it('keeps the dataset\'s delete to go up', async () => {
   const {state} = await deleteDataset(13, []);
-  expect(state.project.deletedDatasetIdsToUpload).toEqual([13]);
+  expect(state.project.deletedDatasetsToUpload.map(({datasetId}) => datasetId)).toEqual([13]);
   expect(state.project.movedSpotsToUpload.map(move => move.datasetId)).toEqual([12]);
 });
 

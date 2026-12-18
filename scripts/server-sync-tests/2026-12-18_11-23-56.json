@@ -1,0 +1,39 @@
+{
+  "ranAt": "2026-12-18T18:23:56.578Z",
+  "testsRun": [
+    "15",
+    "27"
+  ],
+  "results": {
+    "15": {
+      "result": {
+        "modifiedOnServer": true,
+        "datasetExistsAgain": true,
+        "stillInProject": false
+      },
+      "title": "A deleted dataset sent again from a device that has an older copy"
+    },
+    "27": {
+      "result": {
+        "inUrl": {
+          "status": 204,
+          "datasetGet": {
+            "status": 404,
+            "body": "{\"Error\":\"Dataset 17976181866143 not found.\"}"
+          },
+          "olderCopyCameBack": true
+        },
+        "inBody": {
+          "status": 204,
+          "datasetGet": {
+            "status": 404,
+            "body": "{\"Error\":\"Dataset 17976181871744 not found.\"}"
+          },
+          "olderCopyCameBack": true
+        },
+        "projectTimestampAfterDeletes": "original"
+      },
+      "title": "DELETE /dataset with the time of the delete sent, in the URL or in a body"
+    }
+  }
+}

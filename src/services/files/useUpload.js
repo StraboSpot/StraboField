@@ -348,8 +348,8 @@ const useUpload = () => {
     const {connections, project: {datasets: localDatasets}} = liveState;
     const livePendingIds = selectPendingUploadDatasetIds(liveState);
     const baseTimestamps = connections.lastSyncedDatasetTimestamps;
-    const {deletedDatasetIdsToUpload, deletedSpotsToUpload, expectedServerTimestamps, movedSpotsToUpload} = liveState.project;
-    const isDeletedHere = id => deletedDatasetIdsToUpload.some(deletedId => isSameId(deletedId, id));
+    const {deletedDatasetsToUpload, deletedSpotsToUpload, expectedServerTimestamps, movedSpotsToUpload} = liveState.project;
+    const isDeletedHere = id => deletedDatasetsToUpload.some(({datasetId}) => isSameId(datasetId, id));
     // Whether the project's record holds a Spot of the dataset changed here that the server may not have. A copy opened
     // from the device can have one while the dataset's own timestamp is the server's, as when the Spot was left in
     // conflict while the dataset's other Spots synced.
@@ -393,8 +393,8 @@ const useUpload = () => {
     if (!isEmpty(checkedBaseTimestamps)) dispatch(setLastSyncedDatasetTimestamps(checkedBaseTimestamps));
     // A dataset deleted here that the server doesn't have, never uploaded or deleted there too, has no delete to send
     const serverHasDataset = id => serverDatasets.some(serverDataset => isSameId(serverDataset.id, id));
-    deletedDatasetIdsToUpload.filter(id => !serverHasDataset(id))
-      .forEach(id => dispatch(removedDatasetDeleteUploaded(id)));
+    deletedDatasetsToUpload.filter(({datasetId}) => !serverHasDataset(datasetId))
+      .forEach(({datasetId}) => dispatch(removedDatasetDeleteUploaded(datasetId)));
     // Edited here since it was last synced, and no longer on the server, so deleted there: a conflict too, or uploading
     // the edit would put it back without asking. One never synced (no base) is new here instead, and one the server
     // has no project for leaves nothing to tell from.
@@ -483,9 +483,9 @@ const useUpload = () => {
   // classifyServerDatasets leaves only those the server still has.
   const uploadDatasetDeletes = async () => {
     const projectId = store.getState().project.project?.id;
-    for (const datasetId of store.getState().project.deletedDatasetIdsToUpload) {
+    for (const {datasetId, deletedTimestamp} of store.getState().project.deletedDatasetsToUpload) {
       if (!isProjectStillOpen(projectId)) return;
-      await deleteDataset(datasetId);
+      await deleteDataset(datasetId, deletedTimestamp);
       dispatch(removedDatasetDeleteUploaded(datasetId));
     }
   };

@@ -709,6 +709,34 @@ const tests = {
         await request('DELETE', `/image/${imageId}`);
       }
     })],
+
+  // Whether the app could tell the server when a dataset was deleted, so a copy last edited before then can be refused
+  27: ['DELETE /dataset with the time of the delete sent, in the URL or in a body', () => runOnThrowawayProject(2,
+    async ({datasetIds: [inUrlId, inBodyId], original, projectId}) => {
+      const deleted = Date.now();
+      const named = {deleted, original};
+      const describeDelete = async (datasetId, res) => ({
+        status: res.status,
+        body: res.json === undefined ? undefined : String(JSON.stringify(res.json)).slice(0, 200),
+        datasetGet: await request('GET', `/dataset/${datasetId}`).then(get => ({status: get.status,
+          body: get.json === undefined ? undefined : String(JSON.stringify(get.json)).slice(0, 200)})),
+      });
+      const inUrl = await describeDelete(inUrlId,
+        await request('DELETE', `/dataset/${inUrlId}?modified_timestamp=${deleted}`));
+      const inBody = await describeDelete(inBodyId,
+        await request('DELETE', `/dataset/${inBodyId}`, {modified_timestamp: deleted}));
+      const projectTimestamp = nameTimestamp((await getProject(projectId))?.modified_timestamp, named);
+      // Copies last edited before the delete, as from a device that hadn't seen it: refused only if the time was used
+      const olderCameBack = async (datasetId) => {
+        await request('POST', '/dataset', makeDataset(datasetId, original + 1000, 'older copy'));
+        return (await request('GET', `/dataset/${datasetId}`)).status === 200;
+      };
+      return {
+        inUrl: {...inUrl, olderCopyCameBack: await olderCameBack(inUrlId)},
+        inBody: {...inBody, olderCopyCameBack: await olderCameBack(inBodyId)},
+        projectTimestampAfterDeletes: projectTimestamp,
+      };
+    })],
 };
 
 const main = async () => {

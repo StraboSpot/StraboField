@@ -50,8 +50,10 @@ const useServerRequests = () => {
 
   const deleteAccount = login => deleteRequest(`${baseUrl}${STRABO_APIS.ACCOUNT}`, basicAuth(login));
 
-  // Deletes its Spots with it, recording no deletion for them (server sync test 25)
-  const deleteDataset = datasetId => deleteRequest(`${baseUrl}/dataset/${datasetId}`, basicAuth());
+  // Deletes its Spots with it, recording no deletion for them (server sync test 25). Sends when it was deleted on the
+  // device, so the server can turn down a copy last edited before then; the server ignores it so far (test 27).
+  const deleteDataset = (datasetId, deletedTimestamp) => deleteRequest(
+    `${baseUrl}/dataset/${datasetId}?modified_timestamp=${deletedTimestamp}`, basicAuth());
 
   // Records the delete, so an older copy of the Spot sent later is turned down rather than bringing it back, and
   // accepts a Spot the server never had. DELETE /feature does neither. Takes {spotId, project, datasets}, and sets the

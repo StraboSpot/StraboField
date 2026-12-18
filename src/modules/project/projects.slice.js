@@ -82,9 +82,10 @@ const initialProjectState = {
   addTagToSelectedSpot: false,
   backupFileName: '',
   datasets: {},
-  // The ids of the datasets deleted since the last upload. The server deletes a dataset only when asked to, and an
-  // upload sends only the datasets there are.
-  deletedDatasetIdsToUpload: [],
+  // The datasets deleted since the last upload, each with when it was deleted here. The server deletes a dataset only
+  // when asked to, and an upload sends only the datasets there are. The time goes up with the delete, as one made
+  // offline can be sent days later. [{datasetId, deletedTimestamp}]
+  deletedDatasetsToUpload: [],
   // Spots deleted since the last upload, each with the dataset it was in, and Spots moved to another dataset, each with
   // the dataset moved to. An upload sends only the Spots there are, so it would leave a deleted Spot on the server and a
   // moved one in both datasets.
@@ -112,7 +113,7 @@ const initialProjectState = {
 
 // Opening a save from the device restores these. projects.slice.test.js lists the fields it leaves out, and why.
 export const PROJECT_STATE_RESTORED_ON_OPEN = [
-  'deletedDatasetIdsToUpload', 'deletedSpotsToUpload', 'expectedServerTimestamps', 'movedSpotsToUpload',
+  'deletedDatasetsToUpload', 'deletedSpotsToUpload', 'expectedServerTimestamps', 'movedSpotsToUpload',
   'readOnlyDatasetsIds', 'sampleSpotIdsToUpload'];
 
 // The changes waiting to upload, with the ones for the dataset given left out: its deletes and moves, and the Spots it
@@ -146,7 +147,8 @@ const projectSlice = createSlice({
       const previousSpotIds = state.datasets[action.payload.id]?.spotIds;
       state.datasets = {...state.datasets, [action.payload.id]: action.payload};
       removeSpotChangesForDataset(state, action.payload.id, previousSpotIds);
-      state.deletedDatasetIdsToUpload = state.deletedDatasetIdsToUpload.filter(id => !isSameId(id, action.payload.id));
+      state.deletedDatasetsToUpload = state.deletedDatasetsToUpload.filter(
+        ({datasetId}) => !isSameId(datasetId, action.payload.id));
     },
     addedDatasets(state, action) {
       state.datasets = action.payload;
@@ -230,8 +232,8 @@ const projectSlice = createSlice({
       state.activeDatasetsIds = state.activeDatasetsIds.filter(
         activeDatasetId => !isSameId(activeDatasetId, action.payload));
       removeSpotChangesForDataset(state, action.payload, deletedDataset?.spotIds);
-      if (deletedDataset && !state.deletedDatasetIdsToUpload.some(id => isSameId(id, action.payload))) {
-        state.deletedDatasetIdsToUpload.push(deletedDataset.id);
+      if (deletedDataset && !state.deletedDatasetsToUpload.some(({datasetId}) => isSameId(datasetId, action.payload))) {
+        state.deletedDatasetsToUpload.push({datasetId: deletedDataset.id, deletedTimestamp: Date.now()});
       }
     },
     deletedSpotIdFromDataset(state, action) {
@@ -365,7 +367,8 @@ const projectSlice = createSlice({
     },
     // The server has deleted the dataset too
     removedDatasetDeleteUploaded(state, action) {
-      state.deletedDatasetIdsToUpload = state.deletedDatasetIdsToUpload.filter(id => !isSameId(id, action.payload));
+      state.deletedDatasetsToUpload = state.deletedDatasetsToUpload.filter(
+        ({datasetId}) => !isSameId(datasetId, action.payload));
     },
     // The server has these Spots as they are here now
     removedExpectedServerSpotTimestamps(state, action) {

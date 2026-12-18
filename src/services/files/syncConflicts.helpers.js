@@ -41,7 +41,7 @@ export const hasChangesToSend = (state) => {
   const {conflictedDatasetIds, isProjectSyncNeeded} = state.connections;
   if (selectIsProjectKeptOnDevice(state)) return false;
   const isConflicted = id => conflictedDatasetIds.some(conflictedId => String(conflictedId) === String(id));
-  return isProjectSyncNeeded || state.project.deletedDatasetIdsToUpload.length > 0
+  return isProjectSyncNeeded || state.project.deletedDatasetsToUpload.length > 0
     || selectPendingUploadDatasetIds(state).some(id => !isConflicted(id));
 };
 

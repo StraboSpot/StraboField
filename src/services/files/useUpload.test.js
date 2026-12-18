@@ -288,13 +288,15 @@ describe('a dataset deleted here', () => {
     });
   };
 
+  // Sent with when it was deleted here, however long before the sync that was
   it('is deleted on the server, and not brought back down', async () => {
     changedOnServer(13);
     const {getHook, store} = renderHook();
     store.dispatch(deletedDataset(13));
+    const [{deletedTimestamp}] = store.getState().project.deletedDatasetsToUpload;
     await checkThenSendDeletes(getHook);
-    expect(mockServer.deleteDataset).toHaveBeenCalledWith(13);
-    expect(store.getState().project.deletedDatasetIdsToUpload).toEqual([]);
+    expect(mockServer.deleteDataset).toHaveBeenCalledWith(13, deletedTimestamp);
+    expect(store.getState().project.deletedDatasetsToUpload).toEqual([]);
     expect(store.getState().project.datasets[13]).toBeUndefined();
   });
 
@@ -305,7 +307,7 @@ describe('a dataset deleted here', () => {
     store.dispatch(deletedDataset(13));
     await checkThenSendDeletes(getHook);
     expect(mockServer.deleteDataset).not.toHaveBeenCalled();
-    expect(store.getState().project.deletedDatasetIdsToUpload).toEqual([]);
+    expect(store.getState().project.deletedDatasetsToUpload).toEqual([]);
   });
 
   it('keeps the delete to send again when the server can\'t be reached', async () => {
@@ -316,7 +318,7 @@ describe('a dataset deleted here', () => {
       await getHook().classifyServerDatasets();
       await expect(getHook().uploadDatasetDeletes()).rejects.toBeDefined();
     });
-    expect(store.getState().project.deletedDatasetIdsToUpload).toEqual([13]);
+    expect(store.getState().project.deletedDatasetsToUpload.map(({datasetId}) => datasetId)).toEqual([13]);
   });
 });
 
@@ -430,7 +432,7 @@ describe('a dataset opened from the device and not yet checked', () => {
     const {conflictIds, pullIds, store} = await checkOpened(openedStore => openedStore.dispatch(deletedDataset(13)));
     expect(conflictIds).toEqual([]);
     expect(pullIds).toEqual([]);
-    expect(store.getState().project.deletedDatasetIdsToUpload).toEqual([13]);
+    expect(store.getState().project.deletedDatasetsToUpload.map(({datasetId}) => datasetId)).toEqual([13]);
   });
 
   // The save's record says Spot 1 changed here since the server had it at 3. The dataset's own timestamp can still be
