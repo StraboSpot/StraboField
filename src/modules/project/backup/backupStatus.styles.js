@@ -1,6 +1,11 @@
 import {StyleSheet} from 'react-native';
 
-import {SMALL_SCREEN, SECONDARY_BACKGROUND_COLOR} from '../../../shared/styles.constants';
+import {
+  PRIMARY_ACCENT_COLOR,
+  SECONDARY_BACKGROUND_COLOR,
+  SMALL_SCREEN,
+  SMALL_TEXT_SIZE,
+} from '../../../shared/styles.constants';
 
 const backupStatusStyles = StyleSheet.create({
   backupStatusContainer: {
@@ -9,6 +14,11 @@ const backupStatusStyles = StyleSheet.create({
     flexDirection: 'row',
     gap: SMALL_SCREEN ? 0 : 4,
     paddingEnd: SMALL_SCREEN ? 0 : 5,
+  },
+  imageUploadProgressText: {
+    color: PRIMARY_ACCENT_COLOR,
+    fontSize: SMALL_TEXT_SIZE,
+    paddingEnd: 5,
   },
   saveAlertIconContainer: {
     alignItems: 'center',

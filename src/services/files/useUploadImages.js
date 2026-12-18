@@ -1,10 +1,14 @@
-import {useState} from 'react';
-
 import {useDispatch, useSelector} from 'react-redux';
 
 import {APP_DIRECTORIES} from './directories.constants';
 import {getImageIds, getImageIdsToUpload} from './files.helpers';
-import {setTransferringImages, updatedProjectTransferProgress} from '../../modules/connections/connections.slice';
+import {
+  endedImageUpload,
+  finishedImageUpload,
+  setTransferringImages,
+  startedImageUpload,
+  updatedImageUploadPercent,
+} from '../../modules/connections/connections.slice';
 import {addedStatusMessage, clearedStatusMessages, setIsProgressModalVisible} from '../../modules/home/home.slice';
 import {getLocalImageURI} from '../../modules/images/imageURIs.helpers';
 import useImages from '../../modules/images/useImages';
@@ -23,20 +27,16 @@ const useUploadImages = () => {
   const spots = useSelector(state => state.spot.spots);
   const user = useSelector(state => state.user);
 
-  const {deleteTempImagesFolder, doesDeviceDirExist} = useDevice();
+  const {deleteTempImagesFolder, doesDeviceDirExist, getSizeOnDevice} = useDevice();
   const {getAllImages} = useImages();
   const {resizeImageForUpload} = useImageSize();
   const {getProjectImages, uploadImage, verifyImagesExistence} = useServerRequests();
 
-  /* Local State */
-
-  const [currentImageStatus, setCurrentImageStatus] = useState({success: 0, failed: 0});
-  const [totalImages, setTotalImages] = useState(0);
-
   /* Internal Functions */
 
-  // The server keeps modified_timestamp as sent, so it is when the image last changed, not when it was uploaded
-  const doUploadImage = async (imageId, imageUri, modifiedTimestamp, isProfileImage) => {
+  // The server keeps modified_timestamp as sent, so it is when the image last changed, not when it was uploaded.
+  // onProgress, if given, hears how far along the file is, from 0 to 1.
+  const doUploadImage = async (imageId, imageUri, modifiedTimestamp, isProfileImage, onProgress) => {
     try {
       console.log(': Uploading Image', imageId, '...');
 
@@ -44,10 +44,9 @@ const useUploadImages = () => {
       formdata.append('image_file', {uri: imageUri, name: 'image.jpg', type: 'image/jpeg'});
       formdata.append('id', imageId);
       formdata.append('modified_timestamp', modifiedTimestamp);
-      const res = await uploadImage(formdata, isProfileImage);
+      const res = await uploadImage(formdata, isProfileImage, onProgress);
       console.log('Image Upload Res', res);
       console.log(': Finished Uploading Image', imageId);
-      dispatch(updatedProjectTransferProgress(0));
     }
     catch (err) {
       throw new Error(`Error uploading image ${imageId}: ${toError(err).message}`);
@@ -82,39 +81,67 @@ const useUploadImages = () => {
     return [...imageIdsToUpload, ...missingImageIds];
   };
 
+  // The percent of the whole batch gone up, by bytes, kept to whole steps, as the upload reports far more often than
+  // that shows
+  const reportBatchPercent = (totalBytes) => {
+    let lastPercent = 0;
+    return (bytesSent) => {
+      const percent = totalBytes > 0 ? Math.min(100, Math.floor(bytesSent / totalBytes * 100)) : 0;
+      if (percent === lastPercent) return;
+      lastPercent = percent;
+      dispatch(updatedImageUploadPercent(percent));
+    };
+  };
+
+  // Their progress is in the connections slice, so whatever shows it sees the same upload, the Sync button's or auto
+  // sync's. Each is resized first, so the bytes of the whole batch are known before any goes up, and the percent is of
+  // those bytes. One that fails counts as done, so the batch still ends at 100%.
   const uploadImages = async (imagesToUpload) => {
+    if (imagesToUpload.length === 0) {
+      await deleteTempImagesFolder();
+      dispatch(setIsProgressModalVisible(false));
+      return;
+    }
     let imagesUploadedCount = 0;
     let imagesUploadFailedCount = 0;
-
-    // Start uploading image by getting the image file, downsizing the image and then uploading
-    const startUploadingImage = async (imageProps) => {
-      try {
-        // const imageURI = await getImageFile(imageProps.id);
-        const resizedImage = await resizeImageForUpload(imageProps);
-        // An image never redrawn has no modified_timestamp, and its id says when it was made
-        const modifiedTimestamp = imageProps.modified_timestamp ?? getTimestampFromId(imageProps.id);
-        await doUploadImage(imageProps.id, resizedImage.uri, modifiedTimestamp);
-        imagesUploadedCount++;
-      }
-      catch (err) {
-        console.error(`Failed to upload image ${imageProps.id}`, err);
-        imagesUploadFailedCount++;
-      }
-
-      setCurrentImageStatus({success: imagesUploadedCount, failed: imagesUploadFailedCount});
-
-      if (imagesUploadedCount + imagesUploadFailedCount < imagesToUpload.length) {
-        await startUploadingImage(imagesToUpload[imagesUploadedCount + imagesUploadFailedCount]);
-      }
+    const recordFailure = (imageId, err) => {
+      console.error(`Failed to upload image ${imageId}`, err);
+      imagesUploadFailedCount++;
+      dispatch(finishedImageUpload(false));
     };
 
-    if (imagesToUpload.length > 0) {
-      setTotalImages(imagesToUpload.length);
-      await startUploadingImage(imagesToUpload[0]);
-      return ({success: imagesUploadedCount, failed: imagesUploadFailedCount});
+    dispatch(startedImageUpload(imagesToUpload.length));
+    const preparedImages = [];
+    for (const imageProps of imagesToUpload) {
+      try {
+        const resizedImage = await resizeImageForUpload(imageProps);
+        const size = await getSizeOnDevice(resizedImage.uri.split('?')[0].replace('file://', ''));
+        preparedImages.push({imageProps, size, uri: resizedImage.uri});
+      }
+      catch (err) {
+        recordFailure(imageProps.id, err);
+      }
     }
-    await deleteTempImagesFolder();
-    dispatch(setIsProgressModalVisible(false));
+
+    const totalBytes = preparedImages.reduce((total, {size}) => total + size, 0);
+    const reportBytesSent = reportBatchPercent(totalBytes);
+    let bytesDone = 0;
+    for (const {imageProps, size, uri} of preparedImages) {
+      try {
+        // An image never redrawn has no modified_timestamp, and its id says when it was made
+        const modifiedTimestamp = imageProps.modified_timestamp ?? getTimestampFromId(imageProps.id);
+        await doUploadImage(imageProps.id, uri, modifiedTimestamp, false,
+          fraction => reportBytesSent(bytesDone + fraction * size));
+        imagesUploadedCount++;
+        dispatch(finishedImageUpload(true));
+      }
+      catch (err) {
+        recordFailure(imageProps.id, err);
+      }
+      bytesDone += size;
+      reportBytesSent(bytesDone);
+    }
+    return ({success: imagesUploadedCount, failed: imagesUploadFailedCount});
   };
 
   const verifyImageExistsOnDevice = async (neededImageIds, imagesFound) => {
@@ -181,11 +208,8 @@ const useUploadImages = () => {
     finally {
       // Always clear so the status indicator can't stay stuck "transferring" for any caller.
       dispatch(setTransferringImages(false));
+      dispatch(endedImageUpload());
     }
-  };
-
-  const resetImageUploadState = () => {
-    setCurrentImageStatus({success: 0, failed: 0});
   };
 
   const uploadProfileImage = async () => {
@@ -205,10 +229,7 @@ const useUploadImages = () => {
   };
 
   return {
-    currentImageStatus,
     initializeImageUpload,
-    resetImageUploadState,
-    totalImages,
     uploadProfileImage,
   };
 };

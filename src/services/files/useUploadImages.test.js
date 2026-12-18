@@ -20,7 +20,11 @@ let mockStore;
 
 jest.mock('../network/useServerRequests', () => () => mockServer);
 jest.mock('../../store/ConfigureStore', () => ({store: {getState: () => mockStore.getState()}}));
-jest.mock('../device/useDevice', () => () => ({deleteTempImagesFolder: async () => {}, doesDeviceDirExist: async () => true}));
+jest.mock('../device/useDevice', () => () => ({
+  deleteTempImagesFolder: async () => {},
+  doesDeviceDirExist: async () => true,
+  getSizeOnDevice: async () => 1000,
+}));
 jest.mock('../../modules/images/useImages', () => () => ({getAllImages: () => [PHOTO, SKETCH]}));
 jest.mock('../../modules/images/useImageSize', () => () => ({resizeImageForUpload: async image => image}));
 
@@ -176,5 +180,41 @@ it('logs which image failed to upload, and why', async () => {
   expect(await uploadImages(renderHook())).toEqual({failed: 2, success: 0});
   const logs = consoleError.mock.calls.map(args => args.map(arg => arg?.message ?? String(arg)).join(' '));
   expect(logs).toContainEqual(expect.stringMatching(new RegExp(`Failed to upload image ${PHOTO.id}.*Server unavailable`)));
+  consoleError.mockRestore();
+});
+
+// Kept in the store, so the sync modal and the status bar show the same upload whichever sync sent it
+it('reports the percent of the whole batch\'s bytes as they go up, then clears the progress', async () => {
+  const getHook = renderHook();
+  const seen = [];
+  mockServer.uploadImage.mockImplementation(async (formData, isProfileImage, onProgress) => {
+    [0.004, 0.5, 0.501, 1].forEach((fraction) => {
+      onProgress(fraction);
+      seen.push({...mockStore.getState().connections.imageUploadProgress});
+    });
+    return '{}';
+  });
+  await uploadImages(getHook);
+  // Two images of 1000 bytes each, so the first is the batch's first half. Only a new whole percent is reported.
+  expect(seen.map(({percent, success, total}) => [success, total, percent])).toEqual([
+    [0, 2, 0], [0, 2, 25], [0, 2, 25], [0, 2, 50],
+    [1, 2, 50], [1, 2, 75], [1, 2, 75], [1, 2, 100],
+  ]);
+  expect(mockStore.getState().connections.imageUploadProgress).toBeNull();
+});
+
+// One that fails counts as done, so the batch still ends complete
+it('counts the bytes of an image that failed as done', async () => {
+  const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const getHook = renderHook();
+  const percents = [];
+  mockServer.uploadImage.mockImplementationOnce(async () => {
+    throw new Error('Server unavailable');
+  }).mockImplementationOnce(async () => {
+    percents.push(mockStore.getState().connections.imageUploadProgress.percent);
+    return '{}';
+  });
+  expect(await uploadImages(getHook)).toEqual({failed: 1, success: 1});
+  expect(percents).toEqual([50]);
   consoleError.mockRestore();
 });

@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, Easing, Platform, TouchableOpacity, View} from 'react-native';
+import {Animated, Easing, Platform, Text, TouchableOpacity, View} from 'react-native';
 
 import {Icon} from '@rn-vui/base';
 import {useSelector} from 'react-redux';
@@ -10,6 +10,7 @@ import BackupStatusModal from './BackupStatusModal';
 import {selectConflictCount, selectIsUploadPending} from '../../../services/files/syncConflicts.helpers';
 import * as themes from '../../../shared/styles.constants';
 import homeStyles from '../../home/home.styles';
+import {getImageUploadProgressText} from '../sync/ImageUploadProgress';
 import SyncConflictModal from '../sync/SyncConflictModal';
 import SyncModal from '../sync/SyncModal';
 import useSyncModal from '../sync/useSyncModal';
@@ -54,6 +55,7 @@ const BackupStatusIcons = () => {
   /* Data Hooks */
 
   const conflictCount = useSelector(selectConflictCount);
+  const imageUploadProgress = useSelector(state => state.connections.imageUploadProgress);
   const isAutoSaving = useSelector(state => state.connections.isAutoSaving);
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
   const isLocalSaveNeeded = useSelector(state => state.connections.isLocalSaveNeeded);
@@ -153,6 +155,13 @@ const BackupStatusIcons = () => {
                 type={ICON_TYPE}
               />
             </Animated.View>
+          )}
+          {/* How much of a sync's images have gone up, so it shows without opening anything. A phone has room for the
+           percent only. */}
+          {imageUploadProgress && (
+            <Text style={backupStatusStyles.imageUploadProgressText}>
+              {themes.SMALL_SCREEN ? `${imageUploadProgress.percent}%` : getImageUploadProgressText(imageUploadProgress)}
+            </Text>
           )}
         </View>
       </TouchableOpacity>

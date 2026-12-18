@@ -22,6 +22,7 @@ import SectionDivider from '../../../shared/ui/SectionDivider';
 import {requestedSyncNow, setNextAutoSaveTime} from '../../connections/connections.slice';
 import {setIsSyncConflictModalVisible} from '../../home/home.slice';
 import AutoSyncCountdown from '../sync/AutoSyncCountdown';
+import ImageUploadProgress from '../sync/ImageUploadProgress';
 import syncConflictStyles from '../sync/syncConflict.styles';
 
 // onSyncNow, given this modal's onClose, closes it and opens the sync modal (useSyncModal's startSyncFromStatusModal)
@@ -35,6 +36,7 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
   const datasets = useSelector(state => state.project.datasets);
   const isAutoSaving = useSelector(state => state.connections.isAutoSaving);
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
+  const isImageUploading = useSelector(state => !!state.connections.imageUploadProgress);
   const isLocalSaveNeeded = useSelector(state => state.connections.isLocalSaveNeeded);
   const isOnline = useSelector(state => state.connections.isOnline?.isConnected);
   const isPendingImagesChanges = useSelector(state => state.connections.isPendingImagesChanges);
@@ -190,7 +192,13 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
             {'Dataset: ' + name}
           </Text>
         ))}
-        {isSyncPending ? (!isWeb && (
+        {/* An auto sync's images show as they go up, as the Sync button's do in the sync modal */}
+        {isImageUploading ? (
+          <View style={{paddingHorizontal: 10, paddingVertical: 8}}>
+            <Text style={[commonStyles.listItemTitle, {paddingBottom: 4}]}>{'Images: Uploading'}</Text>
+            <ImageUploadProgress/>
+          </View>
+        ) : isSyncPending ? (!isWeb && (
           <Text style={[commonStyles.listItemTitle, {paddingHorizontal: 10, paddingVertical: 8}]}>
             {'Images: ' + (isImagesPending ? 'Pending upload' + (isWifiOnlyForImages ? ' (Wi-Fi only)' : '')
               : 'None pending upload')}

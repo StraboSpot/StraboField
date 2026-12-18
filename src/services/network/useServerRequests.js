@@ -1,6 +1,6 @@
 import {Linking, Platform} from 'react-native';
 
-import {useDispatch, useSelector} from 'react-redux';
+import {useSelector} from 'react-redux';
 
 import {
   deleteRequest,
@@ -12,7 +12,6 @@ import {
 } from './serverRequests.helpers';
 import {MACROSTRAT_PATHS, MICRO_PATHS, SAMPLES_PATHS, STRABO_APIS} from './urls.constants';
 import {userAgent} from './userAgent.constants';
-import {updatedProjectTransferProgress} from '../../modules/connections/connections.slice';
 import {MISSING_STRABO_USER_ID_MESSAGE} from '../../modules/samples/samples.constants';
 import {toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
@@ -22,7 +21,6 @@ const ROCKD_IMAGE_TIMEOUT = 300000;
 const useServerRequests = () => {
   /* Data Hooks */
 
-  const dispatch = useDispatch();
   const {encoded_login} = useSelector(state => state.user);
   const {endpoint, isSelected} = useSelector(state => state.connections.databaseEndpoint);
 
@@ -235,12 +233,12 @@ const useServerRequests = () => {
   const updateProjectDatasetsSpots = body =>
     postRequest(`${baseUrl}/projectdatasetsspots`, body, basicAuth(), {}, 300000);
 
-  const uploadImage = (formdata, isProfileImage) => {
+  // onProgress, if given, is called with how much of the file has gone up, from 0 to 1, as it goes
+  const uploadImage = (formdata, isProfileImage, onProgress) => {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.upload.addEventListener('progress', (event) => {
-        console.log(`UPLOAD IS ${Math.floor((event.loaded / event.total) * 100)}% DONE!`);
-        dispatch(updatedProjectTransferProgress(event.loaded / event.total));
+        if (event.total > 0) onProgress?.(event.loaded / event.total);
       });
       xhr.addEventListener('load', () => xhr.status === 404 ? reject(false) : resolve(xhr.response));
       xhr.addEventListener('error', (err) => {

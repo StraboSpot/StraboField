@@ -22,8 +22,8 @@ import useDownload from '../files/useDownload';
 import useUpload from '../files/useUpload';
 import useUploadImages from '../files/useUploadImages';
 
-// One sync with the server, the same whether auto sync, Sync Now or the Sync button starts it. The progress of its
-// uploads is this hook's own, so a page showing it calls this hook for both.
+// One sync with the server, the same whether auto sync, Sync Now or the Sync button starts it. The progress of its image
+// upload is in the connections slice (imageUploadProgress), so any page can show it whichever started the sync.
 const useSync = () => {
   /* Data Hooks */
 
@@ -38,7 +38,7 @@ const useSync = () => {
     uploadDatasetsByIds,
     uploadProject,
   } = useUpload();
-  const {currentImageStatus, initializeImageUpload, resetImageUploadState, totalImages} = useUploadImages();
+  const {initializeImageUpload} = useUploadImages();
 
   /* Internal Functions */
 
@@ -187,11 +187,8 @@ const useSync = () => {
 
   return {
     backupStatusMessage,
-    currentImageStatus,
-    resetImageUploadState,
     syncProject,
     syncProjectNow,
-    totalImages,
   };
 };
 

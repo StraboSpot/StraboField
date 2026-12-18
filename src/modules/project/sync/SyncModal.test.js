@@ -7,7 +7,12 @@ import ReactTestRenderer from 'react-test-renderer';
 
 import SyncModal from './SyncModal';
 import {SYNC_STATUS, SYNC_STEP} from '../../connections/connections.constants';
-import connectionsReducer, {setConflictedSpotsOfDataset} from '../../connections/connections.slice';
+import connectionsReducer, {
+  finishedImageUpload,
+  setConflictedSpotsOfDataset,
+  startedImageUpload,
+  updatedImageUploadPercent,
+} from '../../connections/connections.slice';
 import homeReducer from '../../home/home.slice';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from '../backup/backup.constants';
 import projectReducer from '../projects.slice';
@@ -17,10 +22,7 @@ const mockSyncProjectNow = jest.fn();
 
 jest.mock('../../../services/network/useSync', () => () => ({
   backupStatusMessage: '',
-  currentImageStatus: {failed: 0, success: 0},
-  resetImageUploadState: () => {},
   syncProjectNow: (...args) => mockSyncProjectNow(...args),
-  totalImages: 0,
 }));
 jest.mock('../../../shared/ui/modals/ModalWrapper', () => props => props.children);
 jest.mock('./SyncConflictChoices', () => () => null);
@@ -113,4 +115,18 @@ describe('a sync that leaves Spots in conflict', () => {
     expect(renderer.root.findAll(node => node.props.name === BACKUP_ICON_NAMES.CONFLICT
       && node.props.type === ICON_TYPE)).not.toHaveLength(0);
   });
+});
+
+// Whichever sync sends them, as the progress is the connections slice's rather than the hook's
+it('shows how much of the batch of images has gone up under its step', async () => {
+  const sync = holdSync();
+  const renderer = await renderModal();
+  await act(async () => sync.step(SYNC_STEP.SEND));
+  await act(async () => {
+    mockStore.dispatch(startedImageUpload(3));
+    mockStore.dispatch(finishedImageUpload(true));
+    mockStore.dispatch(updatedImageUploadPercent(43));
+  });
+  expect(getLines(renderer)).toContain('43% of 3 images');
+  await act(async () => sync.finish({status: SYNC_STATUS.DONE}));
 });

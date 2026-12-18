@@ -27,6 +27,9 @@ const initialConnectionsState = {
   // here, or behind a Spot a sync brought. 0 is a file to throw away for the server's. See imageFileVersions.helpers.
   // Never reset, as the files outlive a project and signing out.
   imageFileVersions: {},
+  // The images a sync is sending, while it sends them: how many went up and failed of the total, and how much of the
+  // whole batch's bytes have gone up, as a whole percent. Null when none are going up.
+  imageUploadProgress: null,
   isAutoSaving: false,
   isAutoSyncing: false,
   isForceOffline: false,
@@ -76,6 +79,14 @@ const connectionsSlice = createSlice({
     },
     clearProjectSyncNeeded(state) {
       state.isProjectSyncNeeded = false;
+    },
+    // Images done going up, however it ended
+    endedImageUpload(state) {
+      state.imageUploadProgress = null;
+    },
+    // An image went up (true) or failed (false)
+    finishedImageUpload(state, action) {
+      if (state.imageUploadProgress) state.imageUploadProgress[action.payload ? 'success' : 'failed'] += 1;
     },
     keptMissingProjectOnDevice(state) {
       state.missingProjectStatus = MISSING_PROJECT_STATUS.KEPT_ON_DEVICE;
@@ -216,6 +227,10 @@ const connectionsSlice = createSlice({
     setWifiOnlyForImages(state, action) {
       state.isWifiOnlyForImages = action.payload;
     },
+    // How many images are about to go up
+    startedImageUpload(state, action) {
+      state.imageUploadProgress = {failed: 0, percent: 0, success: 0, total: action.payload};
+    },
     // Image id → the version of its file here, or null to drop the record
     updatedImageFileVersions(state, action) {
       Object.entries(action.payload).forEach(([imageId, version]) => {
@@ -223,8 +238,8 @@ const connectionsSlice = createSlice({
         else state.imageFileVersions[imageId] = version;
       });
     },
-    updatedProjectTransferProgress(state, action) {
-      state.projectTransferProgress = action.payload;
+    updatedImageUploadPercent(state, action) {
+      if (state.imageUploadProgress) state.imageUploadProgress.percent = action.payload;
     },
   },
 });
@@ -235,6 +250,8 @@ export const {
   clearLocalSaveNeeded,
   clearProfileUploadNeeded,
   clearProjectSyncNeeded,
+  endedImageUpload,
+  finishedImageUpload,
   keptMissingProjectOnDevice,
   openedProjectFromDevice,
   preparedWholeProjectUpload,
@@ -266,8 +283,9 @@ export const {
   setSpotsUploadedTimestamp,
   setTransferringImages,
   setWifiOnlyForImages,
+  startedImageUpload,
   updatedImageFileVersions,
-  updatedProjectTransferProgress,
+  updatedImageUploadPercent,
 } = connectionsSlice.actions;
 
 export default connectionsSlice.reducer;

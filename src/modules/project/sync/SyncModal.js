@@ -2,9 +2,9 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Text, View} from 'react-native';
 
 import {Button} from '@rn-vui/base';
-import ProgressBar from 'react-native-progress/Bar';
 import {useDispatch, useSelector} from 'react-redux';
 
+import ImageUploadProgress from './ImageUploadProgress';
 import {getSyncSummaryItems} from './sync.helpers';
 import syncConflictStyles from './syncConflict.styles';
 import SyncConflictChoices from './SyncConflictChoices';
@@ -21,7 +21,7 @@ import {IconRow, TransferChecklist, TransferSummary} from '../../../shared/ui/Tr
 import {store} from '../../../store/ConfigureStore';
 import LottieAnimations from '../../../utils/animations/LottieAnimations';
 import {SYNC_STATUS, SYNC_STEP} from '../../connections/connections.constants';
-import {choseUploadProjectAgain, updatedProjectTransferProgress} from '../../connections/connections.slice';
+import {choseUploadProjectAgain} from '../../connections/connections.slice';
 import {clearedStatusMessages, setIsProgressModalVisible} from '../../home/home.slice';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from '../backup/backup.constants';
 import {setIsImageTransferring} from '../projects.slice';
@@ -71,10 +71,9 @@ const SyncModal = ({
   const isImageTransferring = useSelector(state => state.project.isImageTransferring);
   const isProjectMissingOnServer = useSelector(selectIsProjectMissingOnServer);
   const projectName = useSelector(state => state.project.project?.description?.project_name);
-  const projectTransferProgress = useSelector(state => state.connections.projectTransferProgress);
   const spotConflictCount = useSelector(state => state.connections.conflictedSpots.length);
 
-  const {backupStatusMessage, currentImageStatus, resetImageUploadState, syncProjectNow, totalImages} = useSync();
+  const {backupStatusMessage, syncProjectNow} = useSync();
 
   /* Local State */
 
@@ -130,7 +129,6 @@ const SyncModal = ({
     setSyncState('not started');
     setDoneStepKeys([]);
     setSummaryItems([]);
-    resetImageUploadState();
     closeModal();
   };
 
@@ -152,7 +150,6 @@ const SyncModal = ({
     try {
       dispatch(clearedStatusMessages());
       isImageTransferring && dispatch(setIsImageTransferring(false));
-      dispatch(updatedProjectTransferProgress(0));
       // Nothing goes up while a dataset is in conflict whole. The user chooses which copy to keep for each here, and
       // the sync starts over once the last is decided, ending this one first so that Keep Device can upload.
       const result = await syncProjectNow({onStepDone: stepKey => setDoneStepKeys(keys => [...keys, stepKey])});
@@ -216,23 +213,6 @@ const SyncModal = ({
         {renderBackupWarning()}
         <Text style={{marginTop: 24, textAlign: 'center'}}>{errorMessage}</Text>
         {renderSpotConflicts()}
-      </View>
-    );
-  };
-
-  const renderImageUploadingProgress = () => {
-    const {failed, success} = currentImageStatus;
-    return (
-      <View style={syncModalStyles.imageUploadingProgressContainer}>
-        <Text>{`${success + failed} of ${totalImages}`}</Text>
-        <ProgressBar
-          borderRadius={20}
-          height={15}
-          progress={projectTransferProgress}
-          style={{marginVertical: 5}}
-          width={250}
-        />
-        {failed > 0 && <Text>{`Failed: ${failed}`}</Text>}
       </View>
     );
   };
@@ -304,7 +284,9 @@ const SyncModal = ({
         <TransferChecklist
           doneStepKeys={doneStepKeys}
           isWaitingForSync={syncState === 'waiting'}
-          renderUnderStep={key => key === SYNC_STEP.IMAGES && isImageTransferring && renderImageUploadingProgress()}
+          renderUnderStep={key => key === SYNC_STEP.IMAGES && (
+            <ImageUploadProgress style={syncModalStyles.imageUploadingProgressContainer}/>
+          )}
           steps={SYNC_STEPS}
         />
       )}
