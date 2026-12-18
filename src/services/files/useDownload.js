@@ -13,7 +13,7 @@ import {
   setConflictedSpotsOfDataset,
   setLocalSaveNeeded,
   setLastSyncedDatasetTimestamps,
-  setLastSyncedProjectTimestamp,
+  setLastSyncedProject,
   setTransferringImages,
   updatedImageFileVersions,
 } from '../../modules/connections/connections.slice';
@@ -476,8 +476,8 @@ const useDownload = () => {
       if (serverProject && isSameProjectOpen() && serverProject.modified_timestamp >= liveProject.modified_timestamp
         && !store.getState().connections.isProjectSyncNeeded) {
         dispatch(addedProjectFromServer(serverProject));
-        // Local now matches the server for the project - record it as the new base.
-        dispatch(setLastSyncedProjectTimestamp(serverProject.modified_timestamp));
+        // Local now matches the server for the project - record it, as loaded here, as the new base.
+        dispatch(setLastSyncedProject(store.getState().project.project));
         // Applied every cycle the server's copy is no older, so a save only when it brought something new
         if (!isEqual(store.getState().project.project, liveProject)) dispatch(setLocalSaveNeeded());
       }
@@ -573,7 +573,7 @@ const useDownload = () => {
       dispatch(resetSyncState());
       dispatch(addedProjectFromServer(projectResponse));
       // Seed the base for every downloaded dataset and the project: local now matches the server exactly.
-      dispatch(setLastSyncedProjectTimestamp(store.getState().project.project.modified_timestamp));
+      dispatch(setLastSyncedProject(store.getState().project.project));
       dispatch(setLastSyncedDatasetTimestamps(getDatasetTimestamps(datasetsObjToSave)));
       dispatch(addedSpotsFromServer(spotsToSave));
       if (Platform.OS !== 'web') {

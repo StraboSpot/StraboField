@@ -350,6 +350,28 @@ describe('an auto sync pull', () => {
     mockServer.getProject.mockResolvedValue(openProject);
     expect(await pull([])).toBe(false);
   });
+
+  // What the next sync's merge tells who changed what by: the project as loaded here, normalized like this device's
+  it('records the project it applied as the base', async () => {
+    mockServer.getProject.mockResolvedValue({...openProject, description: {project_name: 'Renamed'}, modified_timestamp: 7});
+    const {getHook, store} = renderHook();
+    store.dispatch(addedProjectFromServer(openProject));
+    await ReactTestRenderer.act(async () => {
+      await getHook().applyServerDownloads([], {applyProject: true});
+    });
+    const {connections, project} = store.getState();
+    expect(connections.lastSyncedProject).toBe(project.project);
+    expect(connections.lastSyncedProject.description.project_name).toBe('Renamed');
+    expect(connections.lastSyncedProjectTimestamp).toBe(7);
+  });
+});
+
+it('records the downloaded project as the base', async () => {
+  const {getHook, store} = renderHook();
+  expect(await download(getHook)).toBeUndefined();
+  const {connections, project} = store.getState();
+  expect(connections.lastSyncedProject).toBe(project.project);
+  expect(connections.lastSyncedProjectTimestamp).toBe(5);
 });
 
 // A redrawn image keeps its id, so the file here is not missing, only old. The server is asked which file it has, as

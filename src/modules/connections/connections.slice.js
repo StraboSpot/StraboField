@@ -42,6 +42,9 @@ const initialConnectionsState = {
   isTransferringImages: false,
   isWifiOnlyForImages: true,
   lastSyncedDatasetTimestamps: {},
+  // The project as it stood the last time this device and the server agreed on it, the base its merge tells who changed
+  // what by. Null with no sync to go by: never synced, opened from the device, or from before this was kept.
+  lastSyncedProject: null,
   lastSyncedProjectTimestamp: null,
   // A project synced before that the server no longer has, deleted there or lost: a MISSING_PROJECT_STATUS, or null.
   // Nothing syncs it until the user chooses to upload it again or keep it on this device only. A project never synced
@@ -107,6 +110,7 @@ const connectionsSlice = createSlice({
     preparedWholeProjectUpload(state) {
       state.isProjectSyncNeeded = true;
       state.lastSyncedDatasetTimestamps = {};
+      state.lastSyncedProject = null;
       state.lastSyncedProjectTimestamp = null;
       state.missingProjectStatus = null;
       state.uncheckedDatasetTimestamps = {};
@@ -131,6 +135,7 @@ const connectionsSlice = createSlice({
       state.isPendingImagesChanges = false;
       state.isProjectSyncNeeded = false;
       state.lastSyncedDatasetTimestamps = {};
+      state.lastSyncedProject = null;
       state.lastSyncedProjectTimestamp = null;
       state.missingProjectStatus = null;
       state.uncheckedDatasetTimestamps = {};
@@ -180,8 +185,10 @@ const connectionsSlice = createSlice({
       };
       Object.keys(action.payload).forEach(id => delete state.uncheckedDatasetTimestamps[id]);
     },
-    setLastSyncedProjectTimestamp(state, action) {
-      state.lastSyncedProjectTimestamp = action.payload;
+    // This device and the server now have the same project, the payload: kept whole as the base, with its timestamp
+    setLastSyncedProject(state, action) {
+      state.lastSyncedProject = action.payload;
+      state.lastSyncedProjectTimestamp = action.payload.modified_timestamp;
     },
     setLocalSaveNeeded(state) {
       state.isLocalSaveNeeded = true;
@@ -269,7 +276,7 @@ export const {
   setForceOffline,
   setLastSyncedDatasetTimestamp,
   setLastSyncedDatasetTimestamps,
-  setLastSyncedProjectTimestamp,
+  setLastSyncedProject,
   setLocalSaveNeeded,
   setManualSyncRequested,
   setNextAutoSaveTime,

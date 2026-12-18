@@ -17,7 +17,7 @@ import {
   setConflictedSpotsOfDataset,
   setLastSyncedDatasetTimestamp,
   setLastSyncedDatasetTimestamps,
-  setLastSyncedProjectTimestamp,
+  setLastSyncedProject,
   setLocalSaveNeeded,
   setSpotsUploadedTimestamp,
 } from '../../modules/connections/connections.slice';
@@ -560,8 +560,8 @@ const useUpload = () => {
     if (!isEmpty(uploadProjectResponse) && isUploadedCopyStillOpen) {
       dispatch(addedProjectFromServer(uploadProjectResponse));
       dispatch(clearProjectSyncNeeded());
-      // Local now matches the server's merged copy - record its timestamp as the new base.
-      dispatch(setLastSyncedProjectTimestamp(uploadProjectResponse.modified_timestamp));
+      // Local now matches the server's copy - record it, as loaded here, as the new base.
+      dispatch(setLastSyncedProject(store.getState().project.project));
     }
     return true;
   };

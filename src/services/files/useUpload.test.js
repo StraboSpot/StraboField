@@ -21,6 +21,7 @@ import projectReducer, {
   mergedDatasetFromServer,
   movedSpotIdBetweenDatasets,
   recordedNewSpots,
+  updatedProject,
 } from '../../modules/project/projects.slice';
 import spotReducer, {
   addedSpotsFromDevice,
@@ -601,6 +602,39 @@ it('marks a manual sync as running until it ends', () => {
   expect(getHook().startManualSync()).toMatch('Please wait');
   getHook().endManualSync();
   expect(isManualSyncRunning()).toBe(false);
+});
+
+describe('sending the project', () => {
+  const serverReply = {description: {project_name: 'Project'}, id: 1, modified_timestamp: 8, tags: [{id: 't1'}]};
+
+  const uploadProject = async (getHook) => {
+    await ReactTestRenderer.act(async () => {
+      await getHook().uploadProject();
+    });
+  };
+
+  // What the next sync's merge tells who changed what by: the server's reply, as loaded here
+  it('records the server\'s reply as the base', async () => {
+    mockServer.updateProject.mockResolvedValue(serverReply);
+    const {getHook, store} = renderHook();
+    await uploadProject(getHook);
+    const {connections, project} = store.getState();
+    expect(connections.lastSyncedProject).toBe(project.project);
+    expect(connections.lastSyncedProject.tags).toEqual([{id: 't1'}]);
+    expect(connections.lastSyncedProjectTimestamp).toBe(8);
+  });
+
+  // The server never had the edit, so the base would claim it was synced
+  it('records no base when the project is edited while it goes up', async () => {
+    const {getHook, store} = renderHook();
+    mockServer.updateProject.mockImplementation(async () => {
+      store.dispatch(updatedProject({field: 'description', value: {project_name: 'Edited meanwhile'}}));
+      return serverReply;
+    });
+    await uploadProject(getHook);
+    expect(store.getState().connections.lastSyncedProject).toBeNull();
+    expect(store.getState().project.project.description.project_name).toBe('Edited meanwhile');
+  });
 });
 
 const openOtherProject = store => (

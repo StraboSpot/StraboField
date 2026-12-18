@@ -9,7 +9,7 @@ import useAutoSync from './useAutoSync';
 import {PROJECT_SAVE_STATUS} from '../../modules/connections/connections.constants';
 import connectionsReducer, {
   clearProjectSyncNeeded,
-  setLastSyncedProjectTimestamp,
+  setLastSyncedProject,
   setManualSyncRequested,
   setProjectSaveStatus,
   setProjectSyncNeeded,
@@ -334,7 +334,7 @@ describe('on the web', () => {
   it('says the save failed when the project is no longer on the server', async () => {
     await renderHook({syncFrequency: 0});
     await ReactTestRenderer.act(async () => {
-      mockStore.dispatch(setLastSyncedProjectTimestamp(1));
+      mockStore.dispatch(setLastSyncedProject({id: 1, modified_timestamp: 1}));
     });
     mockUpload.classifyServerDatasets.mockClear().mockResolvedValue(serverCheckResult({isProjectOnServer: false}));
     await change();
