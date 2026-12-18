@@ -363,8 +363,18 @@ describe('merging the server\'s project', () => {
     const {connections, project} = store.getState();
     expect(project.project.description.project_name).toBe('Renamed');
     expect(connections.isLocalSaveNeeded).toBe(true);
-    expect(connections.lastSyncedProject).toBe(project.project);
+    expect(connections.lastSyncedProject).toEqual(project.project);
     expect(connections.lastSyncedProjectTimestamp).toBe(7);
+  });
+
+  // The server's timestamp is what tells the next sync whether the server changed again
+  it('records the server\'s copy as the base when this device\'s timestamp is the later one', async () => {
+    mockServer.getProject.mockResolvedValue({...syncedProject, description: {project_name: 'Renamed'}, modified_timestamp: 7});
+    const {getHook, store} = renderSynced();
+    store.dispatch(addedProjectFromServer({...store.getState().project.project, modified_timestamp: 20}));
+    await mergeServer(getHook);
+    expect(store.getState().project.project.modified_timestamp).toBe(20);
+    expect(store.getState().connections.lastSyncedProjectTimestamp).toBe(7);
   });
 
   it('keeps a change made here to another field, leaving it to go up', async () => {
@@ -377,14 +387,23 @@ describe('merging the server\'s project', () => {
     expect(connections.lastSyncedProjectTimestamp).toBe(1);  // The base waits for the upload
   });
 
-  // So the copy that goes up never looks older than the one it replaces
-  it('takes the server\'s timestamp when it is the later one', async () => {
+  // Another device finds the change only by the server's timestamp moving, so the copy that goes up passes it, even
+  // when the change here was made before the server's
+  it('stamps a copy with something to go up later than the server\'s', async () => {
     const serverTimestamp = Date.now() + 60000;
     mockServer.getProject.mockResolvedValue({...syncedProject, description: {...syncedProject.description,
       project_name: 'Renamed'}, modified_timestamp: serverTimestamp});
     const {getHook, store} = renderSynced({...syncedProject.description, purpose: 'Sampling'});
     await mergeServer(getHook);
-    expect(store.getState().project.project.modified_timestamp).toBe(serverTimestamp);
+    expect(store.getState().project.project.modified_timestamp).toBe(serverTimestamp + 1);
+  });
+
+  // Nothing new goes up, so it carries the server's own
+  it('takes the server\'s timestamp for a copy that only brought the server\'s changes in', async () => {
+    mockServer.getProject.mockResolvedValue({...syncedProject, description: {project_name: 'Renamed'}, modified_timestamp: 7});
+    const {getHook, store} = renderSynced();
+    await mergeServer(getHook);
+    expect(store.getState().project.project.modified_timestamp).toBe(7);
   });
 
   it('leaves the project as it is when the server\'s is unchanged since the last sync', async () => {

@@ -483,19 +483,24 @@ const useDownload = () => {
     const serverProject = normalizeProject(response);
     if (serverProject.modified_timestamp === connections.lastSyncedProjectTimestamp) return {isSendNeeded: false};
     const {project: merged} = mergeProject({base: connections.lastSyncedProject, device: liveProject, server: serverProject});
-    // Its timestamp only moves forward, so a copy that goes up never looks older than the one it replaces
+    const withoutTimestamp = ({modified_timestamp, ...rest}) => rest;
+    const isSendNeeded = !isEqual(withoutTimestamp(merged), withoutTimestamp(serverProject));
+    // Its timestamp only moves forward. One with something the server lacks goes past the server's, as another device
+    // finds a change there only by the timestamp moving: sent with the server's own, it would never be brought in there.
+    const serverTimestamp = serverProject.modified_timestamp;
     const mergedProject = {
-      ...merged, modified_timestamp: Math.max(liveProject.modified_timestamp, serverProject.modified_timestamp),
+      ...merged,
+      modified_timestamp: isSendNeeded ? Math.max(liveProject.modified_timestamp, serverTimestamp + 1, Date.now())
+        : Math.max(liveProject.modified_timestamp, serverTimestamp),
     };
     if (!isEqual(mergedProject, liveProject)) {
       dispatch(addedProjectFromServer(mergedProject));
       // Loads don't flag a device save (listenerMiddleware), but this one brought the server's changes
       dispatch(setLocalSaveNeeded());
     }
-    const withoutTimestamp = ({modified_timestamp, ...rest}) => rest;
-    const isSendNeeded = !isEqual(withoutTimestamp(mergedProject), withoutTimestamp(serverProject));
-    // The same as the server's, so this is what the next merge goes by. One still to go up is recorded when it does.
-    if (!isSendNeeded) dispatch(setLastSyncedProject(store.getState().project.project));
+    // Nothing to go up, so the server's copy is what the next merge goes by, and its timestamp what tells the next sync
+    // whether it changed again. One still to go up is recorded when it does.
+    if (!isSendNeeded) dispatch(setLastSyncedProject(serverProject));
     return {isSendNeeded};
   };
 
