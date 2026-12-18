@@ -146,18 +146,6 @@ const useDownload = () => {
     });
   });
 
-  // Collects into the download's own buffer unless given another, so an auto sync pull can't mix into a download
-  const doGetDatasetSpots = async (datasets, encodedLoginScoped, buffer) => {
-    if (datasets.length >= 1) {
-
-      // Synchronous download
-      await datasets.reduce(async (previousPromise, dataset) => {
-        await previousPromise;
-        await downloadSpots(dataset, encodedLoginScoped, buffer);
-      }, Promise.resolve());
-    }
-  };
-
   // Returns which datasets to show and which takes new Spots, for initializeDownload to set once everything has arrived
   const downloadDatasets = async (selectedProject, encodedLoginScoped) => {
     try {
@@ -305,6 +293,7 @@ const useDownload = () => {
     }
   };
 
+  // Collects into the download's own buffer unless given another, so an auto sync pull can't mix into a download
   const downloadSpots = async (dataset, encodedLoginScoped,
     buffer = {datasets: datasetsObjToSave, spots: spotsToSave}) => {
     try {
@@ -411,18 +400,19 @@ const useDownload = () => {
   // overwriteLocalEdits: the user chose the server's copy over this one. hasMergedSpots says Spots already came from
   // the server another way (a dataset merged Spot by Spot), so their images are looked for too. isWifiOnlyIgnored gets
   // images on any connection, for a sync the user asked for.
-  const applyServerDownloads = async (staleDatasets,
+  const applyServerDownloads = async (serverDatasetsToPull,
     {applyProject = false, hasMergedSpots = false, isWifiOnlyIgnored = false, overwriteLocalEdits = false} = {}) => {
     // A download can replace the open project while this is fetching, and what was fetched belongs to the old one
     const projectId = project.id;
     const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
-    if (staleDatasets.length) {
+    if (serverDatasetsToPull.length) {
       const buffer = {datasets: {}, spots: []};
-      await doGetDatasetSpots(staleDatasets, encodedLogin, buffer);
+      for (const serverDataset of serverDatasetsToPull) await downloadSpots(serverDataset, encodedLogin, buffer);
       if (!isSameProjectOpen()) return;
       // Re-read live: a local edit may have changed one of these since it was found safe, and its Spots stay too
       const livePendingIds = overwriteLocalEdits ? [] : selectPendingUploadDatasetIds(store.getState());
-      const datasetsToApply = staleDatasets.filter(serverDataset => !livePendingIds.includes(String(serverDataset.id)));
+      const datasetsToApply = serverDatasetsToPull.filter(
+        serverDataset => !livePendingIds.includes(String(serverDataset.id)));
       const spotIdsToApply = datasetsToApply.flatMap(serverDataset => buffer.datasets[serverDataset.id]?.spotIds ?? []);
       const spotsToApply = buffer.spots.filter(spot => spotIdsToApply.includes(spot.properties.id));
       // Kept over this device's copy, so its image files go for the server's too
@@ -449,7 +439,7 @@ const useDownload = () => {
     // failures) or the server may have a newer file than one here, which a failed download leaves for the next sync.
     // Respect wifi-only since images are large/numerous.
     if (Platform.OS !== 'web' && (isWifiOnlyIgnored || connectionType === 'wifi' || !isWifiOnlyForImages)
-      && (staleDatasets.length || hasMergedSpots || isPendingImagesChanges || hasStaleImageFiles())) {
+      && (serverDatasetsToPull.length || hasMergedSpots || isPendingImagesChanges || hasStaleImageFiles())) {
       try {
         // Read live: addedSpotsFromServer above isn't reflected in the `spots` selector yet.
         const {project: liveProjectState, spot} = store.getState();
