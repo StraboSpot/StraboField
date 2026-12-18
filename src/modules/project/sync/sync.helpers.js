@@ -10,7 +10,21 @@ const SPOT_KEYS_NOT_COMPARED = ['id', 'modified_timestamp', 'notesTimestamp', 's
 // The fields a record in a list is named by, the first it has going
 const RECORD_NAME_KEYS = ['label', 'name'];
 
+// More than this many datasets in a row of a sync's summary are named up to one fewer, and the rest counted
+const MAX_NAMED_DATASETS = 3;
+
 /* Internal Functions */
+
+// The datasets of a row of a sync's summary by name, as a list: "Bedding", "Bedding and Faults", "Bedding, Faults and
+// Folds", or past MAX_NAMED_DATASETS "Bedding, Faults and 4 other datasets"
+const getDatasetList = (datasetIds, datasets) => {
+  const names = datasetIds.map(id => datasets[id]?.name || 'an unnamed dataset');
+  if (names.length > MAX_NAMED_DATASETS) {
+    const namedCount = MAX_NAMED_DATASETS - 1;
+    return `${names.slice(0, namedCount).join(', ')} and ${pluralize(names.length - namedCount, 'other dataset')}`;
+  }
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+};
 
 // What a record in a list is called: its label or name, else its place in the list
 const getRecordName = (record, index) => record[getRecordNameKey(record)] || String(index + 1);
@@ -141,22 +155,24 @@ export const getSpotDifferences = (deviceSpot, serverSpot, fileVersions = {}) =>
 };
 
 // What a sync did, from what syncProject returns, a row each, marked with the way it went, in the order the sync runs
-// its steps (send, images, bring in). A step that did nothing has no row, and a sync that did nothing says so, though
+// its steps (send, images, bring in). The datasets are named as the project has them (datasets) once it's over, so one
+// brought in has the server's name. A step that did nothing has no row, and a sync that did nothing says so, though
 // not that all is up to date while Spots it left in conflict wait for the user.
 export const getSyncSummaryItems = ({
-  imageStatus = {}, isProjectSent, receivedDatasetCount, sentDatasetCount, spotConflictCount = 0,
-}) => {
+  imageStatus = {}, isProjectSent, receivedDatasetIds = [], sentDatasetIds = [], spotConflictCount = 0,
+}, datasets = {}) => {
   const items = [];
-  if (sentDatasetCount > 0) {
-    items.push({direction: TRANSFER_DIRECTION.SENT, text: `Sent changes in ${pluralize(sentDatasetCount, 'dataset')}.`});
+  if (sentDatasetIds.length > 0) {
+    items.push({direction: TRANSFER_DIRECTION.SENT,
+      text: `Sent changes in ${getDatasetList(sentDatasetIds, datasets)}.`});
   }
   else if (isProjectSent) items.push({direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes to the project.'});
   if (imageStatus.success > 0) {
     items.push({direction: TRANSFER_DIRECTION.SENT, text: `Uploaded ${pluralize(imageStatus.success, 'image')}.`});
   }
-  if (receivedDatasetCount > 0) {
+  if (receivedDatasetIds.length > 0) {
     items.push({direction: TRANSFER_DIRECTION.RECEIVED,
-      text: `Brought in changes to ${pluralize(receivedDatasetCount, 'dataset')}.`});
+      text: `Brought in changes to ${getDatasetList(receivedDatasetIds, datasets)}.`});
   }
   if (items.length) return items;
   return [{direction: null,

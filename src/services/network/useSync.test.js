@@ -97,7 +97,7 @@ it('sends, uploads images, then brings down changes, saying as each step ends', 
 
 // For the summary at the end of a sync the user asked for. A dataset merged brought in the server's changes too, and
 // one the server turned down wasn't sent.
-it('counts the datasets sent and brought in', async () => {
+it('reports the datasets sent and brought in', async () => {
   serverCheckFinds({mergedIds: ['13'], mergedReceivedIds: ['13'], toPull: [{id: 14, modified_timestamp: 5}]});
   const getApi = renderHook();
   ReactTestRenderer.act(() => {
@@ -116,28 +116,28 @@ it('counts the datasets sent and brought in', async () => {
   expect(result).toEqual(expect.objectContaining({
     hasUnsentDatasets: true,
     isProjectSent: true,
-    receivedDatasetCount: 2,
-    sentDatasetCount: 1,
+    receivedDatasetIds: ['14', '13'],
+    sentDatasetIds: ['15'],
   }));
 });
 
 // A merge that found only Spots in conflict took nothing from the server
-it('counts a merged dataset as brought in only if the merge took something from the server', async () => {
+it('reports a merged dataset as brought in only if the merge took something from the server', async () => {
   serverCheckFinds({mergedIds: ['12', '13'], mergedReceivedIds: ['13']});
   const getApi = renderHook();
   let result;
   await ReactTestRenderer.act(async () => {
     result = await getApi().syncProject({isUserStarted: true});
   });
-  expect(result).toEqual(expect.objectContaining({receivedDatasetCount: 1}));
+  expect(result).toEqual(expect.objectContaining({receivedDatasetIds: ['13']}));
 });
 
 // A merge moves the dataset's timestamp, so it goes up with nothing of its own changed here, as when its only change
 // is a Spot held in conflict, and takes the project with it. Neither is reported as sent then.
 it.each([
-  ['none of its Spots went up', [], 0],
-  ['one of its Spots went up', ['12'], 1],
-])('counts a merged dataset as sent only if one of its Spots went up: %s', async (_, spotChangeSentIds, sentCount) => {
+  ['none of its Spots went up', [], []],
+  ['one of its Spots went up', ['12'], ['12']],
+])('reports a merged dataset as sent only if one of its Spots went up: %s', async (_, spotChangeSentIds, sentIds) => {
   serverCheckFinds({mergedIds: ['12']});
   const getApi = renderHook();
   ReactTestRenderer.act(() => {
@@ -152,7 +152,7 @@ it.each([
     result = await getApi().syncProject({isUserStarted: true});
   });
   expect(mockUpload.uploadProject).toHaveBeenCalled();
-  expect(result).toEqual(expect.objectContaining({isProjectSent: false, sentDatasetCount: sentCount}));
+  expect(result).toEqual(expect.objectContaining({isProjectSent: false, sentDatasetIds: sentIds}));
 });
 
 it('sends nothing when the user asked and a dataset is in conflict whole', async () => {
