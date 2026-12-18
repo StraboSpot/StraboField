@@ -98,8 +98,8 @@ android {
         applicationId "com.strabospot2"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1102
-        versionName "2.33.4"
+        versionCode 1105
+        versionName "2.33.5"
     }
     signingConfigs {
         debug {
