@@ -129,6 +129,11 @@ const RELEASE_NOTES = [
             build: 1104,
             commit: '214a04708',
           },
+          {
+            text: 'Add Rock: opening the Add Rock modal no longer crashes the app, and the Add Measurement, Add Fabric and Add 3D Structure modals open with their form ready',
+            build: 1106,
+            commit: 'd13e5a51b',
+          },
         ],
       },
     ],

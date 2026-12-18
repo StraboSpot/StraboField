@@ -21,4 +21,8 @@ PROJECTS
 • Reload project: a new button in the Main Menu header replaces the project on this device with the copy on the server, after backing it up
 • Uploads: a failed upload no longer counts as done or empties a dataset's Spots on the server
 
+FIXES
+• Notebook: the MORE menu stays on screen after rotating to landscape
+• Add Rock: opening the Add Rock modal no longer crashes the app, and the Add Measurement, Add Fabric and Add 3D Structure modals open with their form ready
+
 Thanks for using StraboSpot!
