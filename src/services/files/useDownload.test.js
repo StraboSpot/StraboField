@@ -166,6 +166,8 @@ it('reports each step as it ends, then what it brought in', async () => {
   const {getHook, store} = renderHook();
   expect(await download(getHook)).toBeUndefined();
   expect(store.getState().home.projectDownload).toEqual({
+    datasets: [{id: 22, name: 'From server'}],
+    doneDatasetIds: [22],
     doneStepKeys: [DOWNLOAD_STEP.PROJECT, DOWNLOAD_STEP.DATASETS],
     errorMessage: '',
     isWaitingForSync: false,
@@ -180,6 +182,7 @@ it('reports why it failed', async () => {
   await download(getHook);
   const {projectDownload} = store.getState().home;
   expect(projectDownload.doneStepKeys).toEqual([DOWNLOAD_STEP.PROJECT]);
+  expect(projectDownload.doneDatasetIds).toEqual([]);
   expect(projectDownload.errorMessage).toBe('Network error');
   expect(projectDownload.result).toBeNull();
 });

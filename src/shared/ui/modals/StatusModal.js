@@ -13,7 +13,7 @@ import {getDownloadSummaryItems} from '../../../modules/project/load/download.he
 import LottieAnimations from '../../../utils/animations/LottieAnimations';
 import {isEmpty} from '../../helpers';
 import OutlineButton from '../buttons/OutlineButton';
-import {TransferChecklist, TransferSummary} from '../TransferProgress';
+import {TransferChecklist, TransferSubsteps, TransferSummary} from '../TransferProgress';
 
 // The steps of a project download, listed as a checklist while it runs
 const DOWNLOAD_STEPS = [
@@ -104,14 +104,21 @@ const StatusModal = () => {
 
   /* Render Functions */
 
-  // While it runs, a checklist of its steps; once it ends, what it brought in, or why it failed, in their place. What
+  // While it runs, a checklist of its steps, each dataset checked off under its own; once it ends, what it brought in, or why it failed, in their place. What
   // didn't stop it shows under either.
   const renderProjectDownload = () => {
-    const {doneStepKeys, errorMessage, isWaitingForSync, result, warnings} = projectDownload;
+    const {datasets, doneDatasetIds, doneStepKeys, errorMessage, isWaitingForSync, result, warnings} = projectDownload;
     return (
       <View>
         {errorMessage || result ? <LottieAnimations doesLoop={false} type={errorMessage ? 'error' : 'complete'}/> : (
-          <TransferChecklist doneStepKeys={doneStepKeys} isWaitingForSync={isWaitingForSync} steps={DOWNLOAD_STEPS}/>
+          <TransferChecklist
+            doneStepKeys={doneStepKeys}
+            isWaitingForSync={isWaitingForSync}
+            renderUnderStep={key => key === DOWNLOAD_STEP.DATASETS && datasets.length > 0 && (
+              <TransferSubsteps doneKeys={doneDatasetIds} steps={datasets.map(({id, name}) => ({key: id, label: name}))}/>
+            )}
+            steps={DOWNLOAD_STEPS}
+          />
         )}
         <TransferSummary items={result ? getDownloadSummaryItems(result) : []} warnings={warnings}/>
         {!!errorMessage && <Text style={overlayStyles.statusMessageText}>{errorMessage}</Text>}
