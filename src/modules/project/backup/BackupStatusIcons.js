@@ -8,6 +8,7 @@ import {BACKUP_ICON_NAMES, ICON_TYPE} from './backup.constants';
 import backupStatusStyles from './backupStatus.styles';
 import BackupStatusModal from './BackupStatusModal';
 import {selectConflictCount, selectIsUploadPending} from '../../../services/files/syncConflicts.helpers';
+import {isEmpty} from '../../../shared/helpers';
 import * as themes from '../../../shared/styles.constants';
 import homeStyles from '../../home/home.styles';
 import {getImageUploadProgressText} from '../sync/ImageUploadProgress';
@@ -61,6 +62,7 @@ const BackupStatusIcons = () => {
   const isLocalSaveNeeded = useSelector(state => state.connections.isLocalSaveNeeded);
   const isPendingImagesChanges = useSelector(state => state.connections.isPendingImagesChanges);
   const isTransferringImages = useSelector(state => state.connections.isTransferringImages);
+  const isProjectOpen = useSelector(state => !isEmpty(state.project.project));
   const isUploadPending = useSelector(selectIsUploadPending);
   const saveFrequency = useSelector(state => state.connections.backupFrequency?.save);
 
@@ -81,15 +83,23 @@ const BackupStatusIcons = () => {
   // A distinct icon for when images are the only thing left to sync - if project/dataset
   // changes are pending or a sync is running, the upload icon above already covers it.
   const isImagesOnlyVisible = isImagesActive && !isUploadPending && !isAutoSyncing;
-  // Kept while a modal it opened is up or about to be, which a sync that leaves nothing to show would otherwise close
+  // Kept while a modal it opened is up or about to be, as when a project is closed with one of them showing
   const isModalShown = isModalVisible || isSyncPending || isSyncModalVisible;
   // Uploads and downloads save first even with auto save off, so a running save always shows. The web has no device to
   // save to.
   const isSaveVisible = Platform.OS !== 'web' && (isAutoSaving || (!!saveFrequency && isLocalSaveNeeded));
   // Shown with auto sync off too: the changes still need syncing, just with Sync Now
   const isSyncVisible = isUploadPending || isAutoSyncing;
+  // With nothing waiting here, a quiet icon still stands in their place on a device, so Backup & Sync Status and its
+  // Sync Now are a tap away to bring in what others sent. It says only that nothing waits here: with auto sync off,
+  // nothing asks the server whether it has anything new. The web brings in what others sent every 30 seconds, so it
+  // shows nothing then.
+  const isUpToDate = !isSaveVisible && !isSyncVisible && !isImagesOnlyVisible && !isConflictVisible;
+  const isUpToDateVisible = isUpToDate && Platform.OS !== 'web';
 
-  if (!isSaveVisible && !isSyncVisible && !isImagesOnlyVisible && !isConflictVisible && !isModalShown) return null;
+  // With no project open there is nothing to save or sync, and on the web nothing to show while nothing waits
+  const isNothingToShow = !isProjectOpen || (isUpToDate && !isUpToDateVisible);
+  if (isNothingToShow && !isModalShown) return null;
 
   /* View */
 
@@ -105,8 +115,13 @@ const BackupStatusIcons = () => {
       {isSyncModalVisible && (
         <SyncModal autoStart={isSyncAutoStart} closeModal={closeSyncModal} isVisible={isSyncModalVisible}/>
       )}
-      <TouchableOpacity onPress={() => setIsModalVisible(true)}>
+      <TouchableOpacity accessibilityLabel={'Backup & Sync Status'} onPress={() => setIsModalVisible(true)}>
         <View style={backupStatusStyles.backupStatusContainer}>
+          {isUpToDateVisible && (
+            <View style={backupStatusStyles.saveAlertIconContainer}>
+              <Icon color={themes.MEDIUMGREY} name={BACKUP_ICON_NAMES.UP_TO_DATE} size={24} type={ICON_TYPE}/>
+            </View>
+          )}
           {isConflictVisible && (
             <View style={backupStatusStyles.saveAlertIconContainer}>
               <Icon
@@ -166,8 +181,7 @@ const BackupStatusIcons = () => {
         </View>
       </TouchableOpacity>
       {/* Parts them from the connection and battery icons after them, which the web doesn't have */}
-      {Platform.OS !== 'web' && (isSaveVisible || isSyncVisible || isImagesOnlyVisible || isConflictVisible)
-        && <View style={homeStyles.statusBarDivider}/>}
+      {Platform.OS !== 'web' && <View style={homeStyles.statusBarDivider}/>}
     </>
   );
 };

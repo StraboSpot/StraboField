@@ -7,4 +7,6 @@ export const BACKUP_ICON_NAMES = {
   SAVE: 'content-save-outline',
   SAVE_ALERT: 'content-save-alert-outline',
   SYNC: 'web-sync',
+  // Nothing waiting here to save or send
+  UP_TO_DATE: 'cloud-check-outline',
 };
