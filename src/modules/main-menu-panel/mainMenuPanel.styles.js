@@ -30,9 +30,7 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   mainMenuIconContainer: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
   },
   settingsDrawer: {
     height: '100%',
