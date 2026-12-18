@@ -28,7 +28,7 @@ const useSync = () => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const {applyServerDownloads} = useDownload();
+  const {applyServerDownloads, mergeServerProject} = useDownload();
   const {
     backupStatusMessage,
     classifyServerDatasets,
@@ -60,8 +60,8 @@ const useSync = () => {
 
   // Datasets are checked against the server before anything goes up, so nothing changed on both sides is written over:
   // one changed on both is merged Spot by Spot, a Spot changed on both waits for the user, and the rest are brought
-  // down. The project needs no such check, as the server merges project-level data (tags, memos, templates) and returns
-  // the merged copy. A project synced before that the server no longer has sends nothing until the user chooses what
+  // down. The project is merged field by field the same way before it goes up, as the server takes whatever copy it is
+  // sent whole. A project synced before that the server no longer has sends nothing until the user chooses what
   // to do with it, and one the user kept on this device only isn't synced at all (missingProjectStatus). isUserStarted,
   // for the Sync button and QA/QC, stops before sending anything while a dataset is in conflict whole, so the user
   // chooses first, and sends and gets images whatever the Wi-Fi only setting, since the user asked for this sync now.
@@ -96,14 +96,18 @@ const useSync = () => {
     // One deleted here since has no copy to keep, so it could never be resolved
     const hasLiveConflicts = conflictIds.some(id => store.getState().project.datasets[id]);
     if (isUserStarted && hasLiveConflicts) return {status: SYNC_STATUS.CONFLICTS};
+    // Merged before anything goes up, so what goes up has the server's changes in it. Not on the server, it goes up whole.
+    const {isSendNeeded: isProjectSendNeeded} = isProjectOnServer ? await mergeServerProject() : {isSendNeeded: true};
+    if (!isSameProjectOpen()) return {status: SYNC_STATUS.PROJECT_CHANGED};
 
     const unsentSamples = isUserStarted ? getUnsentSamples() : {datasetIds: [], spotIds: new Set()};
     const pendingIds = selectPendingUploadDatasetIds(store.getState());
     const pushableIds = [...new Set([...pendingIds, ...unsentSamples.datasetIds])]
       .filter(id => !conflictIds.includes(id));
-    // A dataset push moves the project's timestamp, so it goes up then too. uploadProject applies the server's merged
-    // copy back as the new base. Not pushed, the server's copy is brought down below if it is the newer one.
-    const shouldPushProject = store.getState().connections.isProjectSyncNeeded || pushableIds.length > 0;
+    // Up with changes made here, with what the merge left the server lacking, or with a dataset push, which moves the
+    // project's timestamp. uploadProject records what the server then has as the new base.
+    const shouldPushProject = store.getState().connections.isProjectSyncNeeded || isProjectSendNeeded
+      || pushableIds.length > 0;
     // Each upload records its base or clears its sync-needed flag on success. A failed project upload ends the sync.
     if (shouldPushProject) {
       await uploadProject();
@@ -146,10 +150,9 @@ const useSync = () => {
     }
     onStepDone?.(SYNC_STEP.IMAGES);
 
-    // Bring down what changed only on the server, and the images of Spots merged from it, and the server's merged
-    // project unless it was just pushed
+    // Bring down what changed only on the server, and the images of Spots merged from it. The project's changes came in
+    // with its merge.
     await applyServerDownloads(toPull, {
-      applyProject: !shouldPushProject,
       hasMergedSpots: mergedIds.length > 0,
       isWifiOnlyIgnored: isUserStarted,
     });

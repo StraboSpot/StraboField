@@ -56,8 +56,8 @@ const mergeCounter = (values) => {
   return {value: Number(server) > Number(device) ? server : device};
 };
 
-// Ids kept in a set, as the Spots in a tag: one added on either side is kept, one removed on either side is removed.
-// With no base, nothing is known removed, so all are kept. In this device's order, with the server's new ones after.
+// Ids or names kept in a set, as the Spots in a tag: one added on either side is kept, one removed on either side is
+// removed. With no base, nothing is known removed, so all are kept. In this device's order, the server's new ones after.
 const mergeIdSet = ({base = [], device = [], isBaseKnown, server = []}) => {
   const [baseIds, deviceIds, serverIds] = [base, device, server].map(ids => new Set(ids.map(String)));
   const ids = [...device, ...server.filter(id => !deviceIds.has(String(id)))];
@@ -196,18 +196,23 @@ export const mergeProject = ({base, device, server}) => {
   const onConflictOf = type => conflict => onConflict({type, ...conflict});
   const getId = item => item.id;
   // The project fields people change, each with how it merges. Everything else on the record is bookkeeping and stays
-  // as it is on this device.
+  // as it is on this device. The custom feature and relationship types are lists of names, so a name added on either
+  // side is kept and one removed on either side is removed, and they never conflict. Continuous tagging is how one
+  // person is working, so this device's always wins, as its declination does.
   const fieldMerges = {
     description: values => mergeDescription({...values, onConflict}),
+    other_features: mergeIdSet,
     other_maps: values => mergeList({...values, getKey: getId, onConflict: onConflictOf(PROJECT_PART.CUSTOM_MAP)}),
     preferences: values => mergeKeys({
       ...values,
       mergeKey: keyValues => (NAMING_COUNTER_KEYS.includes(keyValues.key) ? mergeCounter : mergeValue)(keyValues),
       onConflict: onConflictOf(PROJECT_PART.PREFERENCE),
     }),
+    relationship_types: mergeIdSet,
     reports: values => mergeList({...values, getKey: getId, onConflict: onConflictOf(PROJECT_PART.MEMO)}),
     tags: values => mergeList({...values, getKey: getId, mergeItem: mergeTag, onConflict: onConflictOf(PROJECT_PART.TAG)}),
     templates: values => mergeTemplates({...values, onConflict}),
+    useContinuousTagging: values => values.device ?? values.server,
   };
   const project = {...device};
   Object.entries(fieldMerges).forEach(([field, mergeField]) => {

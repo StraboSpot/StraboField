@@ -25,7 +25,8 @@ export const migrateMemoTimestamps = memos => memos?.map((memoToMigrate) => {
   return updatedTimestamp && !memo.modified_timestamp ? {...memo, modified_timestamp: updatedTimestamp} : memo;
 });
 
-const normalizeProject = (project) => {
+// Fills in what a project from anywhere may lack, changing the object it is given
+export const normalizeProject = (project) => {
   if (!project.id) project.id = getNewId();
   if (!project.description) project.description = {};
   if (!project.description.project_name) project.description.project_name = 'Unnamed';

@@ -96,7 +96,8 @@ const connectionsSlice = createSlice({
     },
     // A save keeps no sync state, and one opened may be among several looked through before one is picked, so nothing
     // syncs until the user turns auto sync back on. Then the datasets (id → modified_timestamp, the payload) are
-    // checked against the server's before either replaces the other, and the project is pushed for the server to merge.
+    // checked against the server's before either replaces the other, and the project is merged with the server's and
+    // pushed.
     openedProjectFromDevice(state, action) {
       connectionsSlice.caseReducers.resetSyncState(state);
       state.backupFrequency.sync = 0;

@@ -114,7 +114,7 @@ describe('auto sync on opening a save', () => {
     expect(state.connections.uncheckedDatasetTimestamps).toEqual({12: 1});
   });
 
-  // The server merges memos, tags and templates, so pushing keeps both sides', where a pull would replace these
+  // Merged with the server's copy and pushed, which keeps both sides' changes, where a pull would replace these
   it('pushes the project on the next sync rather than pulling the server copy over it', async () => {
     expect((await openWithSyncFrequency(10)).connections.isProjectSyncNeeded).toBe(true);
   });

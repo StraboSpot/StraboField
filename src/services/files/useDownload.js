@@ -4,6 +4,7 @@ import * as Sentry from '@sentry/react-native';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {APP_DIRECTORIES} from './directories.constants';
+import {mergeProject} from './projectMerge.helpers';
 import {getDatasetTimestamps, selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
 import {DOWNLOAD_STEP} from '../../modules/connections/connections.constants';
@@ -54,6 +55,7 @@ import {
   addedDatasetFromServer,
   addedDatasets,
   addedProjectFromServer,
+  normalizeProject,
   removedSampleSpotIdsToUpload,
   setActiveDatasetsMultiple,
   setTargetDataset,
@@ -395,13 +397,12 @@ const useDownload = () => {
 
   /* Exported Functions */
 
-  // Download + merge the given server datasets' spots, then (when applyProject is set) fetch and apply
-  // the project properties. Callers pass only datasets that are safe to overwrite (no pending local edits), unless
-  // overwriteLocalEdits: the user chose the server's copy over this one. hasMergedSpots says Spots already came from
-  // the server another way (a dataset merged Spot by Spot), so their images are looked for too. isWifiOnlyIgnored gets
-  // images on any connection, for a sync the user asked for.
+  // Download + merge the given server datasets' spots. Callers pass only datasets that are safe to overwrite (no pending
+  // local edits), unless overwriteLocalEdits: the user chose the server's copy over this one. hasMergedSpots says Spots
+  // already came from the server another way (a dataset merged Spot by Spot), so their images are looked for too.
+  // isWifiOnlyIgnored gets images on any connection, for a sync the user asked for.
   const applyServerDownloads = async (serverDatasetsToPull,
-    {applyProject = false, hasMergedSpots = false, isWifiOnlyIgnored = false, overwriteLocalEdits = false} = {}) => {
+    {hasMergedSpots = false, isWifiOnlyIgnored = false, overwriteLocalEdits = false} = {}) => {
     // A download can replace the open project while this is fetching, and what was fetched belongs to the old one
     const projectId = project.id;
     const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
@@ -466,22 +467,36 @@ const useDownload = () => {
       }
     }
 
-    // Fetch and apply the server's project copy unless local has unsynced edits. An equal timestamp
-    // can still carry server-side merges (tags, memos, templates), so apply on >=. Fetch fresh here
-    // (not before the upload) and re-check live sync-needed state so an edit that landed during the
-    // uploads/downloads above isn't clobbered.
-    if (applyProject) {
-      const serverProject = await getProject(projectId, encodedLogin);
-      const liveProject = store.getState().project.project;
-      if (serverProject && isSameProjectOpen() && serverProject.modified_timestamp >= liveProject.modified_timestamp
-        && !store.getState().connections.isProjectSyncNeeded) {
-        dispatch(addedProjectFromServer(serverProject));
-        // Local now matches the server for the project - record it, as loaded here, as the new base.
-        dispatch(setLastSyncedProject(store.getState().project.project));
-        // Applied every cycle the server's copy is no older, so a save only when it brought something new
-        if (!isEqual(store.getState().project.project, liveProject)) dispatch(setLocalSaveNeeded());
-      }
+  };
+
+  // Brings in what changed in the server's project since the last sync, merged field by field into this device's against
+  // the project as it was then, so a change made on either side is kept: the server takes whatever copy it is sent
+  // whole. A part changed on both sides keeps this device's value. Gives whether the server lacks something of the
+  // merged project, which then has to go up. Unchanged on the server since the last sync, nothing comes in.
+  const mergeServerProject = async () => {
+    const projectId = store.getState().project.project.id;
+    const response = await getProject(projectId, encodedLogin);
+    // Read once the server has answered, so an edit made meanwhile is merged too
+    const {connections, project: {project: liveProject}} = store.getState();
+    if (isEmpty(response) || liveProject?.id !== projectId) return {isSendNeeded: false};
+    // Filled in as a project loaded here is, so a default it lacks doesn't read as a change made on the server
+    const serverProject = normalizeProject(response);
+    if (serverProject.modified_timestamp === connections.lastSyncedProjectTimestamp) return {isSendNeeded: false};
+    const {project: merged} = mergeProject({base: connections.lastSyncedProject, device: liveProject, server: serverProject});
+    // Its timestamp only moves forward, so a copy that goes up never looks older than the one it replaces
+    const mergedProject = {
+      ...merged, modified_timestamp: Math.max(liveProject.modified_timestamp, serverProject.modified_timestamp),
+    };
+    if (!isEqual(mergedProject, liveProject)) {
+      dispatch(addedProjectFromServer(mergedProject));
+      // Loads don't flag a device save (listenerMiddleware), but this one brought the server's changes
+      dispatch(setLocalSaveNeeded());
     }
+    const withoutTimestamp = ({modified_timestamp, ...rest}) => rest;
+    const isSendNeeded = !isEqual(withoutTimestamp(mergedProject), withoutTimestamp(serverProject));
+    // The same as the server's, so this is what the next merge goes by. One still to go up is recorded when it does.
+    if (!isSendNeeded) dispatch(setLastSyncedProject(store.getState().project.project));
+    return {isSendNeeded};
   };
 
   // Resolve a conflict by keeping the server's copy: pull that dataset and discard the local pending edit. Returns false
@@ -678,6 +693,7 @@ const useDownload = () => {
     initializeDownload,
     initializeDownloadImages,
     keepServerConflict,
+    mergeServerProject,
   };
 };
 

@@ -21,7 +21,7 @@ import {LeavePageContext} from '../../modules/notebook-panel/LeavePageContext';
 import projectReducer, {addedDataset, addedProjectFromServer} from '../../modules/project/projects.slice';
 import userReducer, {setUserData} from '../../modules/user/userProfile.slice';
 
-const mockDownload = {applyServerDownloads: jest.fn()};
+const mockDownload = {applyServerDownloads: jest.fn(), mergeServerProject: jest.fn()};
 const mockUpload = {
   classifyServerDatasets: jest.fn(),
   uploadDatasetDeletes: jest.fn(),
@@ -41,7 +41,10 @@ jest.mock('../files/useDownload', () => ({
   __esModule: true,
   default: () => {
     const encodedLogin = require('react-redux').useSelector(state => state.user.encoded_login);
-    return {applyServerDownloads: (...args) => mockDownload.applyServerDownloads(encodedLogin, ...args)};
+    return {
+      applyServerDownloads: (...args) => mockDownload.applyServerDownloads(encodedLogin, ...args),
+      mergeServerProject: () => mockDownload.mergeServerProject(),
+    };
   },
   isDownloadRunning: () => false,
 }));
@@ -117,6 +120,7 @@ beforeEach(() => {
   mockUpload.uploadDatasetsByIds.mockReset();
   mockUpload.uploadProject.mockReset();
   mockDownload.applyServerDownloads.mockReset().mockResolvedValue(undefined);
+  mockDownload.mergeServerProject.mockReset().mockResolvedValue({isSendNeeded: false});
   mockUpload.classifyServerDatasets.mockReset().mockResolvedValue(serverCheckResult());
 });
 

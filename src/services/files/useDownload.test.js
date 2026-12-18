@@ -7,11 +7,15 @@ import ReactTestRenderer from 'react-test-renderer';
 import {selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import useDownload, {isDownloadRunning} from './useDownload';
 import {DOWNLOAD_STEP} from '../../modules/connections/connections.constants';
-import connectionsReducer, {setAutoSyncing} from '../../modules/connections/connections.slice';
+import connectionsReducer, {
+  clearLocalSaveNeeded,
+  setAutoSyncing,
+  setLastSyncedProject,
+} from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import {CUSTOM_MAP_SOURCES} from '../../modules/maps/custom-maps/customMaps.constants';
 import mapReducer from '../../modules/maps/maps.slice';
-import projectReducer, {addedProjectFromServer} from '../../modules/project/projects.slice';
+import projectReducer, {addedProjectFromServer, updatedProject} from '../../modules/project/projects.slice';
 import spotReducer, {editedSpotProperties} from '../../modules/spots/spots.slice';
 import listenerMiddleware from '../../store/listenerMiddleware';
 import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps';
@@ -321,48 +325,95 @@ describe('an auto sync pull alongside a download', () => {
 });
 
 // What auto sync pulls lands in the open project, so it is saved to the device like a change made here
-describe('an auto sync pull', () => {
-  const openProject = {description: {project_name: 'Open'}, id: 1, modified_timestamp: 1};
+it('flags a device save when an auto sync pull applies a dataset', async () => {
+  const {getHook, store} = renderHook();
+  mockServer.getDatasetSpots.mockResolvedValue({features: [makeSpot(3, 'Pulled')]});
+  await ReactTestRenderer.act(async () => {
+    await getHook().applyServerDownloads([{id: 12, modified_timestamp: 9, name: 'Open'}]);
+  });
+  expect(store.getState().connections.isLocalSaveNeeded).toBe(true);
+});
 
-  const pull = async (serverDatasetsToPull) => {
+describe('merging the server\'s project', () => {
+  const syncedProject = {description: {project_name: 'Open', purpose: 'Mapping'}, id: 1, modified_timestamp: 1};
+
+  // Open as last synced, loaded the way a real project is so it is normalized like the server's copy will be, then
+  // changed here by changeHere
+  const renderSynced = (changeHere) => {
     const {getHook, store} = renderHook();
-    // Loaded the way a real project is, so it is normalized like the server's copy will be
-    store.dispatch(addedProjectFromServer(openProject));
-    await ReactTestRenderer.act(async () => {
-      await getHook().applyServerDownloads(serverDatasetsToPull, {applyProject: true});
-    });
-    return store.getState().connections.isLocalSaveNeeded;
+    store.dispatch(addedProjectFromServer(syncedProject));
+    store.dispatch(setLastSyncedProject(store.getState().project.project));
+    store.dispatch(clearLocalSaveNeeded());
+    if (changeHere) store.dispatch(updatedProject({field: 'description', value: changeHere}));
+    return {getHook, store};
   };
 
-  it('flags a device save when it applies a dataset', async () => {
-    mockServer.getProject.mockResolvedValue(openProject);
-    mockServer.getDatasetSpots.mockResolvedValue({features: [makeSpot(3, 'Pulled')]});
-    expect(await pull([{id: 12, modified_timestamp: 9, name: 'Open'}])).toBe(true);
-  });
-
-  it('flags a device save when the project changed on the server', async () => {
-    mockServer.getProject.mockResolvedValue({...openProject, description: {project_name: 'Renamed'}});
-    expect(await pull([])).toBe(true);
-  });
-
-  // The server's copy is re-applied every cycle it is no older, which must not save every cycle
-  it('does not flag a device save when nothing changed', async () => {
-    mockServer.getProject.mockResolvedValue(openProject);
-    expect(await pull([])).toBe(false);
-  });
-
-  // What the next sync's merge tells who changed what by: the project as loaded here, normalized like this device's
-  it('records the project it applied as the base', async () => {
-    mockServer.getProject.mockResolvedValue({...openProject, description: {project_name: 'Renamed'}, modified_timestamp: 7});
-    const {getHook, store} = renderHook();
-    store.dispatch(addedProjectFromServer(openProject));
+  const mergeServer = async (getHook) => {
+    let result;
     await ReactTestRenderer.act(async () => {
-      await getHook().applyServerDownloads([], {applyProject: true});
+      result = await getHook().mergeServerProject();
     });
+    return result;
+  };
+
+  it('brings in a change made on the server, recording it as the base', async () => {
+    mockServer.getProject.mockResolvedValue({...syncedProject, description: {project_name: 'Renamed'}, modified_timestamp: 7});
+    const {getHook, store} = renderSynced();
+    expect(await mergeServer(getHook)).toEqual({isSendNeeded: false});
     const {connections, project} = store.getState();
+    expect(project.project.description.project_name).toBe('Renamed');
+    expect(connections.isLocalSaveNeeded).toBe(true);
     expect(connections.lastSyncedProject).toBe(project.project);
-    expect(connections.lastSyncedProject.description.project_name).toBe('Renamed');
     expect(connections.lastSyncedProjectTimestamp).toBe(7);
+  });
+
+  it('keeps a change made here to another field, leaving it to go up', async () => {
+    mockServer.getProject.mockResolvedValue({...syncedProject, description: {...syncedProject.description,
+      project_name: 'Renamed'}, modified_timestamp: 7});
+    const {getHook, store} = renderSynced({...syncedProject.description, purpose: 'Sampling'});
+    expect(await mergeServer(getHook)).toEqual({isSendNeeded: true});
+    const {connections, project} = store.getState();
+    expect(project.project.description).toEqual({project_name: 'Renamed', purpose: 'Sampling'});
+    expect(connections.lastSyncedProjectTimestamp).toBe(1);  // The base waits for the upload
+  });
+
+  // So the copy that goes up never looks older than the one it replaces
+  it('takes the server\'s timestamp when it is the later one', async () => {
+    const serverTimestamp = Date.now() + 60000;
+    mockServer.getProject.mockResolvedValue({...syncedProject, description: {...syncedProject.description,
+      project_name: 'Renamed'}, modified_timestamp: serverTimestamp});
+    const {getHook, store} = renderSynced({...syncedProject.description, purpose: 'Sampling'});
+    await mergeServer(getHook);
+    expect(store.getState().project.project.modified_timestamp).toBe(serverTimestamp);
+  });
+
+  it('leaves the project as it is when the server\'s is unchanged since the last sync', async () => {
+    mockServer.getProject.mockResolvedValue({...syncedProject, description: {project_name: 'Ignored'}});
+    const {getHook, store} = renderSynced();
+    const before = store.getState().project.project;
+    expect(await mergeServer(getHook)).toEqual({isSendNeeded: false});
+    expect(store.getState().project.project).toBe(before);
+    expect(store.getState().connections.isLocalSaveNeeded).toBe(false);
+  });
+
+  // The server's copy lacks what a project loaded here is given by default, as the feature types
+  it('doesn\'t take a default the server\'s copy lacks for a change made there', async () => {
+    mockServer.getProject.mockResolvedValue({...syncedProject, modified_timestamp: 7});
+    const {getHook, store} = renderSynced();
+    const featureTypes = store.getState().project.project.other_features;
+    expect(featureTypes.length).toBeGreaterThan(0);
+    expect(await mergeServer(getHook)).toEqual({isSendNeeded: false});
+    expect(store.getState().project.project.other_features).toEqual(featureTypes);
+  });
+
+  it('keeps an edit made here while the server is asked', async () => {
+    const {getHook, store} = renderSynced();
+    mockServer.getProject.mockImplementation(async () => {
+      store.dispatch(updatedProject({field: 'description', value: {...syncedProject.description, purpose: 'Meanwhile'}}));
+      return {...syncedProject, description: {...syncedProject.description, project_name: 'Renamed'}, modified_timestamp: 7};
+    });
+    expect(await mergeServer(getHook)).toEqual({isSendNeeded: true});
+    expect(store.getState().project.project.description).toEqual({project_name: 'Renamed', purpose: 'Meanwhile'});
   });
 });
 

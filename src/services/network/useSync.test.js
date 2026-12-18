@@ -21,6 +21,7 @@ import {selectConflictCount} from '../files/syncConflicts.helpers';
 
 const mockApplyServerDownloads = jest.fn();
 const mockInitializeImageUpload = jest.fn();
+const mockMergeServerProject = jest.fn();
 const mockUpload = {
   classifyServerDatasets: jest.fn(),
   uploadDatasetDeletes: jest.fn(),
@@ -29,7 +30,10 @@ const mockUpload = {
 };
 let mockStore;
 
-jest.mock('../files/useDownload', () => () => ({applyServerDownloads: mockApplyServerDownloads}));
+jest.mock('../files/useDownload', () => () => ({
+  applyServerDownloads: mockApplyServerDownloads,
+  mergeServerProject: mockMergeServerProject,
+}));
 jest.mock('../files/useUpload', () => () => mockUpload);
 jest.mock('../files/useUploadImages', () => () => ({initializeImageUpload: mockInitializeImageUpload}));
 jest.mock('../../store/ConfigureStore', () => ({store: {getState: () => mockStore.getState()}}));
@@ -77,8 +81,59 @@ const getSentSampleSpotIds = () => [...mockUpload.uploadDatasetsByIds.mock.calls
 beforeEach(() => {
   mockApplyServerDownloads.mockReset().mockResolvedValue(undefined);
   mockInitializeImageUpload.mockReset().mockResolvedValue({failed: 0, success: 2});
+  mockMergeServerProject.mockReset().mockResolvedValue({isSendNeeded: false});
   Object.values(mockUpload).forEach(mockFn => mockFn.mockReset());
   serverCheckFinds();
+});
+
+describe('the project', () => {
+  // Nothing of this device's waiting to go up: no project change flagged, and dataset 12 as last synced
+  const renderWithNothingToSend = () => {
+    const getApi = renderHook();
+    ReactTestRenderer.act(() => {
+      mockStore.dispatch(clearProjectSyncNeeded());
+      mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '12', timestamp: 1}));
+    });
+    return getApi;
+  };
+
+  const sync = async (getApi) => {
+    await ReactTestRenderer.act(async () => {
+      await getApi().syncProject();
+    });
+  };
+
+  // So what goes up has the server's changes in it, rather than writing over them
+  it('is merged with the server\'s before it goes up', async () => {
+    const calls = [];
+    mockMergeServerProject.mockImplementation(async () => {
+      calls.push('merge');
+      return {isSendNeeded: false};
+    });
+    mockUpload.uploadProject.mockImplementation(async () => calls.push('upload'));
+    await sync(renderHook());
+    expect(calls).toEqual(['merge', 'upload']);
+  });
+
+  it('goes up when the merge left the server lacking something, with nothing flagged here', async () => {
+    mockMergeServerProject.mockResolvedValue({isSendNeeded: true});
+    await sync(renderWithNothingToSend());
+    expect(mockUpload.uploadProject).toHaveBeenCalled();
+  });
+
+  it('stays down when neither side has anything the other lacks', async () => {
+    await sync(renderWithNothingToSend());
+    expect(mockMergeServerProject).toHaveBeenCalled();
+    expect(mockUpload.uploadProject).not.toHaveBeenCalled();
+  });
+
+  // Never there, so there is nothing to merge with, and it goes up whole
+  it('isn\'t merged when the server doesn\'t have it', async () => {
+    serverCheckFinds({isProjectOnServer: false});
+    await sync(renderHook());
+    expect(mockMergeServerProject).not.toHaveBeenCalled();
+    expect(mockUpload.uploadProject).toHaveBeenCalled();
+  });
 });
 
 it('sends, uploads images, then brings down changes, saying as each step ends', async () => {

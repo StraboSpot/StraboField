@@ -67,8 +67,8 @@ const SyncConflictChoices = ({onLastResolved}) => {
   const isDatasetInConflict = datasetId => conflictedDatasetIds.some(id => String(id) === String(datasetId));
   const shownSpotConflicts = conflictedSpots.filter(conflict => !isDatasetInConflict(conflict.datasetId));
   const changeConflictCount = conflictedDatasetIds.length + shownSpotConflicts.length;
-  // Every choice left, so we know when the last one is made. The project's own changes never conflict (the server
-  // merges project-level data); only the project being gone from the server does.
+  // Every choice left, so we know when the last one is made. A part of the project changed on both sides keeps this
+  // device's value rather than waiting for a choice; only the project being gone from the server does.
   const conflictCount = changeConflictCount + (isProjectMissingOnServer ? 1 : 0);
   // Each choice waits for one being made, and for a running sync, which can still find more conflicts and is sending
   // what a dataset's choice would send

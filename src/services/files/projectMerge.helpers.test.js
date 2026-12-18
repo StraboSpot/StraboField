@@ -119,6 +119,27 @@ describe('fields that change on their own', () => {
   });
 });
 
+describe('lists of names and continuous tagging', () => {
+  const base = {other_features: ['geomorphic', 'hydrologic'], relationship_types: ['cross-cuts'], useContinuousTagging: false};
+
+  it('keeps a type added on either side and drops one removed on either side, never conflicting', () => {
+    const {conflicts, project} = merge({
+      base,
+      device: {other_features: ['geomorphic', 'hydrologic', 'karst'], relationship_types: []},
+      server: {other_features: ['hydrologic', 'glacial'], relationship_types: ['cross-cuts', 'is younger than']},
+    });
+    expect(project.other_features).toEqual(['hydrologic', 'karst', 'glacial']);
+    expect(project.relationship_types).toEqual(['is younger than']);
+    expect(conflicts).toEqual([]);
+  });
+
+  it('always keeps this device\'s continuous tagging', () => {
+    const {conflicts, project} = merge({base, server: {useContinuousTagging: true}});
+    expect(project.useContinuousTagging).toBe(false);
+    expect(conflicts).toEqual([]);
+  });
+});
+
 describe('daily notes', () => {
   const monday = {date: '2026-12-14T15:00:00.000Z', notes: 'Clear'};
   const tuesday = {date: '2026-12-15T15:00:00.000Z', notes: 'Rain'};
