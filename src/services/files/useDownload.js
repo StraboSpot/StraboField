@@ -4,13 +4,14 @@ import * as Sentry from '@sentry/react-native';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {APP_DIRECTORIES} from './directories.constants';
-import {mergeProject} from './projectMerge.helpers';
+import {getPartValue, isSamePart, mergeProject, setPartValues} from './projectMerge.helpers';
 import {getDatasetTimestamps, selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
 import {DOWNLOAD_STEP} from '../../modules/connections/connections.constants';
 import {
   clearConflictedDatasetId,
   resetSyncState,
+  setConflictedProjectParts,
   setConflictedSpotsOfDataset,
   setLocalSaveNeeded,
   setLastSyncedDatasetTimestamps,
@@ -471,8 +472,9 @@ const useDownload = () => {
 
   // Brings in what changed in the server's project since the last sync, merged field by field into this device's against
   // the project as it was then, so a change made on either side is kept: the server takes whatever copy it is sent
-  // whole. A part changed on both sides keeps this device's value. Gives whether the server lacks something of the
-  // merged project, which then has to go up. Unchanged on the server since the last sync, nothing comes in.
+  // whole. A part changed on both sides keeps this device's value and is recorded for the user to choose between.
+  // Gives whether the server lacks something of the merged project, which then has to go up. Unchanged on the server
+  // since the last sync, nothing comes in.
   const mergeServerProject = async () => {
     const projectId = store.getState().project.project.id;
     const response = await getProject(projectId, encodedLogin);
@@ -482,14 +484,26 @@ const useDownload = () => {
     // Filled in as a project loaded here is, so a default it lacks doesn't read as a change made on the server
     const serverProject = normalizeProject(response);
     if (serverProject.modified_timestamp === connections.lastSyncedProjectTimestamp) return {isSendNeeded: false};
-    const {project: merged} = mergeProject({base: connections.lastSyncedProject, device: liveProject, server: serverProject});
+    const {conflicts, project: merged} = mergeProject(
+      {base: connections.lastSyncedProject, device: liveProject, server: serverProject});
+    // Found in conflict before and not chosen between yet, so still in conflict while the two sides differ, whatever
+    // the merge says: the server has had the server's value in its place since, so this device's reads as a change here
+    const unresolvedParts = connections.conflictedProjectParts
+      .filter(part => !conflicts.some(conflict => isSamePart(conflict, part)))
+      .map(part => ({...part, device: getPartValue(liveProject, part), server: getPartValue(serverProject, part)}))
+      .filter(part => !isEqual(part.device, part.server));
+    const conflictedParts = [...conflicts, ...unresolvedParts];
+    dispatch(setConflictedProjectParts(conflictedParts));
+    const deviceMerged = setPartValues(merged, unresolvedParts, 'device');
+    // What goes up carries the server's value for each part in conflict, so nothing of it is lost before the choice
     const withoutTimestamp = ({modified_timestamp, ...rest}) => rest;
-    const isSendNeeded = !isEqual(withoutTimestamp(merged), withoutTimestamp(serverProject));
+    const isSendNeeded = !isEqual(withoutTimestamp(setPartValues(deviceMerged, conflictedParts, 'server')),
+      withoutTimestamp(serverProject));
     // Its timestamp only moves forward. One with something the server lacks goes past the server's, as another device
     // finds a change there only by the timestamp moving: sent with the server's own, it would never be brought in there.
     const serverTimestamp = serverProject.modified_timestamp;
     const mergedProject = {
-      ...merged,
+      ...deviceMerged,
       modified_timestamp: isSendNeeded ? Math.max(liveProject.modified_timestamp, serverTimestamp + 1, Date.now())
         : Math.max(liveProject.modified_timestamp, serverTimestamp),
     };

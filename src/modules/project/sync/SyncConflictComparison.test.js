@@ -5,7 +5,8 @@ import {combineReducers, configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
-import SyncConflictComparison from './SyncConflictComparison';
+import SyncConflictComparison, {getProjectPartTitle, ProjectPartComparison} from './SyncConflictComparison';
+import {PROJECT_PART} from '../../../services/files/projectMerge.helpers';
 import connectionsReducer from '../../connections/connections.slice';
 import mapReducer from '../../maps/maps.slice';
 import spotReducer from '../../spots/spots.slice';
@@ -204,4 +205,38 @@ it('shows nothing and asks the server nothing offline', async () => {
   const lines = await renderComparison({isOnline: false});
   expect(mockServer.getDatasets).not.toHaveBeenCalled();
   expect(lines).toEqual([]);
+});
+
+describe('a part of the project', () => {
+  const tag = {id: 'tag-1', name: 'Fault zone', spots: [1, 2], type: 'geologic_unit'};
+
+  // This device's side is read from the open project, which holds the tag given
+  const renderPart = async (part, deviceTag = tag) => {
+    const store = configureStore({
+      preloadedState: {project: {...projectReducer(undefined, {type: 'init'}), project: {id: 1, tags: [deviceTag]}}},
+      reducer: combineReducers({project: projectReducer}),
+    });
+    let renderer;
+    await ReactTestRenderer.act(async () => {
+      renderer = ReactTestRenderer.create(<Provider store={store}><ProjectPartComparison part={part}/></Provider>);
+    });
+    return renderer.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
+  };
+
+  it('names it as the conflict screen shows it', () => {
+    expect(getProjectPartTitle({device: tag, id: 'tag-1', type: PROJECT_PART.TAG})).toBe('Geologic unit: Fault zone');
+    expect(getProjectPartTitle({id: '2026-12-17T15:00:00.000Z', type: PROJECT_PART.DAILY_NOTE}))
+      .toBe('Daily note, Dec 17, 2026');
+  });
+
+  // Ids say nothing to the user choosing between two copies
+  it('shows what differs, counting a tag\'s Spots', async () => {
+    const lines = await renderPart({id: 'tag-1', server: {...tag, name: 'Main fault', spots: [1]}, type: PROJECT_PART.TAG});
+    expect(lines).toEqual(expect.arrayContaining(['Fault zone', 'Main fault', '2 Spots', '1 Spot']));
+  });
+
+  it('says which side deleted it', async () => {
+    const lines = await renderPart({id: 'tag-1', server: undefined, type: PROJECT_PART.TAG});
+    expect(lines).toEqual(expect.arrayContaining(['Changed', 'Deleted']));
+  });
 });

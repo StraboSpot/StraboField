@@ -11,6 +11,10 @@ const initialConnectionsState = {
   // Datasets that can only be kept whole, one side or the other: deleted on the server, or renamed there while changed
   // here or opened from the device
   conflictedDatasetIds: [],
+  // Parts of the project changed differently on this device and on the server, found by merging the project, each with
+  // its type and what it is (key, id, templateKey) and its base, device and server values. This device keeps its own
+  // value, and the server's goes up in its place, until the user chooses.
+  conflictedProjectParts: [],
   // Spots changed on both sides, found by merging their dataset Spot by Spot, each with the dataset it is in and the
   // server's copy as the merge found it (null once deleted there), so either can be kept without the server. Kept
   // until the user chooses, or a later merge of the dataset finds them otherwise.
@@ -109,6 +113,7 @@ const connectionsSlice = createSlice({
     // the device, which would otherwise count as unchanged. The project slice drops its Spot deletes and moves with it,
     // as a project sent whole has none to send.
     preparedWholeProjectUpload(state) {
+      state.conflictedProjectParts = [];
       state.isProjectSyncNeeded = true;
       state.lastSyncedDatasetTimestamps = {};
       state.lastSyncedProject = null;
@@ -131,6 +136,7 @@ const connectionsSlice = createSlice({
     },
     resetSyncState(state) {
       state.conflictedDatasetIds = [];
+      state.conflictedProjectParts = [];
       state.conflictedSpots = [];
       state.isLocalSaveNeeded = false;
       state.isPendingImagesChanges = false;
@@ -152,6 +158,9 @@ const connectionsSlice = createSlice({
     },
     setConflictedDatasetIds(state, action) {
       state.conflictedDatasetIds = action.payload;
+    },
+    setConflictedProjectParts(state, action) {
+      state.conflictedProjectParts = action.payload;
     },
     // What a merge of the dataset found in conflict, in place of what an earlier one did: [{serverSpot, spotId}]
     setConflictedSpotsOfDataset(state, action) {
@@ -218,6 +227,7 @@ const connectionsSlice = createSlice({
       state.missingProjectStatus = action.payload ? MISSING_PROJECT_STATUS.MISSING : null;
       if (!action.payload) return;
       state.conflictedDatasetIds = [];
+      state.conflictedProjectParts = [];
       state.conflictedSpots = [];
     },
     setProjectSaveStatus(state, action) {
@@ -270,6 +280,7 @@ export const {
   setAutoSyncing,
   setBackupFrequency,
   setConflictedDatasetIds,
+  setConflictedProjectParts,
   setConflictedSpotsOfDataset,
   setCustomDatabaseUrl,
   setDatabaseIsSelected,

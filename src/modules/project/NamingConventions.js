@@ -3,14 +3,13 @@ import React, {useEffect, useRef} from 'react';
 import {useToast} from 'react-native-toast-notifications';
 import {useDispatch, useSelector} from 'react-redux';
 
+import {NAMING_CONVENTIONS_FORM_NAME as formName} from './project.constants';
 import {updatedProject} from './projects.slice';
 import {isEmpty} from '../../shared/helpers';
 import Form from '../form/Form';
 import {validateForm} from '../form/form.helpers';
 import FormFlatList from '../form/FormFlatList';
 import FormikWrapper from '../form/FormikWrapper';
-
-const formName = ['settings', 'naming_conventions'];
 
 const NamingConventions = () => {
   /* Data Hooks */

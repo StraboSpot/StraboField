@@ -1,4 +1,4 @@
-import {mergeProject, PROJECT_PART} from './projectMerge.helpers';
+import {getPartValue, mergeProject, PROJECT_PART, setPartValue, setPartValues} from './projectMerge.helpers';
 
 // A project with only the fields a test is about, the bookkeeping beside them
 const makeProject = fields => ({id: 1, modified_timestamp: 100, ...fields});
@@ -351,5 +351,60 @@ describe('with no base to go by', () => {
       device: {description: {project_name: 'North'}}, server: {description: {project_name: 'South'}},
     });
     expect(conflicts).toEqual([expect.objectContaining({key: 'project_name', type: PROJECT_PART.DESCRIPTION})]);
+  });
+});
+
+// What a conflict is about, read from and written into a project, as the conflict screen and every upload do
+describe('a part of the project', () => {
+  const bedding = {id: 'tpl-1', name: 'Bedding'};
+  const note = {date: '2026-12-14T15:00:00.000Z', notes: 'Clear'};
+  const project = makeProject({
+    description: {daily_setup: [note], project_name: 'Ridge'},
+    preferences: {spot_prefix: 'A'},
+    reports: [{id: 'memo-1', subject: 'Day 3'}],
+    templates: {rock_unit: {active: [bedding], isInUse: true, templates: [bedding]}},
+  });
+
+  it.each([
+    ['a description field', {key: 'project_name', type: PROJECT_PART.DESCRIPTION}, 'Ridge'],
+    ['a preference', {key: 'spot_prefix', type: PROJECT_PART.PREFERENCE}, 'A'],
+    ['a daily note', {id: note.date, type: PROJECT_PART.DAILY_NOTE}, note],
+    ['a memo', {id: 'memo-1', type: PROJECT_PART.MEMO}, {id: 'memo-1', subject: 'Day 3'}],
+    ['a template', {id: 'tpl-1', templateKey: 'rock_unit', type: PROJECT_PART.TEMPLATE}, bedding],
+    ['the templates turned on', {templateKey: 'rock_unit', type: PROJECT_PART.TEMPLATES_ACTIVE}, [bedding]],
+    ['whether templates are in use', {templateKey: 'rock_unit', type: PROJECT_PART.TEMPLATES_IN_USE}, true],
+  ])('reads %s', (_, part, value) => {
+    expect(getPartValue(project, part)).toEqual(value);
+  });
+
+  it('replaces an item, adds one not there and takes one out, leaving the project given as it was', () => {
+    const memoPart = {id: 'memo-1', type: PROJECT_PART.MEMO};
+    const replaced = setPartValue(project, memoPart, {id: 'memo-1', subject: 'Day 4'});
+    expect(replaced.reports).toEqual([{id: 'memo-1', subject: 'Day 4'}]);
+    expect(project.reports).toEqual([{id: 'memo-1', subject: 'Day 3'}]);
+    const added = setPartValue(project, {id: 'memo-2', type: PROJECT_PART.MEMO}, {id: 'memo-2'});
+    expect(added.reports.map(memo => memo.id)).toEqual(['memo-1', 'memo-2']);
+    expect(setPartValue(project, memoPart, undefined).reports).toEqual([]);
+  });
+
+  it('leaves the daily notes out when the last one is taken out', () => {
+    const updated = setPartValue(project, {id: note.date, type: PROJECT_PART.DAILY_NOTE}, undefined);
+    expect(updated.description).toEqual({project_name: 'Ridge'});
+  });
+
+  it('turns off a template it takes out', () => {
+    const updated = setPartValue(project, {id: 'tpl-1', templateKey: 'rock_unit', type: PROJECT_PART.TEMPLATE},
+      undefined);
+    expect(updated.templates.rock_unit).toEqual({active: [], isInUse: true, templates: []});
+  });
+
+  it('sets each part to the value one side has', () => {
+    const parts = [
+      {device: 'North', key: 'project_name', server: 'South', type: PROJECT_PART.DESCRIPTION},
+      {device: 'B', key: 'spot_prefix', server: 'C', type: PROJECT_PART.PREFERENCE},
+    ];
+    const updated = setPartValues(project, parts, 'server');
+    expect(updated.description.project_name).toBe('South');
+    expect(updated.preferences.spot_prefix).toBe('C');
   });
 });

@@ -57,7 +57,7 @@ describe('the summary of a sync', () => {
 
   // Not up to date while Spots wait for the user to choose a copy
   it('says only that nothing moved when Spots are left in conflict', () => {
-    expect(getSyncSummaryItems({spotConflictCount: 2}))
+    expect(getSyncSummaryItems({conflictCount: 2}))
       .toEqual([{direction: null, text: 'Nothing new to send or bring in.'}]);
   });
 });

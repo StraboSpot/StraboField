@@ -4,12 +4,14 @@ import {combineReducers, configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
+import {PROJECT_PART} from './projectMerge.helpers';
 import {selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import useUpload, {isManualSyncRunning} from './useUpload';
 import connectionsReducer, {
   openedProjectFromDevice,
   setAutoSyncing,
   setConflictedDatasetIds,
+  setConflictedProjectParts,
 } from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import projectReducer, {
@@ -619,9 +621,24 @@ describe('sending the project', () => {
     const {getHook, store} = renderHook();
     await uploadProject(getHook);
     const {connections, project} = store.getState();
-    expect(connections.lastSyncedProject).toBe(project.project);
+    expect(connections.lastSyncedProject).toEqual(project.project);
     expect(connections.lastSyncedProject.tags).toEqual([{id: 't1'}]);
     expect(connections.lastSyncedProjectTimestamp).toBe(8);
+  });
+
+  // So nothing of the server's is written over before the user chooses
+  it('sends the server\'s value for a part in conflict, keeping this device\'s here', async () => {
+    const {getHook, store} = renderHook();
+    ReactTestRenderer.act(() => {
+      store.dispatch(setConflictedProjectParts([
+        {base: 'Project', device: 'Project', key: 'project_name', server: 'South', type: PROJECT_PART.DESCRIPTION}]));
+    });
+    mockServer.updateProject.mockImplementation(async sent => sent);
+    await uploadProject(getHook);
+    expect(mockServer.updateProject.mock.calls[0][0].description.project_name).toBe('South');
+    const {connections, project} = store.getState();
+    expect(project.project.description.project_name).toBe('Project');
+    expect(connections.lastSyncedProject.description.project_name).toBe('South');
   });
 
   // The server never had the edit, so the base would claim it was synced

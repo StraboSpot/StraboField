@@ -70,9 +70,11 @@ export const classifyDatasetChange = ({serverTimestamp, base, isPendingLocalEdit
   return isPendingLocalEdit ? DATASET_STATUS.CONFLICT : DATASET_STATUS.PULL;
 };
 
-// How many choices the user has to make: whole datasets, single Spots, and a project the server no longer has
+// How many choices the user has to make: whole datasets, single Spots, parts of the project, and a project the server
+// no longer has
 export const selectConflictCount = state => state.connections.conflictedDatasetIds.length
-  + state.connections.conflictedSpots.length + (selectIsProjectMissingOnServer(state) ? 1 : 0);
+  + state.connections.conflictedSpots.length + state.connections.conflictedProjectParts.length
+  + (selectIsProjectMissingOnServer(state) ? 1 : 0);
 
 // Whether the server still has a Spot changed here as this device last had it, so the change can go up over it. With
 // no record of what it had (changed before the app kept one), a Spot made after the dataset was last synced is new

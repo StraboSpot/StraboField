@@ -71,6 +71,7 @@ const SyncModal = ({
   const isImageTransferring = useSelector(state => state.project.isImageTransferring);
   const isProjectMissingOnServer = useSelector(selectIsProjectMissingOnServer);
   const projectName = useSelector(state => state.project.project?.description?.project_name);
+  const projectPartConflictCount = useSelector(state => state.connections.conflictedProjectParts.length);
   const spotConflictCount = useSelector(state => state.connections.conflictedSpots.length);
 
   const {backupStatusMessage, syncProjectNow} = useSync();
@@ -212,7 +213,7 @@ const SyncModal = ({
         <TransferSummary items={summaryItems}/>
         {renderBackupWarning()}
         <Text style={{marginTop: 24, textAlign: 'center'}}>{errorMessage}</Text>
-        {renderSpotConflicts()}
+        {renderChangeConflicts()}
       </View>
     );
   };
@@ -249,16 +250,21 @@ const SyncModal = ({
     </View>
   );
 
-  // Spots changed here and on the server wait for the user whatever the sync, so they are chosen between here rather
-  // than in another modal
-  const renderSpotConflicts = () => {
-    if (!isEnded || spotConflictCount === 0) return;
+  // Spots and parts of the project changed here and on the server wait for the user whatever the sync, so they are
+  // chosen between here rather than in another modal: "2 Spots and 1 part of the project changed here and on the server."
+  const renderChangeConflicts = () => {
+    if (!isEnded || spotConflictCount + projectPartConflictCount === 0) return;
+    const conflictTexts = [
+      spotConflictCount && pluralize(spotConflictCount, 'Spot'),
+      projectPartConflictCount && `${projectPartConflictCount} ${projectPartConflictCount === 1 ? 'part' : 'parts'} of`
+        + ' the project',
+    ].filter(Boolean);
     return (
       <View style={{alignItems: 'center', paddingTop: 16}}>
         <IconRow
           // As the status bar marks a conflict
           icon={{color: WARNING_COLOR, name: BACKUP_ICON_NAMES.CONFLICT, type: ICON_TYPE}}
-          text={`${pluralize(spotConflictCount, 'Spot')} changed here and on the server.`}
+          text={`${conflictTexts.join(' and ')} changed here and on the server.`}
         />
         <Button
           buttonStyle={[syncConflictStyles.resolveConflictsButton, {marginTop: 8}]}
@@ -291,7 +297,7 @@ const SyncModal = ({
         />
       )}
       {renderBackupWarning()}
-      {renderSpotConflicts()}
+      {renderChangeConflicts()}
     </View>
   );
 

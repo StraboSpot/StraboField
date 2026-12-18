@@ -2,6 +2,7 @@ import {useRef, useState} from 'react';
 
 import {useDispatch, useSelector} from 'react-redux';
 
+import {getPartValue, setPartValues} from './projectMerge.helpers';
 import {
   classifyDatasetChange,
   DATASET_STATUS,
@@ -28,6 +29,7 @@ import {
   addedProjectFromServer,
   deletedSpotIdFromDataset,
   mergedDatasetFromServer,
+  normalizeProject,
   removedDatasetDeleteUploaded,
   removedExpectedServerSpotTimestamps,
   removedSampleSpotIdsToUpload,
@@ -545,22 +547,27 @@ const useUpload = () => {
     // snapshot, which would make uploadedTimestamp mismatch the live store and never clear the flag.
     // Strip on the way out too: a project loaded before custom maps stopped storing the token still carries it.
     const liveProject = stripMapboxTokenFromProject(store.getState().project.project);
+    // A part in conflict goes up with the server's value until the user chooses, so the server's isn't written over
+    const {conflictedProjectParts} = store.getState().connections;
+    const projectToSend = setPartValues(liveProject, conflictedProjectParts, 'server');
     console.log(`Uploading ${liveProject.description.project_name} Properties...`);
-    console.log('Uploading Project JSON', JSON.stringify(liveProject));
+    console.log('Uploading Project JSON', JSON.stringify(projectToSend));
     const uploadedTimestamp = liveProject.modified_timestamp;
-    const uploadProjectResponse = await updateProject(liveProject);
+    const uploadProjectResponse = await updateProject(projectToSend);
     console.log('Response Project JSON', JSON.stringify(uploadProjectResponse));
 
     // The server stores the copy it is sent, adding back any tags and memos it had that the copy left out, and replies
     // with what it stored. Apply that back as the new base, unless a newer local edit landed mid-flight (already flagged
-    // for sync, retries next cycle), or a different project was opened, in which case don't clobber it.
+    // for sync, retries next cycle), or a different project was opened, in which case don't clobber it. A part in
+    // conflict keeps this device's value here, and the base the server's, so the next merge still finds it.
     const isUploadedCopyStillOpen = isProjectStillOpen(liveProject.id)
       && store.getState().project.project.modified_timestamp === uploadedTimestamp;
     if (!isEmpty(uploadProjectResponse) && isUploadedCopyStillOpen) {
-      dispatch(addedProjectFromServer(uploadProjectResponse));
+      const serverProject = normalizeProject(uploadProjectResponse);
+      const deviceParts = conflictedProjectParts.map(part => ({...part, device: getPartValue(liveProject, part)}));
+      dispatch(addedProjectFromServer(setPartValues(serverProject, deviceParts, 'device')));
       dispatch(clearProjectSyncNeeded());
-      // Local now matches the server's copy - record it, as loaded here, as the new base.
-      dispatch(setLastSyncedProject(store.getState().project.project));
+      dispatch(setLastSyncedProject(serverProject));
     }
     return true;
   };

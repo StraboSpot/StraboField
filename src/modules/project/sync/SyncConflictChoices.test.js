@@ -17,6 +17,8 @@ const mockKeepDeviceConflict = jest.fn();
 const mockKeepDeviceSpots = jest.fn();
 const mockKeepServerConflict = jest.fn();
 const mockKeepServerSpots = jest.fn();
+const mockKeepBothParts = jest.fn();
+const mockKeepDevicePart = jest.fn();
 let mockIsReadOnly;
 
 jest.mock('../../../shared/ui/alert', () => (...args) => mockAlert(...args));
@@ -30,9 +32,16 @@ jest.mock('../useProject', () => () => ({isReadOnlyDataset: () => mockIsReadOnly
 jest.mock('../../../services/device/useDevice', () => () => ({deleteProfileImageFile: jest.fn()}));
 jest.mock('./useSpotConflicts', () => () => (
   {keepDeviceSpots: mockKeepDeviceSpots, keepServerSpots: mockKeepServerSpots}));
+jest.mock('./useProjectConflicts', () => () => (
+  {keepBothParts: mockKeepBothParts, keepDevicePart: mockKeepDevicePart, keepServerPart: jest.fn()}));
 // Tested on their own
-jest.mock('./SyncConflictComparison', () => (
-  {__esModule: true, default: () => null, SpotConflictComparison: () => null}));
+jest.mock('./SyncConflictComparison', () => ({
+  __esModule: true,
+  default: () => null,
+  getProjectPartTitle: () => 'Part',
+  ProjectPartComparison: () => null,
+  SpotConflictComparison: () => null,
+}));
 
 // Spot conflicts found by merging dataset 13: Spot 5 changed on both sides, Spot 6 deleted on the server
 const SPOT_CONFLICTS = [
@@ -42,14 +51,15 @@ const SPOT_CONFLICTS = [
 
 // By default dataset 12 changed here and on the server, so it can only be kept whole
 const renderChoices = (onLastResolved, {
-  conflictedDatasetIds = ['12'], conflictedSpots = [], isAutoSyncing = false, isOnline = true,
-  missingProjectStatus = null,
+  conflictedDatasetIds = ['12'], conflictedProjectParts = [], conflictedSpots = [], isAutoSyncing = false,
+  isOnline = true, missingProjectStatus = null,
 } = {}) => {
   const store = configureStore({
     preloadedState: {
       connections: {
         ...connectionsReducer(undefined, {type: 'init'}),
         conflictedDatasetIds: conflictedDatasetIds,
+        conflictedProjectParts: conflictedProjectParts,
         conflictedSpots: conflictedSpots,
         isAutoSyncing: isAutoSyncing,
         isOnline: {isConnected: isOnline, isInternetReachable: isOnline},
@@ -59,7 +69,7 @@ const renderChoices = (onLastResolved, {
       project: {
         ...projectReducer(undefined, {type: 'init'}),
         datasets: {12: {id: 12, name: 'Dataset', spotIds: []}, 13: {id: 13, name: 'Second Dataset', spotIds: [5, 6]}},
-        project: {description: {project_name: 'Field Project'}, id: 1},
+        project: {description: {project_name: 'Field Project'}, id: 1, reports: [{id: 'memo-1', subject: 'Here'}]},
       },
     },
     reducer: combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer}),
@@ -95,6 +105,43 @@ beforeEach(() => {
   mockIsReadOnly = false;
   mockDeleteDataset.mockResolvedValue(true);
   mockKeepServerConflict.mockResolvedValue(false);
+});
+
+describe('parts of the project', () => {
+  const memoPart = {device: {id: 'memo-1'}, id: 'memo-1', server: {id: 'memo-1', subject: 'There'}, type: 'memo'};
+  const namePart = {device: 'North', key: 'project_name', server: 'South', type: 'description'};
+
+  const renderParts = (onLastResolved = jest.fn()) => (
+    renderChoices(onLastResolved, {conflictedDatasetIds: [], conflictedProjectParts: [namePart, memoPart]}).renderer);
+
+  // A memo is an item two copies of can stand side by side; a project has one name
+  it('offers Keep Both only for an item both copies of can be kept', () => {
+    const renderer = renderParts();
+    expect(findButtons(renderer, 'Keep Device')).toHaveLength(2);
+    expect(findButtons(renderer, 'Keep Both')).toHaveLength(1);
+  });
+
+  it('doesn\'t offer Keep Both for an item deleted on one side', () => {
+    const {renderer} = renderChoices(jest.fn(), {conflictedDatasetIds: [], conflictedProjectParts: [
+      {...memoPart, server: undefined}]});
+    expect(findButtons(renderer, 'Keep Both')).toHaveLength(0);
+  });
+
+  // The choice changed only this device, so the caller sends it
+  it('keeps both and, as the last choice, says a sync is needed', async () => {
+    const onLastResolved = jest.fn();
+    const {renderer} = renderChoices(onLastResolved, {conflictedDatasetIds: [], conflictedProjectParts: [memoPart]});
+    await press(renderer, 'Keep Both');
+    expect(mockKeepBothParts).toHaveBeenCalledWith(memoPart);
+    expect(onLastResolved).toHaveBeenCalledWith(true);
+  });
+
+  it('waits for the rest when there are more to choose', async () => {
+    const onLastResolved = jest.fn();
+    await press(renderParts(onLastResolved), 'Keep Device');
+    expect(mockKeepDevicePart).toHaveBeenCalledWith(namePart);
+    expect(onLastResolved).not.toHaveBeenCalled();
+  });
 });
 
 it('keeps the server\'s copy without asking when the server still has it', async () => {

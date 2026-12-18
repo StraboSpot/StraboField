@@ -4,11 +4,12 @@ import {ActivityIndicator, ScrollView, StyleSheet, Text, View} from 'react-nativ
 import moment from 'moment';
 import {useSelector} from 'react-redux';
 
-import {compareDatasetSpots, getSpotDifferences} from './sync.helpers';
+import {compareDatasetSpots, getNestedDifferences, getSpotDifferences} from './sync.helpers';
 import syncConflictStyles from './syncConflict.styles';
+import {getPartValue, PROJECT_PART} from '../../../services/files/projectMerge.helpers';
 import useServerRequests from '../../../services/network/useServerRequests';
 import commonStyles from '../../../shared/common.styles';
-import {isEmpty, toError} from '../../../shared/helpers';
+import {isEmpty, pluralize, toError} from '../../../shared/helpers';
 import {LIST_BORDER_COLOR, PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE} from '../../../shared/styles.constants';
 import useIsConnectionAvailable from '../../connections/useConnectionStatus';
 import {getChoiceLabel, getFormLabel} from '../../form/form.helpers';
@@ -16,6 +17,9 @@ import ImageThumbnail from '../../images/ImageThumbnail';
 import {getImageThumbnailURI} from '../../images/imageURIs.helpers';
 import useImageThumbnails from '../../images/useImageThumbnails';
 import {NOTEBOOK_PAGES} from '../../page/page.constants';
+import {TAG_TYPES} from '../../tags/tags.constants';
+import {MEASUREMENT_TEMPLATE_KEY} from '../../templates/templates.constants';
+import {NAMING_CONVENTIONS_FORM_NAME, PROJECT_DESCRIPTION_FORM_NAME} from '../project.constants';
 
 // How tall a dataset's comparison grows before it scrolls inside its box, so one with many Spots doesn't push the rest
 // of the choices far down
@@ -309,6 +313,58 @@ const renderSpotRows = (deviceSpot, serverSpot, {fileVersions, isUnderTitles = f
         <Text style={styles.detailText}>Nothing entered differs. Either copy keeps the same data.</Text>
       )}
     </>
+  );
+};
+
+// The kind of templates a key holds, as the Templates pages name them
+const getTemplateKindLabel = templateKey => (templateKey === MEASUREMENT_TEMPLATE_KEY ? 'Measurements'
+  : getFieldLabel(templateKey));
+
+// What a part of the project in conflict is, as the conflict screen names it: "Project name", "Daily note, Dec 17,
+// 2026", "Tag: Fault zone". An item goes by its name on this device, or on the server where only it has the item.
+export const getProjectPartTitle = (part) => {
+  const item = part.device ?? part.server ?? {};
+  switch (part.type) {
+    case PROJECT_PART.CUSTOM_MAP: return 'Custom map: ' + (item.title || item.name || part.id);
+    case PROJECT_PART.DAILY_NOTE: return 'Daily note, ' + moment(part.id).format('MMM D, YYYY');
+    case PROJECT_PART.DESCRIPTION: return getFieldLabel(part.key, PROJECT_DESCRIPTION_FORM_NAME);
+    case PROJECT_PART.MEMO: return 'Memo: ' + (item.subject || 'Untitled');
+    case PROJECT_PART.PREFERENCE: return 'Setting: ' + getFieldLabel(part.key, NAMING_CONVENTIONS_FORM_NAME);
+    case PROJECT_PART.TAG: return (item.type === TAG_TYPES.GEOLOGIC_UNIT ? 'Geologic unit: ' : 'Tag: ')
+      + (item.name || 'Untitled');
+    case PROJECT_PART.TEMPLATE: return 'Template: ' + (item.name || 'Untitled');
+    case PROJECT_PART.TEMPLATES_ACTIVE: return 'Templates turned on: ' + getTemplateKindLabel(part.templateKey);
+    case PROJECT_PART.TEMPLATES_IN_USE: return 'Templates in use: ' + getTemplateKindLabel(part.templateKey);
+    default: return 'Project';
+  }
+};
+
+// A part of the project changed on both this device and the server (a conflict as connections.conflictedProjectParts
+// holds it), laid out as the choice is: this device on the left, the server on the right, a row for each value that
+// differs. This device's side is as it is now, as it can have been edited since the conflict was found. A tag's Spots
+// are counted rather than listed by id. A part deleted on one side is said to be, with nothing to compare it with.
+export const ProjectPartComparison = ({part}) => {
+  const device = useSelector(state => getPartValue(state.project.project, part));
+  const {server} = part;
+  const isDeletedOnOneSide = device === undefined || server === undefined;
+  const toCompared = value => (part.type === PROJECT_PART.TAG && value?.spots
+    ? {...value, spots: pluralize(value.spots.length, 'Spot')} : value);
+  // A value of its own, as the project name, is labeled by its key; an item's fields by theirs
+  const isItem = typeof (device ?? server) === 'object' && !Array.isArray(device ?? server);
+  const differences = isDeletedOnOneSide ? []
+    : getNestedDifferences(toCompared(device), toCompared(server), isItem ? [] : [{key: part.key ?? 'value'}]);
+  const describeSide = value => (value === undefined ? 'Deleted' : 'Changed');
+
+  return (
+    <View style={styles.container}>
+      {renderColumnTitles()}
+      {isDeletedOnOneSide ? renderRow({deviceText: describeSide(device), label: '', serverText: describeSide(server)})
+        : renderFieldRows(differences)}
+      {/* Changed on both, such as only reordered, with nothing entered that either copy would lose */}
+      {!isDeletedOnOneSide && isEmpty(differences) && (
+        <Text style={styles.detailText}>Nothing entered differs. Either copy keeps the same data.</Text>
+      )}
+    </View>
   );
 };
 

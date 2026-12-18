@@ -68,7 +68,7 @@ const useSync = () => {
   // onProjectSent is called once the project is up, and onStepDone with each of its steps (a SYNC_STEP) as it ends.
   // Returns how it ended (a SYNC_STATUS) and, once it ran to its end, whether a dataset was turned down as changed on
   // the server meanwhile, how the image upload went, what of the changes made here was sent and what was brought in,
-  // and how many Spots it left in conflict for the user.
+  // and how many Spots and parts of the project it left in conflict for the user.
   const syncProject = async ({isUserStarted = false, onProjectSent, onStepDone} = {}) => {
     const projectId = store.getState().project.project?.id;
     const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
@@ -166,7 +166,8 @@ const useSync = () => {
       // Merged ones count only if they took something from the server, not when they found only Spots in conflict
       receivedDatasetIds: [...toPull.map(serverDataset => String(serverDataset.id)), ...mergedReceivedIds],
       sentDatasetIds: sentIds,
-      spotConflictCount: store.getState().connections.conflictedSpots.length,
+      conflictCount: store.getState().connections.conflictedSpots.length
+        + store.getState().connections.conflictedProjectParts.length,
       status: isSameProjectOpen() ? SYNC_STATUS.DONE : SYNC_STATUS.PROJECT_CHANGED,
     };
   };

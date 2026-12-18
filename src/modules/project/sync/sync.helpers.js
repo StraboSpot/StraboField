@@ -157,9 +157,9 @@ export const getSpotDifferences = (deviceSpot, serverSpot, fileVersions = {}) =>
 // What a sync did, from what syncProject returns, a row each, marked with the way it went, in the order the sync runs
 // its steps (send, images, bring in). The datasets are named as the project has them (datasets) once it's over, so one
 // brought in has the server's name. A step that did nothing has no row, and a sync that did nothing says so, though
-// not that all is up to date while Spots it left in conflict wait for the user.
+// not that all is up to date while the Spots and parts of the project it left in conflict wait for the user.
 export const getSyncSummaryItems = ({
-  imageStatus = {}, isProjectSent, receivedDatasetIds = [], sentDatasetIds = [], spotConflictCount = 0,
+  conflictCount = 0, imageStatus = {}, isProjectSent, receivedDatasetIds = [], sentDatasetIds = [],
 }, datasets = {}) => {
   const items = [];
   if (sentDatasetIds.length > 0) {
@@ -176,5 +176,5 @@ export const getSyncSummaryItems = ({
   }
   if (items.length) return items;
   return [{direction: null,
-    text: spotConflictCount > 0 ? 'Nothing new to send or bring in.' : 'Everything was already up to date.'}];
+    text: conflictCount > 0 ? 'Nothing new to send or bring in.' : 'Everything was already up to date.'}];
 };

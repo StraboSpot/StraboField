@@ -5,8 +5,14 @@ import {Button, Icon} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
 import syncConflictStyles from './syncConflict.styles';
-import SyncConflictComparison, {SpotConflictComparison} from './SyncConflictComparison';
+import SyncConflictComparison, {
+  getProjectPartTitle,
+  ProjectPartComparison,
+  SpotConflictComparison,
+} from './SyncConflictComparison';
+import useProjectConflicts from './useProjectConflicts';
 import useSpotConflicts from './useSpotConflicts';
+import {getPartValue, KEEP_BOTH_PART_TYPES} from '../../../services/files/projectMerge.helpers';
 import {selectIsProjectMissingOnServer} from '../../../services/files/syncConflicts.helpers';
 import useDownload from '../../../services/files/useDownload';
 import useUpload from '../../../services/files/useUpload';
@@ -28,8 +34,9 @@ import useDeleteDataset from '../datasets/useDeleteDataset';
 import useProject from '../useProject';
 
 // A project the server no longer has, with Upload It Again and Keep on This Device, or Leave It Deleted on the web,
-// then each dataset in conflict, kept whole, and each Spot in conflict, under its dataset, with Keep Device and Keep
-// Server, shown by Resolve Conflicts and by a sync that found conflicts before sending anything. A choice for Spots, or
+// then each part of the project in conflict, with Keep Both too for the items both copies of can be kept, then each
+// dataset in conflict, kept whole, and each Spot in conflict, under its dataset, with Keep Device and Keep Server, shown
+// by Resolve Conflicts and by a sync that found conflicts before sending anything. A choice for the project or Spots, or
 // to upload the project again, changes only this device, so it still has to go up. onLastResolved(isSyncNeeded) runs
 // once there are none left, saying whether one did, for the caller to send it. Closed before then, the choices made
 // are sent with a sync of their own.
@@ -38,17 +45,19 @@ const SyncConflictChoices = ({onLastResolved}) => {
 
   const dispatch = useDispatch();
   const conflictedDatasetIds = useSelector(state => state.connections.conflictedDatasetIds);
+  const conflictedProjectParts = useSelector(state => state.connections.conflictedProjectParts);
   const conflictedSpots = useSelector(state => state.connections.conflictedSpots);
   const datasets = useSelector(state => state.project.datasets);
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
   const isProjectMissingOnServer = useSelector(selectIsProjectMissingOnServer);
-  const projectName = useSelector(state => state.project.project?.description?.project_name);
+  const project = useSelector(state => state.project.project);
   const spots = useSelector(state => state.spot.spots);
 
   const {deleteDataset, getDatasetDeleteCheck} = useDeleteDataset();
   const {keepServerConflict} = useDownload();
   const isConnectionAvailable = useIsConnectionAvailable();
   const {isReadOnlyDataset} = useProject();
+  const {keepBothParts, keepDevicePart, keepServerPart} = useProjectConflicts();
   const {clearProject} = useResetState();
   const {keepDeviceSpots, keepServerSpots} = useSpotConflicts();
   const {keepDeviceConflict} = useUpload();
@@ -66,10 +75,10 @@ const SyncConflictChoices = ({onLastResolved}) => {
   // A dataset kept whole, one side or the other, takes its Spots in conflict with it, so they aren't asked about apart
   const isDatasetInConflict = datasetId => conflictedDatasetIds.some(id => String(id) === String(datasetId));
   const shownSpotConflicts = conflictedSpots.filter(conflict => !isDatasetInConflict(conflict.datasetId));
-  const changeConflictCount = conflictedDatasetIds.length + shownSpotConflicts.length;
-  // Every choice left, so we know when the last one is made. A part of the project changed on both sides keeps this
-  // device's value rather than waiting for a choice; only the project being gone from the server does.
+  const changeConflictCount = conflictedProjectParts.length + conflictedDatasetIds.length + shownSpotConflicts.length;
+  // Every choice left, so we know when the last one is made
   const conflictCount = changeConflictCount + (isProjectMissingOnServer ? 1 : 0);
+  const projectName = project?.description?.project_name;
   // Each choice waits for one being made, and for a running sync, which can still find more conflicts and is sending
   // what a dataset's choice would send
   const isChoiceBlocked = !!resolvingId || isAutoSyncing;
@@ -129,6 +138,15 @@ const SyncConflictChoices = ({onLastResolved}) => {
       isSyncNeededRef.current = true;
     }
     else dispatch(keptMissingProjectOnDevice());
+    if (conflictCount <= 1) finishChoices();
+  };
+
+  // Changes only this device, with the server's value the merge kept, so it needs no connection and nothing to wait for
+  const handleResolveProjectPart = (part, keep) => {
+    if (keep === 'both') keepBothParts(part);
+    else if (keep === 'device') keepDevicePart(part);
+    else keepServerPart(part);
+    isSyncNeededRef.current = true;
     if (conflictCount <= 1) finishChoices();
   };
 
@@ -271,6 +289,35 @@ const SyncConflictChoices = ({onLastResolved}) => {
     </View>
   );
 
+  // Keep Both, for an item on both sides that both copies of can be kept, goes under the other two
+  const renderProjectPartConflict = (part) => {
+    const isKeepBothOffered = KEEP_BOTH_PART_TYPES.includes(part.type) && part.server !== undefined
+      && getPartValue(project, part) !== undefined;
+    return (
+      <View key={[part.type, part.templateKey, part.key, part.id].join('/')}>
+        {renderConflictDivider('Project: ' + getProjectPartTitle(part))}
+        <ProjectPartComparison part={part}/>
+        {renderChoiceButtons({
+          isDisabled: isChoiceBlocked,
+          onKeepDevice: () => handleResolveProjectPart(part, 'device'),
+          onKeepServer: () => handleResolveProjectPart(part, 'server'),
+        })}
+        {isKeepBothOffered && (
+          <View style={styles.keepBothRow}>
+            <Button
+              buttonStyle={styles.button}
+              disabled={isChoiceBlocked}
+              onPress={() => handleResolveProjectPart(part, 'both')}
+              title={'Keep Both'}
+              titleStyle={styles.buttonTitle}
+              type={'outline'}
+            />
+          </View>
+        )}
+      </View>
+    );
+  };
+
   const renderSpotConflicts = ({conflicts, datasetId}) => (
     <View key={'spots-' + datasetId}>
       {renderDatasetDivider(datasetId)}
@@ -305,6 +352,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
       {isAutoSyncing && conflictCount > 0 && (
         <Text style={[commonStyles.listItemTitle, styles.intro]}>Waiting for the sync to finish…</Text>
       )}
+      {conflictedProjectParts.map(renderProjectPartConflict)}
       {conflictedDatasetIds.map(renderDatasetConflict)}
       {shownSpotConflicts.length > 1 && renderChoiceButtons({
         isDisabled: isChoiceBlocked,
@@ -338,6 +386,10 @@ const styles = StyleSheet.create({
   intro: {
     paddingHorizontal: 10,
     paddingVertical: 10,
+  },
+  keepBothRow: {
+    alignItems: 'center',
+    paddingBottom: 10,
   },
   missingProjectButtonRow: {
     flexDirection: 'row',

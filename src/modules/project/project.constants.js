@@ -25,4 +25,6 @@ export const DEFAULT_RELATIONSHIP_TYPES = [
   'merges with',
 ];
 
+export const NAMING_CONVENTIONS_FORM_NAME = ['settings', 'naming_conventions'];
+
 export const PROJECT_DESCRIPTION_FORM_NAME = ['general', 'project_description'];

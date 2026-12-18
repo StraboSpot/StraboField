@@ -4,6 +4,7 @@ import {combineReducers, configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
+import {PROJECT_PART} from './projectMerge.helpers';
 import {selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import useDownload, {isDownloadRunning} from './useDownload';
 import {DOWNLOAD_STEP} from '../../modules/connections/connections.constants';
@@ -423,6 +424,49 @@ describe('merging the server\'s project', () => {
     expect(featureTypes.length).toBeGreaterThan(0);
     expect(await mergeServer(getHook)).toEqual({isSendNeeded: false});
     expect(store.getState().project.project.other_features).toEqual(featureTypes);
+  });
+
+  describe('a part changed differently on both sides', () => {
+    const serverRenamed = (fields = {}, timestamp = 7) => (
+      {...syncedProject, description: {...syncedProject.description, project_name: 'South', ...fields},
+        modified_timestamp: timestamp});
+
+    // Renamed North here and South on the server
+    const mergeConflict = async () => {
+      mockServer.getProject.mockResolvedValue(serverRenamed());
+      const rendered = renderSynced({...syncedProject.description, project_name: 'North'});
+      const result = await mergeServer(rendered.getHook);
+      return {...rendered, result};
+    };
+
+    const getConflicts = store => store.getState().connections.conflictedProjectParts;
+
+    it('is recorded, keeping this device\'s value, with the server\'s left as it is', async () => {
+      const {result, store} = await mergeConflict();
+      expect(getConflicts(store)).toEqual([expect.objectContaining(
+        {device: 'North', key: 'project_name', server: 'South', type: PROJECT_PART.DESCRIPTION})]);
+      expect(store.getState().project.project.description.project_name).toBe('North');
+      // Nothing else differs, and the part goes up as the server has it, so the server lacks nothing
+      expect(result).toEqual({isSendNeeded: false});
+      expect(store.getState().connections.lastSyncedProject.description.project_name).toBe('South');
+    });
+
+    // The server has had its value in the part's place since, so this device's would read as a change made here
+    it('stays in conflict when the server changes something else', async () => {
+      const {getHook, store} = await mergeConflict();
+      mockServer.getProject.mockResolvedValue(serverRenamed({purpose: 'Sampling'}, 9));
+      await mergeServer(getHook);
+      expect(getConflicts(store)).toEqual([expect.objectContaining({device: 'North', key: 'project_name'})]);
+      expect(store.getState().project.project.description).toEqual({project_name: 'North', purpose: 'Sampling'});
+    });
+
+    it('goes away when both sides come to agree', async () => {
+      const {getHook, store} = await mergeConflict();
+      store.dispatch(updatedProject({field: 'description', value: {...syncedProject.description, project_name: 'South'}}));
+      mockServer.getProject.mockResolvedValue(serverRenamed({}, 9));
+      await mergeServer(getHook);
+      expect(getConflicts(store)).toEqual([]);
+    });
   });
 
   it('keeps an edit made here while the server is asked', async () => {
