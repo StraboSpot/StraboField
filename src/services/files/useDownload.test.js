@@ -324,12 +324,12 @@ describe('an auto sync pull alongside a download', () => {
 describe('an auto sync pull', () => {
   const openProject = {description: {project_name: 'Open'}, id: 1, modified_timestamp: 1};
 
-  const pull = async (staleDatasets) => {
+  const pull = async (serverDatasetsToPull) => {
     const {getHook, store} = renderHook();
     // Loaded the way a real project is, so it is normalized like the server's copy will be
     store.dispatch(addedProjectFromServer(openProject));
     await ReactTestRenderer.act(async () => {
-      await getHook().applyServerDownloads(staleDatasets, {applyProject: true});
+      await getHook().applyServerDownloads(serverDatasetsToPull, {applyProject: true});
     });
     return store.getState().connections.isLocalSaveNeeded;
   };
