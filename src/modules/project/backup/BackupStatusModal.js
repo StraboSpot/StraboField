@@ -20,6 +20,7 @@ import {MODAL_TRANSITION_DELAY} from '../../../shared/ui/modals/modal.constants'
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import SectionDivider from '../../../shared/ui/SectionDivider';
 import {requestedSyncNow, setNextAutoSaveTime} from '../../connections/connections.slice';
+import useIsConnectionAvailable from '../../connections/useConnectionStatus';
 import {setIsSyncConflictModalVisible} from '../../home/home.slice';
 import AutoSyncCountdown from '../sync/AutoSyncCountdown';
 import ImageUploadProgress from '../sync/ImageUploadProgress';
@@ -38,7 +39,7 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
   const isImageUploading = useSelector(state => !!state.connections.imageUploadProgress);
   const isLocalSaveNeeded = useSelector(state => state.connections.isLocalSaveNeeded);
-  const isOnline = useSelector(state => state.connections.isOnline?.isConnected);
+  const isOnline = useIsConnectionAvailable();
   const isPendingImagesChanges = useSelector(state => state.connections.isPendingImagesChanges);
   const isProjectKeptOnDevice = useSelector(selectIsProjectKeptOnDevice);
   const isProjectMissingOnServer = useSelector(selectIsProjectMissingOnServer);

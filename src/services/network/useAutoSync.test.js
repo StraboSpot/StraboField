@@ -59,6 +59,8 @@ jest.mock('../../store/ConfigureStore', () => ({store: {getState: () => mockStor
 const renderHook = ({
   conflictedDatasetIds = [],
   getHasUnsavedPageChanges = () => false,
+  isEndpointSelected = false,
+  isInternetReachable = true,
   isMapEditing = false,
   isProjectSyncNeeded = false,
   syncFrequency = 5,
@@ -69,7 +71,8 @@ const renderHook = ({
         ...connectionsReducer(undefined, {type: 'init'}),
         backupFrequency: {save: 0, sync: syncFrequency},
         conflictedDatasetIds: conflictedDatasetIds,
-        isOnline: {isConnected: true, type: 'wifi'},
+        databaseEndpoint: {endpoint: 'http://192.168.1.10', isSelected: isEndpointSelected, isVerified: true},
+        isOnline: {isConnected: true, isInternetReachable: isInternetReachable, type: 'wifi'},
         isProjectSyncNeeded: isProjectSyncNeeded,
       },
       map: mapReducer(undefined, {type: 'init'}),
@@ -120,6 +123,20 @@ beforeEach(() => {
 it('syncs when nothing is in the way', async () => {
   await renderHook();
   expect(mockUpload.classifyServerDatasets).toHaveBeenCalled();
+});
+
+// A field hotspot with no uplink: connected to a network, but the server can't be reached through it
+it('waits while connected to a network with no Internet behind it', async () => {
+  await renderHook({isInternetReachable: false});
+  expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+  expect(mockStore.getState().connections.nextAutoSyncTime).toBeNull();
+});
+
+// A field camp running its own copy of the server, with no Internet: the network is enough to reach it
+it('syncs with a custom endpoint on a network with no Internet behind it', async () => {
+  await renderHook({isEndpointSelected: true, isInternetReachable: false});
+  expect(mockUpload.classifyServerDatasets).toHaveBeenCalled();
+  expect(mockStore.getState().connections.nextAutoSyncTime).not.toBeNull();
 });
 
 // A conflict recorded by an earlier sync can since have been settled, e.g. by a later upload the server took

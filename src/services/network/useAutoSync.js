@@ -13,6 +13,7 @@ import {
   setNextAutoSyncTime,
   setProjectSaveStatus,
 } from '../../modules/connections/connections.slice';
+import useIsConnectionAvailable from '../../modules/connections/useConnectionStatus';
 import {MapEditContext} from '../../modules/maps/MapEditContext';
 import {LeavePageContext} from '../../modules/notebook-panel/LeavePageContext';
 import {toError} from '../../shared/helpers';
@@ -35,7 +36,8 @@ const useAutoSync = () => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const isOnline = useSelector(state => state.connections.isOnline?.isConnected);
+  // A network with no Internet behind it, like a field hotspot with no uplink, counts as offline: syncing there fails
+  const isOnline = useIsConnectionAvailable();
   const isProjectSyncNeeded = useSelector(state => state.connections.isProjectSyncNeeded);
   const nextAutoSyncTime = useSelector(state => state.connections.nextAutoSyncTime);
   const projectId = useSelector(state => state.project.project?.id);
@@ -73,6 +75,9 @@ const useAutoSync = () => {
 
   /* Internal Functions */
 
+  // A device keeps its changes safe on itself, so unlike the web it doesn't need each one on the server at once: it
+  // syncs on the frequency the user picks, sparing battery and data on the weak or metered connections of the field,
+  // and also on coming back online or to the foreground
   const SYNC_INTERVAL_MS = syncFrequency * 60 * 1000;
 
   // Web only: the next sync, in place of any already waiting

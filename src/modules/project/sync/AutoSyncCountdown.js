@@ -3,12 +3,14 @@ import {Text} from 'react-native';
 
 import {useSelector} from 'react-redux';
 
+import useIsConnectionAvailable from '../../connections/useConnectionStatus';
+
 const AutoSyncCountdown = () => {
 
   /* Data Hooks */
 
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
-  const isOnline = useSelector(state => state.connections.isOnline?.isConnected);
+  const isOnline = useIsConnectionAvailable();
   const nextAutoSyncTime = useSelector(state => state.connections.nextAutoSyncTime);
   const syncFrequency = useSelector(state => state.connections.backupFrequency?.sync);
 
