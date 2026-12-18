@@ -75,103 +75,78 @@ const BackupProject = () => {
 
   /* Render Functions */
 
-  const renderBackupOptions = () => {
+  // Each destination's section holds its actions and then how often they run on their own. Both frequencies are saved
+  // together, so each section is given the form's values to read the other's.
+  const renderSyncSection = (values) => {
     return (
-      <FormikWrapper
-        initialValues={{backupFrequency: backupFrequency?.save, syncFrequency: backupFrequency?.sync}}
-        innerRef={preFormRef}
-      >
-        {({values}) => (
-          <View style={{paddingHorizontal: 10}}>
-            <View style={{paddingVertical: 5}}>
-              <SelectInputField
-                choices={saveChoices}
-                dropdownStyle={{paddingVertical: 5}}
-                isSingleSelect
-                label={'Auto-Save to Device Frequency'}
-                name={'backupFrequency'}
-                onValueChanged={(name, value) => dispatch(
-                  setBackupFrequency({save: value, sync: values.syncFrequency}))}
-              />
-              <Text style={{...uiStyles.sectionDividerText, fontWeight: 'normal', paddingVertical: 5}}>
-                {Platform.OS === 'ios' ? (
-                  <>
-                    {'Auto-saves are stored locally in the app\'s directory and can be accessed with the '}
-                    <Text style={{fontWeight: 'bold'}}>{'View/Edit Files on Device'}</Text>
-                    {' button below.'}
-                  </>
-                ) : (
-                  <>
-                    {'Auto-saves are stored locally in the app\'s private directory, which cannot be accessed '
-                      + 'directly on Android. Use '}
-                    <Text style={{fontWeight: 'bold'}}>{'Save'}</Text>
-                    {' or '}
-                    <Text style={{fontWeight: 'bold'}}>{'Save & Export to Zip'}</Text>
-                    {' to keep an accessible copy.'}
-                  </>
-                )}
-              </Text>
-              <SelectInputField
-                choices={syncChoices}
-                dropdownStyle={{paddingVertical: 5}}
-                isSingleSelect
-                label={'Auto-Sync to Server Frequency'}
-                name={'syncFrequency'}
-                onValueChanged={(name, value) => dispatch(
-                  setBackupFrequency({save: values.backupFrequency, sync: value}))}
-              />
-              {/*<AutoSaveCountdown/>*/}
-              {/*<AutoSyncCountdown/>*/}
-              {!!values.syncFrequency && (
-                <CheckBox
-                  checked={isWifiOnlyForImages}
-                  containerStyle={{backgroundColor: 'transparent', borderWidth: 0, padding: 4, marginLeft: 0}}
-                  onPress={() => dispatch(setWifiOnlyForImages(!isWifiOnlyForImages))}
-                  textStyle={{color: PRIMARY_TEXT_COLOR, fontSize: SMALL_TEXT_SIZE}}
-                  title={'Auto sync images on wifi only'}
-                />
-              )}
-            </View>
-          </View>
-        )}
-      </FormikWrapper>
+      <>
+        <SectionDivider dividerText={'Sync with Server'}/>
+        {isSyncAvailable ? <MainMenuPanelListItem onPress={openSyncModal} title={'Sync'}/>
+          : <ConnectionRequiredMessage actionText={'sync your project'}/>}
+        <View style={{paddingHorizontal: 10, paddingVertical: 5}}>
+          <SelectInputField
+            choices={syncChoices}
+            dropdownStyle={{paddingVertical: 5}}
+            isSingleSelect
+            label={'Auto-Sync to Server Frequency'}
+            name={'syncFrequency'}
+            onValueChanged={(name, value) => dispatch(setBackupFrequency({save: values.backupFrequency, sync: value}))}
+          />
+          {/*<AutoSyncCountdown/>*/}
+          {!!values.syncFrequency && (
+            <CheckBox
+              checked={isWifiOnlyForImages}
+              containerStyle={{backgroundColor: 'transparent', borderWidth: 0, padding: 4, marginLeft: 0}}
+              onPress={() => dispatch(setWifiOnlyForImages(!isWifiOnlyForImages))}
+              textStyle={{color: PRIMARY_TEXT_COLOR, fontSize: SMALL_TEXT_SIZE}}
+              title={'Auto sync images on wifi only'}
+            />
+          )}
+        </View>
+      </>
     );
   };
 
-  const renderSyncAndBackupButtons = () => {
+  const renderSaveSection = (values) => {
     return (
       <>
-        {isSyncAvailable ? <MainMenuPanelListItem onPress={openSyncModal} title={'Sync'}/>
-          : <ConnectionRequiredMessage actionText={'sync your project'}/>}
-        <FlatListItemSeparator/>
+        <SectionDivider dividerText={'Save to Device'}/>
         <MainMenuPanelListItem onPress={saveProject} title={'Save'}/>
         <FlatListItemSeparator/>
         <MainMenuPanelListItem
           onPress={exportProject}
           title={Platform.OS === 'ios' ? 'Save & Zip' : 'Save & Export to Zip'}
         />
-      </>
-    );
-  };
-
-  /* View */
-
-  return (
-    <View style={{flex: 1}}>
-      <View style={{flex: 1}}>
-        {renderSyncAndBackupButtons()}
-        <SectionDivider dividerText={'Backup & Sync Options'}/>
-        {renderBackupOptions()}
-        <OutlineButton onPress={() => setIsBackupStatusModalVisible(true)} title={'Show Backup & Sync Status'}/>
-      </View>
-
-      {Platform.OS === 'ios' && (
-        <View style={{flex: 1, justifyContent: 'flex-end', paddingBottom: 15}}>
-          <View style={{padding: 10, alignItems: 'center'}}>
-            <Text style={{...uiStyles.sectionDividerText, fontWeight: 'normal', textAlign: 'center'}}>
-              Additional help documents can be found in the Menu -&gt; Help -&gt; Documentation
-            </Text>
-          </View>
+        <View style={{paddingHorizontal: 10, paddingVertical: 5}}>
+          <SelectInputField
+            choices={saveChoices}
+            dropdownStyle={{paddingVertical: 5}}
+            isSingleSelect
+            label={'Auto-Save to Device Frequency'}
+            name={'backupFrequency'}
+            onValueChanged={(name, value) => dispatch(setBackupFrequency({save: value, sync: values.syncFrequency}))}
+          />
+          {/*<AutoSaveCountdown/>*/}
+          <Text style={{...uiStyles.sectionDividerText, fontWeight: 'normal', paddingVertical: 5}}>
+            {Platform.OS === 'ios' ? (
+              <>
+                {'Auto-saves are stored locally in the app\'s directory and can be accessed with the '}
+                <Text style={{fontWeight: 'bold'}}>{'View/Edit Files on Device'}</Text>
+                {' button below.'}
+              </>
+            ) : (
+              <>
+                {'Auto-saves are stored locally in the app\'s private directory, which cannot be accessed '
+                  + 'directly on Android. Use '}
+                <Text style={{fontWeight: 'bold'}}>{'Save'}</Text>
+                {' or '}
+                <Text style={{fontWeight: 'bold'}}>{'Save & Export to Zip'}</Text>
+                {' to keep an accessible copy.'}
+              </>
+            )}
+          </Text>
+        </View>
+        {Platform.OS === 'ios' && (
           <OutlineButton
             icon={{
               name: 'file-tray-full-outline',
@@ -181,6 +156,37 @@ const BackupProject = () => {
             onPress={() => openURL('ProjectBackups')}
             title={'View/Edit Files on Device'}
           />
+        )}
+      </>
+    );
+  };
+
+  /* View */
+
+  return (
+    <View style={{flex: 1}}>
+      <View style={{flex: 1}}>
+        <OutlineButton onPress={() => setIsBackupStatusModalVisible(true)} title={'Show Backup & Sync Status'}/>
+        <FormikWrapper
+          initialValues={{backupFrequency: backupFrequency?.save, syncFrequency: backupFrequency?.sync}}
+          innerRef={preFormRef}
+        >
+          {({values}) => (
+            <>
+              {renderSyncSection(values)}
+              {renderSaveSection(values)}
+            </>
+          )}
+        </FormikWrapper>
+      </View>
+
+      {Platform.OS === 'ios' && (
+        <View style={{flex: 1, justifyContent: 'flex-end', paddingBottom: 15}}>
+          <View style={{padding: 10, alignItems: 'center'}}>
+            <Text style={{...uiStyles.sectionDividerText, fontWeight: 'normal', textAlign: 'center'}}>
+              Additional help documents can be found in the Menu -&gt; Help -&gt; Documentation
+            </Text>
+          </View>
         </View>
       )}
 
