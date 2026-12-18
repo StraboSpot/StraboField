@@ -1,0 +1,103 @@
+{
+  "ranAt": "2026-12-18T19:10:38.496Z",
+  "testsRun": [
+    "28",
+    "29",
+    "30"
+  ],
+  "results": {
+    "28": {
+      "result": {
+        "mobile": {
+          "stored": "as sent"
+        },
+        "web": {
+          "stored": "as sent"
+        }
+      },
+      "title": "Daily notes where the app keeps them, in the project's description, by URL"
+    },
+    "29": {
+      "result": {
+        "projectdatasetsspots": {
+          "statuses": {
+            "saved": 201,
+            "refused": 201
+          },
+          "fieldsThatDiffer": {
+            "project.modified_timestamp": {
+              "saved": 1797621015611,
+              "refused": 1797621015612
+            },
+            "project.datasets.0.modified_timestamp": {
+              "saved": 1797621015611,
+              "refused": 1797621015612
+            },
+            "project.datasets.0.date": {
+              "saved": "2026-12-18T19:10:15.611Z",
+              "refused": "2026-12-18T19:10:15.612Z"
+            },
+            "project.datasets.0.spots.features.0.properties.date": {
+              "saved": "2026-12-18T19:10:15.611Z",
+              "refused": "2026-12-18T19:05:15.611Z"
+            },
+            "project.datasets.0.spots.features.0.properties.modified_timestamp": {
+              "saved": 1797621015611,
+              "refused": 1797620715611
+            },
+            "project.datasets.0.spots.features.0.properties.notes": {
+              "saved": "newer",
+              "refused": "older"
+            }
+          }
+        },
+        "datasetsinglespot": {
+          "statuses": {
+            "saved": 200,
+            "refused": 200
+          },
+          "fieldsThatDiffer": {
+            "properties.date": {
+              "saved": "2026-12-18T19:10:15.613Z",
+              "refused": "2026-12-18T19:10:15.610Z"
+            },
+            "properties.modified_timestamp": {
+              "saved": 1797621015613,
+              "refused": 1797621015610
+            },
+            "properties.notes": {
+              "saved": "newest",
+              "refused": "older"
+            }
+          }
+        }
+      },
+      "title": "The whole reply to a refused Spot, beside the reply to a saved one"
+    },
+    "30": {
+      "result": {
+        "deleted": {
+          "projectDatasets": {
+            "status": 404,
+            "body": "{\"Error\":\"Project not found\"}"
+          },
+          "project": {
+            "status": 404,
+            "body": "{\"Error\":\"Project not found\"}"
+          }
+        },
+        "neverExisted": {
+          "projectDatasets": {
+            "status": 404,
+            "body": "{\"Error\":\"Project not found\"}"
+          },
+          "project": {
+            "status": 404,
+            "body": "{\"Error\":\"Project not found\"}"
+          }
+        }
+      },
+      "title": "What the dataset list gives back for a deleted project and for one that never existed"
+    }
+  }
+}

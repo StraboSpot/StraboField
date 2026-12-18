@@ -737,6 +737,68 @@ const tests = {
         projectTimestampAfterDeletes: projectTimestamp,
       };
     })],
+
+  // Test 5 sent daily_setup at the top of the project, but the app keeps daily notes in the project's description
+  28: ['Daily notes where the app keeps them, in the project\'s description, by URL', async () => {
+    const results = {};
+    for (const [platform, urlPath] of Object.entries(PROJECT_URLS)) {
+      results[platform] = await runOnThrowawayProject(0, async ({projectId}) => {
+        const dailyNote = {date: new Date().toISOString(), notes: 'daily note'};
+        await sendProject(urlPath, makeProject(projectId, Date.now(),
+          {description: {project_name: 'ZZ temp sync test - delete me', daily_setup: [dailyNote]}}));
+        const stored = (await getProject(projectId))?.description?.daily_setup;
+        return {stored: stored?.[0]?.notes === 'daily note' ? 'as sent' : stored === undefined ? 'missing' : 'other'};
+      });
+    }
+    return results;
+  }],
+
+  // Test 12 compared only the notes in the reply: whether anything else in it tells a refused Spot from a saved one
+  29: ['The whole reply to a refused Spot, beside the reply to a saved one', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      const newer = Date.now();
+      const savedRes = await sendWebSave(projectId, datasetId, newer, [makeSpot(spotId, newer, 'newer')]);
+      const refusedRes = await sendWebSave(projectId, datasetId, newer + 1, [makeSpot(spotId, newer - 300000, 'older')]);
+      const singleSavedRes = await request('POST', `/datasetsinglespot/${datasetId}`,
+        makeSpot(spotId, newer + 2, 'newest'));
+      const singleRefusedRes = await request('POST', `/datasetsinglespot/${datasetId}`,
+        makeSpot(spotId, newer - 1, 'older'));
+      // Every field in a reply, by path, with its value where it is short, so two replies can be compared
+      const flatten = (value, prefix = '') => (value && typeof value === 'object'
+        ? Object.entries(value).flatMap(([key, child]) => flatten(child, prefix ? `${prefix}.${key}` : key))
+        : [[prefix, typeof value === 'string' && value.length > 40 ? '(long text)' : value]]);
+      const compare = (saved, refused) => {
+        const savedFields = Object.fromEntries(flatten(saved.json));
+        const refusedFields = Object.fromEntries(flatten(refused.json));
+        const paths = [...new Set([...Object.keys(savedFields), ...Object.keys(refusedFields)])];
+        return {
+          statuses: {saved: saved.status, refused: refused.status},
+          fieldsThatDiffer: Object.fromEntries(paths.filter(key => savedFields[key] !== refusedFields[key])
+            .map(key => [key, {saved: savedFields[key] ?? 'missing', refused: refusedFields[key] ?? 'missing'}])),
+        };
+      };
+      return {
+        projectdatasetsspots: compare(savedRes, refusedRes),
+        datasetsinglespot: compare(singleSavedRes, singleRefusedRes),
+      };
+    })],
+
+  // The app takes Project not found, for a project it synced before, as deleted on the server
+  30: ['What the dataset list gives back for a deleted project and for one that never existed', async () => {
+    const describe = res => ({status: res.status,
+      body: res.json === undefined ? undefined : String(JSON.stringify(res.json)).slice(0, 200)});
+    const deletedId = getNewId();
+    await request('POST', '/project', makeProject(deletedId, Date.now()));
+    await request('DELETE', `/project/${deletedId}`);
+    const neverId = getNewId();
+    return {
+      deleted: {projectDatasets: describe(await request('GET', `/projectDatasets/${deletedId}`)),
+        project: describe(await request('GET', `/project/${deletedId}`))},
+      neverExisted: {projectDatasets: describe(await request('GET', `/projectDatasets/${neverId}`)),
+        project: describe(await request('GET', `/project/${neverId}`))},
+    };
+  }],
 };
 
 const main = async () => {
