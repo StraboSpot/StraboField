@@ -65,7 +65,6 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
   const prevValuesRef = useRef({compassMeasurementTypes: null, templates: null});
 
   const [assocChoicesViewKey, setAssocChoicesViewKey] = useState(null);
-  const [choices, setChoices] = useState({});
   const [choicesViewKey, setChoicesViewKey] = useState(null);
   const [initialValues, setInitialValues] = useState({id: getNewUUID()});
   const [isFormInvalid, setIsFormInvalid] = useState(false);
@@ -75,22 +74,22 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
   const [relevantTemplates, setRelevantTemplates] = useState([]);
   const [selectedTypeIndex, setSelectedTypeIndex] = useState(0);
   const [sliderValue, setSliderValue] = useState(6);
-  const [survey, setSurvey] = useState({});
   const [templatesHeaderTitle, setTemplatesHeaderTitle] = useState(null);
 
   /* Derived Variables */
-
-  // Is an attitude already selected (like when adding an associated measurement to an already existing attitude)
-  const isSelectedAttitude = !isEmpty(selectedAttributes) && selectedAttributes?.length > 0;
-
-  // The shortcut makes its own Spot at the current location, where the Notebook is editing the Spot it is open on
-  const isShortcutMeasurement = activeModal === MODAL_KEYS.SHORTCUTS.MEASUREMENT;
 
   // Web has no Compass input and no toggle to leave Manual, so Manual is always on there whatever the preference
   // says. Everywhere else follow the shared user preference, so this toggle and the one in User Conventions stay in
   // sync, defaulting to Compass while it is unset.
   const isManualMeasurement = Platform.OS === 'web' || (defaultManualMeasurement ?? false);
-  const setIsManualMeasurement = value => dispatch(setUserData({default_manual_measurement: value}));
+  // Is an attitude already selected (like when adding an associated measurement to an already existing attitude)
+  const isSelectedAttitude = !isEmpty(selectedAttributes) && selectedAttributes?.length > 0;
+  // The shortcut makes its own Spot at the current location, where the Notebook is editing the Spot it is open on
+  const isShortcutMeasurement = activeModal === MODAL_KEYS.SHORTCUTS.MEASUREMENT;
+
+  // Derived with the form's measurement type, so a form never renders without its choices and survey
+  const choices = getChoices([MEASUREMENT_GROUP_KEY, measurementTypeForForm]);
+  const survey = getSurvey([MEASUREMENT_GROUP_KEY, measurementTypeForForm]);
 
   /* Side Effects */
 
@@ -146,8 +145,6 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
     setMeasurementTypeForForm(initialValuesTemp.type);
     const formName = [MEASUREMENT_GROUP_KEY, initialValuesTemp.type];
     formRef.current?.setStatus({formName: formName});
-    setSurvey(getSurvey(formName));
-    setChoices(getChoices(formName));
   }, [compassMeasurementTypes, templates]);
 
   /* Event Handlers */
@@ -167,10 +164,6 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
       formRef.current?.resetForm();
       const typeObj = MEASUREMENT_TYPES[i];
       setMeasurementTypeForForm(typeObj.form_keys[0]);
-      const formType = typeObj.form_keys[0];
-      const formName = [MEASUREMENT_GROUP_KEY, formType];
-      setSurvey(getSurvey(formName));
-      setChoices(getChoices(formName));
       dispatch(setCompassMeasurementTypes(typeObj.compass_toggles));
     }
   };
@@ -186,14 +179,6 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
   };
 
   /* Logic Helpers */
-
-  // A measurement and each orientation associated with it are separate rows, so each is named for itself
-  const withDefaultLabel = measurement => ({
-    ...measurement,
-    label: measurement.label || getMeasurementTypeText(measurement, getLabel),
-    ...(measurement.associated_orientation
-      && {associated_orientation: measurement.associated_orientation.map(withDefaultLabel)}),
-  });
 
   const saveMeasurement = async () => {
     const typeKey = MEASUREMENT_TYPES[selectedTypeIndex]
@@ -318,6 +303,8 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
     }
   };
 
+  const setIsManualMeasurement = value => dispatch(setUserData({default_manual_measurement: value}));
+
   const setMeasurements = (data) => {
     const typeKey = MEASUREMENT_TYPES[selectedTypeIndex]
     && MEASUREMENT_TYPES[selectedTypeIndex].key === MEASUREMENT_KEYS.PLANAR_LINEAR ? MEASUREMENT_KEYS.PLANAR_LINEAR
@@ -351,6 +338,14 @@ const AddMeasurementModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation
     return Object.entries(associatedErrors).reduce(
       (acc, [name, message]) => ({...acc, ['associated_orientation[0].' + name]: message}), errors);
   };
+
+  // A measurement and each orientation associated with it are separate rows, so each is named for itself
+  const withDefaultLabel = measurement => ({
+    ...measurement,
+    label: measurement.label || getMeasurementTypeText(measurement, getLabel),
+    ...(measurement.associated_orientation
+      && {associated_orientation: measurement.associated_orientation.map(withDefaultLabel)}),
+  });
 
   /* Render Functions */
 

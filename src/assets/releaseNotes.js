@@ -134,6 +134,44 @@ const RELEASE_NOTES = [
     ],
   },
   {
+    version: '2.33.5',
+    groups: [
+      {
+        title: 'Uploads',
+        items: [
+          {
+            text: 'Safer uploads: a failed upload is no longer reported as done, and it can no longer empty a dataset\'s Spots on the server. If a dataset\'s Spots can\'t be found on the device, the upload stops with an error and leaves the server copy alone',
+            commit: 'c77750a31',
+            play: 'Failed uploads no longer report as done or clear a dataset\'s Spots on the server',
+          },
+          {
+            text: 'Image uploads: an image the server didn\'t save (too large, a server error or a stalled connection) now shows an error instead of counting as uploaded, and an expired sign-in asks you to sign in again',
+            commit: 'c77750a31',
+          },
+        ],
+      },
+      {
+        title: 'Forms',
+        items: [
+          {
+            text: 'Add Rock: opening the Add Rock modal no longer crashes the app, and the Add Measurement, Add Fabric and Add 3D Structure modals open with their form ready',
+            commit: 'd13e5a51b',
+            play: 'Fixed a crash when opening Add Rock',
+          },
+        ],
+      },
+      {
+        title: 'Notebook',
+        items: [
+          {
+            text: 'MORE menu: the More Pages menu stays on screen when you rotate the device to landscape with it open',
+            commit: '214a04708',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.33.4',
     groups: [
       {
@@ -147,6 +185,19 @@ const RELEASE_NOTES = [
           {
             text: 'Moving a link: linking a StraboSamples sample that another sample in the project already holds moves the link to the new sample, instead of leaving it stuck on "Not uploaded yet"',
             commit: '2d2c1c139',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: '2.33.3',
+    groups: [
+      {
+        title: 'Stability Improvements',
+        items: [
+          {
+            text: 'Stability Improvements. No user facing changes',
           },
         ],
       },

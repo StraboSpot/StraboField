@@ -21,7 +21,4 @@ PROJECTS
 • Reload project: a new button in the Main Menu header replaces the project on this device with the copy on the server, after backing it up
 • Uploads: a failed upload no longer counts as done or empties a dataset's Spots on the server
 
-FIXES
-• Notebook: the MORE menu stays on screen after rotating to landscape
-
 Thanks for using StraboSpot!

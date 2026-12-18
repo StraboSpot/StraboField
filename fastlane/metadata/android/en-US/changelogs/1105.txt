@@ -1,0 +1,7 @@
+StraboField 2.33.5
+
+• Failed uploads no longer report as done or clear a dataset's Spots on the server
+• Fixed a crash when opening Add Rock
+• Plus more fixes and improvements
+
+Thanks for using StraboSpot!
