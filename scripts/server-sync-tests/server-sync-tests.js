@@ -5,7 +5,8 @@
 // runs on its own throwaway project in the dev test account (dev-test-logins.js) and deletes it afterwards.
 //
 // Usage: node scripts/server-sync-tests/server-sync-tests.js [--verbose] [test numbers...]
-//   Every run writes its results beside this script as a new YYYY-MM-DD_HH-MM-SS.json, to compare with later runs
+//   Every run writes its results to results/ beside this script as a new YYYY-MM-DD_HH-MM-SS.json, to compare with
+//   later runs
 //   --verbose  log every request
 //   e.g. node scripts/server-sync-tests/server-sync-tests.js 1 11    runs only tests 1 and 11
 //
@@ -17,7 +18,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..', '..');
-const resultsDir = __dirname;
+const resultsDir = path.join(__dirname, 'results');
 const DB = 'https://strabospot.org/db';
 
 const args = process.argv.slice(2);
@@ -846,6 +847,7 @@ const main = async () => {
   const pad = number => String(number).padStart(2, '0');
   const name = `${ranAt.getFullYear()}-${pad(ranAt.getMonth() + 1)}-${pad(ranAt.getDate())}_`
     + `${pad(ranAt.getHours())}-${pad(ranAt.getMinutes())}-${pad(ranAt.getSeconds())}`;
+  fs.mkdirSync(resultsDir, {recursive: true});
   const file = path.join(resultsDir, `${name}.json`);
   fs.writeFileSync(file, JSON.stringify({ranAt: ranAt.toISOString(), testsRun: Object.keys(results), results}, null, 2)
     + '\n');
