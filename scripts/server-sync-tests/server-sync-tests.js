@@ -133,7 +133,9 @@ const runOnThrowawayProject = async (datasetCount, test, projectExtra = {}) => {
   }
 };
 
-const PROJECT_URLS = {mobile: '/project', web: '/project/{id}'};
+// Both apps save the project through /project; /project/{id} is there for other clients. Results before 2026-12-21
+// named these mobile and web.
+const PROJECT_URLS = ['/project', '/project/{id}'];
 
 const tests = {
   1: ['/datasetspots (mobile upload) with one Spot left out', () => runOnThrowawayProject(1,
@@ -204,8 +206,8 @@ const tests = {
 
   5: ['Project fields combined or overwritten, by URL', async () => {
     const results = {};
-    for (const [platform, urlPath] of Object.entries(PROJECT_URLS)) {
-      results[platform] = await runOnThrowawayProject(0, async ({projectId}) => {
+    for (const urlPath of PROJECT_URLS) {
+      results[urlPath] =await runOnThrowawayProject(0, async ({projectId}) => {
         const sent = Date.now();
         await sendProject(urlPath, makeProject(projectId, sent, {
           daily_setup: {keep: 'new'},
@@ -256,8 +258,8 @@ const tests = {
 
   7: ['An older copy of the project, by URL', async () => {
     const results = {};
-    for (const [platform, urlPath] of Object.entries(PROJECT_URLS)) {
-      results[platform] = await runOnThrowawayProject(0, async ({original, projectId}) => {
+    for (const urlPath of PROJECT_URLS) {
+      results[urlPath] =await runOnThrowawayProject(0, async ({original, projectId}) => {
         const older = original - 60000;
         const res = await sendProject(urlPath, {...makeProject(projectId, older),
           description: {project_name: 'older copy'}});
@@ -327,7 +329,7 @@ const tests = {
 
   11: ['Deleting a tag or memo the way the app does (sending the list without it), by URL', async () => {
     const results = {};
-    for (const [platform, urlPath] of Object.entries(PROJECT_URLS)) {
+    for (const urlPath of PROJECT_URLS) {
       const created = Date.now() - 3600000;
       const legacyId = created * 10;  // An old numeric id, as records made before UUIDs carry
       const tags = [
@@ -344,7 +346,7 @@ const tests = {
           modified_timestamp: created},
         {id: legacyId + 1, subject: 'deleted numeric'},
       ];
-      results[platform] = await runOnThrowawayProject(0, async ({projectId}) => {
+      results[urlPath] =await runOnThrowawayProject(0, async ({projectId}) => {
         const project = await getProject(projectId);
         const res = await sendProject(urlPath, {...project, modified_timestamp: Date.now(), reports: [memos[0]],
           tags: [tags[0]]});
@@ -420,17 +422,16 @@ const tests = {
         await request('POST', '/projectdatasetdeletespot', {datasets: [makeDataset(datasetId, deleted)],
           project: {...await getProject(projectId), modified_timestamp: deleted}, spotId});
       }
-      // Each sent with an edit made before the delete, as a device offline at the time would have
+      // Each sent with an edit made before the delete, as a device offline at the time would have. Each is looked for
+      // straight after it is sent: /datasetspots deletes the Spots it isn't sent (test 1), so it would remove the others.
       const edited = original + 1000;
+      const cameBack = async spotId => getSpotNotes(await getDatasetSpots(datasetId), spotId) !== undefined;
       await sendWebSave(projectId, datasetId, Date.now(), [makeSpot(a, edited, 'A edited')]);
+      const projectdatasetsspots = await cameBack(a);
       await request('POST', `/datasetsinglespot/${datasetId}`, makeSpot(b, edited, 'B edited'));
+      const datasetsinglespot = await cameBack(b);
       await request('POST', `/datasetspots/${datasetId}`, makeFeatureCollection([makeSpot(c, edited, 'C edited')]));
-      const spots = await getDatasetSpots(datasetId);
-      const olderCameBackThrough = {
-        datasetsinglespot: getSpotNotes(spots, b) !== undefined,
-        datasetspots: getSpotNotes(spots, c) !== undefined,
-        projectdatasetsspots: getSpotNotes(spots, a) !== undefined,
-      };
+      const olderCameBackThrough = {datasetsinglespot, datasetspots: await cameBack(c), projectdatasetsspots};
       // Then with an edit made after the delete: refused too would mean a deleted id can never be used again
       const later = Date.now();
       await sendWebSave(projectId, datasetId, later, [makeSpot(a, later, 'A edited later')]);
@@ -726,6 +727,8 @@ const tests = {
       const inBody = await describeDelete(inBodyId,
         await request('DELETE', `/dataset/${inBodyId}`, {modified_timestamp: deleted}));
       const projectTimestamp = nameTimestamp((await getProject(projectId))?.modified_timestamp, named);
+      // To tell a deleted dataset from one that never existed
+      const neverExistedGet = await request('GET', `/dataset/${getNewId()}`);
       // Copies last edited before the delete, as from a device that hadn't seen it: refused only if the time was used
       const olderCameBack = async (datasetId) => {
         await request('POST', '/dataset', makeDataset(datasetId, original + 1000, 'older copy'));
@@ -735,14 +738,16 @@ const tests = {
         inUrl: {...inUrl, olderCopyCameBack: await olderCameBack(inUrlId)},
         inBody: {...inBody, olderCopyCameBack: await olderCameBack(inBodyId)},
         projectTimestampAfterDeletes: projectTimestamp,
+        neverExistedDatasetGet: {status: neverExistedGet.status,
+          body: neverExistedGet.json === undefined ? undefined : String(JSON.stringify(neverExistedGet.json)).slice(0, 200)},
       };
     })],
 
   // Test 5 sent daily_setup at the top of the project, but the app keeps daily notes in the project's description
   28: ['Daily notes where the app keeps them, in the project\'s description, by URL', async () => {
     const results = {};
-    for (const [platform, urlPath] of Object.entries(PROJECT_URLS)) {
-      results[platform] = await runOnThrowawayProject(0, async ({projectId}) => {
+    for (const urlPath of PROJECT_URLS) {
+      results[urlPath] =await runOnThrowawayProject(0, async ({projectId}) => {
         const dailyNote = {date: new Date().toISOString(), notes: 'daily note'};
         await sendProject(urlPath, makeProject(projectId, Date.now(),
           {description: {project_name: 'ZZ temp sync test - delete me', daily_setup: [dailyNote]}}));
@@ -797,6 +802,32 @@ const tests = {
         project: describe(await request('GET', `/project/${deletedId}`))},
       neverExisted: {projectDatasets: describe(await request('GET', `/projectDatasets/${neverId}`)),
         project: describe(await request('GET', `/project/${neverId}`))},
+    };
+  }],
+
+  // Test 7 sent the older project through /project. The app also sends the whole project with each Spot save and Spot
+  // delete, so those can write an older copy over a newer one as well.
+  31: ['An older copy of the project, through /projectdatasetsspots and /projectdatasetdeletespot', async () => {
+    const sendOlder = send => runOnThrowawayProject(1,
+      async ({datasetIds: [datasetId], makeSpotIds, original, projectId}) => {
+        const [spotId] = makeSpotIds(1);
+        await request('POST', `/datasetspots/${datasetId}`, makeFeatureCollection([makeSpot(spotId, original, 'v')]));
+        const older = original - 60000;
+        const project = {...await getProject(projectId), description: {project_name: 'older copy'},
+          modified_timestamp: older};
+        const res = await send({datasetId, project, spotId});
+        const stored = await getProject(projectId);
+        return {status: res.status, olderCopyTaken: stored?.description?.project_name === 'older copy',
+          storedTimestamp: nameTimestamp(stored?.modified_timestamp, {older, original})};
+      });
+    return {
+      projectdatasetsspots: await sendOlder(({datasetId, project, spotId}) => {
+        const sent = Date.now();
+        return request('POST', '/projectdatasetsspots', {project: {...project,
+          datasets: [{...makeDataset(datasetId, sent), spots: makeFeatureCollection([makeSpot(spotId, sent, 'v2')])}]}});
+      }),
+      projectdatasetdeletespot: await sendOlder(({datasetId, project, spotId}) => request('POST',
+        '/projectdatasetdeletespot', {datasets: [makeDataset(datasetId, Date.now())], project, spotId})),
     };
   }],
 };

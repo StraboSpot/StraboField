@@ -1,0 +1,50 @@
+{
+  "ranAt": "2026-12-21T19:22:07.130Z",
+  "testsRun": [
+    "27",
+    "31"
+  ],
+  "results": {
+    "27": {
+      "result": {
+        "inUrl": {
+          "status": 204,
+          "datasetGet": {
+            "status": 404,
+            "body": "{\"Error\":\"Dataset 17978808522001 not found.\"}"
+          },
+          "olderCopyCameBack": true
+        },
+        "inBody": {
+          "status": 204,
+          "datasetGet": {
+            "status": 404,
+            "body": "{\"Error\":\"Dataset 17978808529612 not found.\"}"
+          },
+          "olderCopyCameBack": true
+        },
+        "projectTimestampAfterDeletes": "original",
+        "neverExistedDatasetGet": {
+          "status": 404,
+          "body": "{\"Error\":\"Dataset 17978808735573 not found.\"}"
+        }
+      },
+      "title": "DELETE /dataset with the time of the delete sent, in the URL or in a body"
+    },
+    "31": {
+      "result": {
+        "projectdatasetsspots": {
+          "status": 201,
+          "olderCopyTaken": true,
+          "storedTimestamp": "older"
+        },
+        "projectdatasetdeletespot": {
+          "status": 201,
+          "olderCopyTaken": true,
+          "storedTimestamp": "older"
+        }
+      },
+      "title": "An older copy of the project, through /projectdatasetsspots and /projectdatasetdeletespot"
+    }
+  }
+}

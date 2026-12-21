@@ -58,8 +58,8 @@ const useServerRequests = () => {
   const deleteDataset = (datasetId, deletedTimestamp) => deleteRequest(
     `${baseUrl}/dataset/${datasetId}?modified_timestamp=${deletedTimestamp}`, basicAuth());
 
-  // Records the delete, so an older copy of the Spot sent later is turned down rather than bringing it back, and
-  // accepts a Spot the server never had. DELETE /feature does neither. Takes {spotId, project, datasets}, and sets the
+  // Records no deletion, so a copy of the Spot sent later brings it back, however old (server sync test 14). Accepts a
+  // Spot the server never had, which DELETE /feature doesn't. Takes {spotId, project, datasets}, and sets the
   // project's and datasets' timestamps to the ones sent.
   const deleteDatasetSpot = body => postRequest(`${baseUrl}/projectdatasetdeletespot`, body, basicAuth());
 

@@ -1,0 +1,22 @@
+{
+  "ranAt": "2026-12-21T19:19:05.172Z",
+  "testsRun": [
+    "14"
+  ],
+  "results": {
+    "14": {
+      "result": {
+        "olderCopyCameBackThrough": {
+          "datasetsinglespot": true,
+          "datasetspots": true,
+          "projectdatasetsspots": true
+        },
+        "newerCopyCameBackThrough": {
+          "datasetsinglespot": true,
+          "projectdatasetsspots": true
+        }
+      },
+      "title": "A deleted Spot sent again from a device that has an older copy"
+    }
+  }
+}
