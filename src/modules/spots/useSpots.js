@@ -11,7 +11,6 @@ import {
   deletedSpot,
   editedOrCreatedSpot,
   editedOrCreatedSpots,
-  editedSpotProperties,
   restoredSpots,
   setSelectedSpot,
 } from './spots.slice';
@@ -35,7 +34,7 @@ import {
   updatedProjectPreference,
 } from '../project/projects.slice';
 import useProject from '../project/useProject';
-import {getParentsBySampleId, getRichSamples, getSampleParent, getSamplesWithout} from '../samples/samples.helpers';
+import {getParentsBySampleId, getRichSamples, getSampleParent} from '../samples/samples.helpers';
 import useTags from '../tags/useTags';
 
 const useSpots = () => {
@@ -345,19 +344,6 @@ const useSpots = () => {
     dispatch(editedOrCreatedSpot(newSpot));
     console.log('Finished creating new Spot. All Spots: ', spots);
     return newSpot;
-  };
-
-  // With a dataset deleted, does what deleting each of its Spots would to samples filed across its edge: their
-  // samples filed elsewhere are deleted with them, and parents in no dataset, which its samples had nowhere to move
-  // to, lose their stubs for them. So no sample is left without a parent, and no parent keeps a stub for a sample
-  // that is gone.
-  // Takes what getSamplesSplitByDataset found, which the caller has already worked out to check and to confirm.
-  const deleteSamplesSplitByDataset = ({parentsToUnlink, samplesToDelete}) => {
-    samplesToDelete.forEach(sampleSpot => dispatch(deletedSpot(sampleSpot.properties.id)));
-    parentsToUnlink.forEach(({parentSpot, sampleIds}) => {
-      const samples = getSamplesWithout(parentSpot, sampleIds);
-      dispatch(editedSpotProperties({field: PAGE_KEYS.SAMPLES, spotId: parentSpot.properties.id, value: samples}));
-    });
   };
 
   // Whether the Spot was deleted. The delete modal has already said why not, through checkIsSafeDelete, but nothing in a
@@ -744,7 +730,6 @@ const useSpots = () => {
     copySpot,
     createRandomSpots,
     createSpot,
-    deleteSamplesSplitByDataset,
     deleteSpot,
     discardSpot,
     getActiveImageBasemaps,

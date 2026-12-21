@@ -15,6 +15,7 @@ import connectionsReducer, {
 } from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import projectReducer, {
+  addedDatasetFromServer,
   addedDatasets,
   addedProjectStateFromDevice,
   addedSampleSpotIdToUpload,
@@ -23,6 +24,7 @@ import projectReducer, {
   mergedDatasetFromServer,
   movedSpotIdBetweenDatasets,
   recordedNewSpots,
+  setReadOnlyDatasetsIds,
   updatedProject,
 } from '../../modules/project/projects.slice';
 import spotReducer, {
@@ -376,6 +378,109 @@ describe('a dataset edited here and deleted on the server', () => {
     const {conflictIds, uploadedIds} = await checkWithout12(false);
     expect(conflictIds).toEqual([]);
     expect(uploadedIds).toEqual([12]);
+  });
+});
+
+// Deleted on another device, or left out of a version restored on the website, while nothing changed it here: deleted
+// here too, as an unchanged Spot deleted there is. Edited here, it is a conflict (above).
+describe('a dataset unchanged here and deleted on the server', () => {
+  // Dataset 13 holds Spot 2, and sample 3 taken at Spot 1, which is in dataset 12
+  const renderWithSpots = () => {
+    const rendered = renderHook();
+    const parentSpot = makeSpot(1);
+    parentSpot.properties.samples = [{id: 3}];
+    const sampleSpot = makeSpot(3);
+    sampleSpot.properties.isSample = true;
+    ReactTestRenderer.act(() => {
+      rendered.store.dispatch(addedSpotsFromServer([parentSpot, makeSpot(2), sampleSpot]));
+      rendered.store.dispatch(addedDatasetFromServer(
+        {id: 13, modified_timestamp: 5, name: 'Second Dataset', spotIds: [2, 3]}));
+    });
+    return rendered;
+  };
+
+  const checkThenSendDeletes = async (getHook) => {
+    const checked = await checkThenUploadDatasets(getHook);
+    await ReactTestRenderer.act(async () => {
+      await getHook().uploadDatasetDeletes();
+    });
+    return checked;
+  };
+
+  // The server no longer has it, so no delete goes up for it or its Spots
+  it('is deleted here with its Spots when it was synced before', async () => {
+    serverHas({12: 4});
+    const {getHook, store} = renderWithSpots();
+    const {conflictIds} = await checkThenSendDeletes(getHook);
+    const {project, spot} = store.getState();
+    expect(conflictIds).toEqual([]);
+    expect(project.datasets[13]).toBeUndefined();
+    expect(spot.spots[2]).toBeUndefined();
+    expect(project.deletedDatasetsToUpload).toEqual([]);
+    expect(project.deletedSpotsToUpload).toEqual([]);
+    expect(mockServer.deleteDataset).not.toHaveBeenCalled();
+  });
+
+  // So no sample is left without a parent, as when the user deletes a dataset
+  it('first moves a sample taken at a Spot in another dataset to that dataset', async () => {
+    serverHas({12: 4});
+    const {getHook, store} = renderWithSpots();
+    await checkServer(getHook);
+    const {project, spot} = store.getState();
+    expect(spot.spots[3]).toBeDefined();
+    expect(project.datasets[12].spotIds).toContain(3);
+    expect(project.movedSpotsToUpload).toEqual([{datasetId: 12, spotId: 3}]);
+  });
+
+  // The user deletes it through the dataset's own delete, which says what read only stops
+  it('is a conflict while anything in the project is read only', async () => {
+    serverHas({12: 4});
+    const {getHook, store} = renderWithSpots();
+    ReactTestRenderer.act(() => {
+      store.dispatch(setReadOnlyDatasetsIds(12));
+    });
+    const {conflictIds} = await checkServer(getHook);
+    expect(conflictIds).toEqual(['13']);
+    expect(store.getState().project.datasets[13]).toBeDefined();
+  });
+
+  // Left by an old bug: Spot 2's sample 4 is filed in dataset 12, which the server still has, so deleting dataset 13
+  // would delete it too
+  it('is a conflict when deleting it would delete a sample filed in another dataset', async () => {
+    serverHas({12: 4});
+    const {getHook, store} = renderWithSpots();
+    const spotWithSample = makeSpot(2);
+    spotWithSample.properties.samples = [{id: 4}];
+    const sampleSpot = makeSpot(4);
+    sampleSpot.properties.isSample = true;
+    ReactTestRenderer.act(() => {
+      store.dispatch(addedSpotsFromServer([spotWithSample, sampleSpot]));
+      store.dispatch(addedDatasetFromServer({...store.getState().project.datasets[12], spotIds: [1, 4]}));
+    });
+    const {conflictIds} = await checkServer(getHook);
+    expect(conflictIds).toEqual(['13']);
+    expect(store.getState().spot.spots[4]).toBeDefined();
+  });
+
+  // Left by an old bug too: Spot 2 is in dataset 12 as well, so deleting dataset 13 would take it from there
+  it('is a conflict when another dataset holds one of its Spots too', async () => {
+    serverHas({12: 4});
+    const {getHook, store} = renderWithSpots();
+    ReactTestRenderer.act(() => {
+      store.dispatch(addedDatasetFromServer({...store.getState().project.datasets[12], spotIds: [1, 2]}));
+    });
+    const {conflictIds} = await checkServer(getHook);
+    expect(conflictIds).toEqual(['13']);
+    expect(store.getState().spot.spots[2]).toBeDefined();
+  });
+
+  // Never synced, so not deleted there but not yet uploaded
+  it('is neither a conflict nor deleted when it never was synced', async () => {
+    serverHas({12: 4});
+    const {getHook, store} = renderHook({12: 4});
+    const {conflictIds} = await checkServer(getHook);
+    expect(conflictIds).toEqual([]);
+    expect(store.getState().project.datasets[13]).toBeDefined();
   });
 });
 

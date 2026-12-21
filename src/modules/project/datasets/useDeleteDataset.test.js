@@ -37,7 +37,7 @@ beforeEach(() => {
   mockToastShow.mockClear();
 });
 
-const renderDeleteDatasetApi = (readOnlyDatasetsIds, {map = {}, spots = familySpots} = {}) => {
+const renderDeleteDatasetApi = (readOnlyDatasetsIds, {datasets = splitDatasets, map = {}, spots = familySpots} = {}) => {
   const store = configureStore({
     preloadedState: {
       home: {activeModal: null, hiddenWarnings: {}, loading: {home: false}},
@@ -45,7 +45,7 @@ const renderDeleteDatasetApi = (readOnlyDatasetsIds, {map = {}, spots = familySp
       project: {
         ...projectReducer(undefined, {type: 'init'}),
         activeDatasetsIds: [12, 13],
-        datasets: splitDatasets,
+        datasets: datasets,
         project: {reports: [memo], tags: [tag]},
         readOnlyDatasetsIds: readOnlyDatasetsIds,
         selectedTag: {},
@@ -137,6 +137,18 @@ it('deletes a dataset after moving its samples to the dataset of their parent fi
   expect(state.project.datasets[13]).toBeUndefined();
   expect(state.spot.spots).toEqual(familySpots);
   expect(state.project.datasets[12].spotIds).toEqual([parentId, sampleId]);
+});
+
+// A parent in no dataset leaves its sample nowhere to move to, so deleting the sample's dataset takes its stub off
+// the parent, as deleting the sample would
+it('takes off the stubs a parent in no dataset keeps for the samples deleted with it', async () => {
+  const {deleteDatasetApi, store} = renderDeleteDatasetApi([], {datasets: {13: splitDatasets[13]}});
+  await ReactTestRenderer.act(async () => {
+    await deleteDatasetApi.deleteDataset(splitDatasets[13]);
+  });
+  const {spot} = store.getState();
+  expect(spot.spots[sampleId]).toBeUndefined();
+  expect(spot.spots[parentId].properties.samples).toBeUndefined();
 });
 
 // The server deletes the dataset only when asked, and the sync asks once its moves out of it have gone up

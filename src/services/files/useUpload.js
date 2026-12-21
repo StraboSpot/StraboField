@@ -24,6 +24,7 @@ import {
 } from '../../modules/connections/connections.slice';
 import useImageFileVersions from '../../modules/images/useImageFileVersions';
 import {stripMapboxTokenFromProject} from '../../modules/maps/custom-maps/customMaps.helpers';
+import {closeMapsHeldBySpots, deleteDatasetWithSamples} from '../../modules/project/datasets/useDeleteDataset';
 import {
   addedDataset,
   addedProjectFromServer,
@@ -37,6 +38,7 @@ import {
   setIsImageTransferring,
 } from '../../modules/project/projects.slice';
 import useProject from '../../modules/project/useProject';
+import {getSamplesSplitByDataset} from '../../modules/samples/samples.helpers';
 import {addedSpotsFromServer, editedOrCreatedSpots} from '../../modules/spots/spots.slice';
 import {getTimestampFromId, isEmpty, isSameId, toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
@@ -163,6 +165,15 @@ const useUpload = () => {
     // Loads don't flag a device save (listenerMiddleware), but this lands in the open project
     dispatch(setLocalSaveNeeded());
     return {isMerged: true, isServerChangeTaken: isServerChangeTaken};
+  };
+
+  // Deleted on the server and unchanged here, so deleted here as the user's delete would, with the Spots, datasets and
+  // map as they are now. The server no longer has it, so its delete has nothing to go up for.
+  const deleteDatasetGoneFromServer = (datasetId) => {
+    const {map, project: {datasets}, spot: {spots}} = store.getState();
+    deleteDatasetWithSamples({dataset: datasets[datasetId], datasets: datasets, spots: spots}, dispatch,
+      spotsToDelete => closeMapsHeldBySpots(spotsToDelete, map, dispatch));
+    dispatch(removedDatasetDeleteUploaded(datasetId));
   };
 
   // Returns whether any of its Spots, Spot moves or Spot deletes went up
@@ -392,14 +403,34 @@ const useUpload = () => {
     const serverHasDataset = id => serverDatasets.some(serverDataset => isSameId(serverDataset.id, id));
     deletedDatasetsToUpload.filter(({datasetId}) => !serverHasDataset(datasetId))
       .forEach(({datasetId}) => dispatch(removedDatasetDeleteUploaded(datasetId)));
-    // Edited here since it was last synced, and no longer on the server, so deleted there: a conflict too, or uploading
-    // the edit would put it back without asking. One never synced (no base) is new here instead, and one the server
+    // Synced before and no longer on the server, so deleted there, on another device or left out of a version restored
+    // on the website. Edited here, it is a conflict, or uploading the edit would put it back without asking. Unchanged
+    // here, it is deleted here too, as an unchanged Spot deleted there is, its samples taken at Spots filed elsewhere
+    // moved to those Spots' datasets first. While anything in the project is read only, or when deleting it would delete
+    // or change something outside it, it is a conflict instead: the user deletes it here through the dataset's own
+    // delete and its checks, or uploads this copy. One never synced (no base) is new here instead, and one the server
     // has no project for leaves nothing to tell from.
     if (res) {
       const serverDatasetIds = new Set(serverDatasets.map(serverDataset => String(serverDataset.id)));
-      livePendingIds
-        .filter(id => !serverDatasetIds.has(id) && localDatasets[id] && baseTimestamps[id] != null)
-        .forEach(id => conflictIds.push(id));
+      const goneIds = Object.keys(localDatasets).filter(id => !serverDatasetIds.has(id) && baseTimestamps[id] != null);
+      const isChangedHere = id => livePendingIds.includes(id) || hasRecordedSpotChange(localDatasets[id])
+        || connections.conflictedSpots.some(conflict => isSameId(conflict.datasetId, id));
+      // Whether deleting it would delete or change something outside it, which the server didn't delete: a sample of
+      // one of its Spots filed in another dataset, a parent in no dataset with a sample in it, or a Spot another
+      // dataset holds too. Only an old bug leaves any of these.
+      const wouldChangeOutsideDataset = (id) => {
+        const {parentsToUnlink, samplesToDelete} = getSamplesSplitByDataset(localDatasets[id], liveState.spot.spots,
+          localDatasets);
+        const heldElsewhere = new Set(Object.entries(localDatasets).filter(([otherId]) => otherId !== id)
+          .flatMap(([, dataset]) => (dataset.spotIds || []).map(String)));
+        return !isEmpty(samplesToDelete) || !isEmpty(parentsToUnlink)
+          || (localDatasets[id].spotIds || []).some(spotId => heldElsewhere.has(String(spotId)));
+      };
+      // A project opened meanwhile has none of these datasets, so the server's list says nothing of its own
+      const canDeleteHere = id => !isChangedHere(id) && isEmpty(liveState.project.readOnlyDatasetsIds)
+        && liveState.project.project?.id === projectState.project.id && !wouldChangeOutsideDataset(id);
+      goneIds.filter(id => !canDeleteHere(id)).forEach(id => conflictIds.push(id));
+      goneIds.filter(canDeleteHere).forEach(deleteDatasetGoneFromServer);
     }
     const mergedIds = [];
     const mergedReceivedIds = [];  // Merged and took something from the server, for the sync's summary

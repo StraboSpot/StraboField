@@ -4,17 +4,62 @@ import {useDispatch, useSelector} from 'react-redux';
 import {isEmpty, isSameId} from '../../../shared/helpers';
 import {setConflictedSpotsOfDataset} from '../../connections/connections.slice';
 import {clearedStratSection, setCurrentImageBasemap} from '../../maps/maps.slice';
-import {getSamplesSplitByDataset} from '../../samples/samples.helpers';
+import {PAGE_KEYS} from '../../page/pageKeys.constants';
+import {getSamplesSplitByDataset, getSamplesWithout} from '../../samples/samples.helpers';
 import {canMoveSpotIdsToDataset} from '../../spots/spots.helpers';
-import {deletedSpots} from '../../spots/spots.slice';
+import {deletedSpot, deletedSpots, editedSpotProperties} from '../../spots/spots.slice';
 import useSpots from '../../spots/useSpots';
 import {deletedDataset, movedSpotIdBetweenDatasets} from '../projects.slice';
 import useProject from '../useProject';
 
-// Deleting a dataset does what deleting each of its Spots would: their samples filed elsewhere go with them. A sample
-// in it taken at a Spot filed elsewhere is moved to that Spot's dataset instead, so no sample is left without a
-// parent. Those samples are worked out from the Spots as they are before the delete, and a delete refused for being
-// read only leaves them be.
+// An image basemap or strat section open on the map whose Spot is about to go would be left with no Spot holding it,
+// so it is closed, as turning a dataset off does. {currentImageBasemap, stratSection} are the map's as they are now.
+export const closeMapsHeldBySpots = (spotsToDelete, {currentImageBasemap, stratSection} = {}, dispatch) => {
+  const isImageBasemapHeld = spot => spot.properties.images?.some(image => isSameId(image.id, currentImageBasemap.id));
+  const isStratSectionHeld = spot => isSameId(spot.properties.sed?.strat_section?.strat_section_id,
+    stratSection.strat_section_id);
+  if (currentImageBasemap && spotsToDelete.some(isImageBasemapHeld)) dispatch(setCurrentImageBasemap(undefined));
+  if (stratSection && spotsToDelete.some(isStratSectionHeld)) dispatch(clearedStratSection());
+};
+
+// Deletes the dataset, once nothing read only stands in the way, doing what deleting each of its Spots would: their
+// samples filed elsewhere go with them. A sample in it taken at a Spot filed elsewhere is moved to that Spot's dataset
+// first, so no sample is left without a parent, and the sync sends the moves before the dataset's delete, as one still
+// in the dataset on the server would be deleted with it. {dataset, datasets, spots} are as they are now; the dataset
+// is looked up again in datasets, as the one given can be a copy taken when its page opened. onBeforeDelete is called
+// with the Spots about to go, before anything is deleted. A plain function, so a sync can delete a dataset the server
+// deleted in the same way.
+export const deleteDatasetWithSamples = ({dataset, datasets, spots}, dispatch, onBeforeDelete) => {
+  const currentDataset = datasets[dataset.id] || dataset;
+  const {parentsToUnlink, samplesToDelete, samplesToMove} = getSamplesSplitByDataset(currentDataset, spots, datasets);
+  const movedSpotIds = new Set(samplesToMove.flatMap(move => move.spotIds.map(String)));
+  const spotIdsToDelete = (currentDataset.spotIds || []).filter(id => !movedSpotIds.has(String(id)));
+  const datasetSpots = spotIdsToDelete.map(id => spots[id]).filter(Boolean);
+  // One move for each dataset they go to. A Map, as an object's keys would turn the dataset ids into strings.
+  const spotIdsByDatasetId = new Map();
+  samplesToMove.forEach(({spotIds, toDatasetId}) => spotIdsByDatasetId.set(toDatasetId,
+    [...(spotIdsByDatasetId.get(toDatasetId) || []), ...spotIds]));
+  spotIdsByDatasetId.forEach((spotIds, toDatasetId) => dispatch(
+    movedSpotIdBetweenDatasets({spotIds: spotIds, toDatasetId: toDatasetId})));
+  onBeforeDelete?.([...datasetSpots, ...samplesToDelete]);
+  if (!isEmpty(spotIdsToDelete)) {
+    console.log(spotIdsToDelete.length, 'Spot(s) in Dataset to Delete.');
+    // Ahead of the dataset itself, as the Spots take their ids out of the tags and memos holding them as they go.
+    // The Spots' image files are kept on purpose. Auto saves, and saves made without images, hold no image
+    // files and take them from the shared images folder when restored, so deleting them here would lose any
+    // never uploaded from a restore of the project as it was before this delete.
+    dispatch(deletedSpots(spotIdsToDelete));
+  }
+  dispatch(deletedDataset(dataset.id));
+  // Its Spots in conflict are gone with it, so there is nothing left to choose between
+  dispatch(setConflictedSpotsOfDataset({conflicts: [], datasetId: dataset.id}));
+  samplesToDelete.forEach(sampleSpot => dispatch(deletedSpot(sampleSpot.properties.id)));
+  parentsToUnlink.forEach(({parentSpot, sampleIds}) => dispatch(editedSpotProperties(
+    {field: PAGE_KEYS.SAMPLES, spotId: parentSpot.properties.id, value: getSamplesWithout(parentSpot, sampleIds)})));
+};
+
+// Deleting a dataset does what deleting each of its Spots would (deleteDatasetWithSamples). Its samples are worked out
+// from the Spots as they are before the delete, and a delete refused for being read only leaves them be.
 const useDeleteDataset = () => {
   /* Data Hooks */
 
@@ -26,20 +71,10 @@ const useDeleteDataset = () => {
   const stratSection = useSelector(state => state.map.stratSection);
 
   const {isAnythingReadOnly, isReadOnlyDataset} = useProject();
-  const {deleteSamplesSplitByDataset, isSpotReadOnly} = useSpots();
+  const {isSpotReadOnly} = useSpots();
   const toast = useToast();
 
   /* Internal Functions */
-
-  // An image basemap or strat section open on the map whose Spot is about to go would be left with no Spot holding it,
-  // so it is closed, as turning a dataset off does
-  const closeMapsHeldBySpots = (spotsToDelete) => {
-    const isImageBasemapHeld = spot => spot.properties.images?.some(image => isSameId(image.id, currentImageBasemap.id));
-    const isStratSectionHeld = spot => isSameId(spot.properties.sed?.strat_section?.strat_section_id,
-      stratSection.strat_section_id);
-    if (currentImageBasemap && spotsToDelete.some(isImageBasemapHeld)) dispatch(setCurrentImageBasemap(undefined));
-    if (stratSection && spotsToDelete.some(isStratSectionHeld)) dispatch(clearedStratSection());
-  };
 
   // The dataset as it is now. The one passed in can be a copy taken when its page opened, and the Spots deleted and
   // the samples found across its edge must come from the same list.
@@ -76,36 +111,13 @@ const useDeleteDataset = () => {
       toast.show(`${dataset.name} is read only, so it can't be deleted.`, {placement: 'top', type: 'warning'});
       return false;
     }
-    const {readOnlyMessage, ...samplesSplitByDataset} = getDatasetDeleteCheck(dataset);
+    const {readOnlyMessage} = getDatasetDeleteCheck(dataset);
     if (readOnlyMessage) {
       toast.show(`Unable to delete ${dataset.name}. ${readOnlyMessage}`, {placement: 'top', type: 'warning'});
       return false;
     }
-    const {samplesToDelete, samplesToMove} = samplesSplitByDataset;
-    const movedSpotIds = new Set(samplesToMove.flatMap(move => move.spotIds.map(String)));
-    const spotIdsToDelete = (getCurrentDataset(dataset).spotIds || []).filter(id => !movedSpotIds.has(String(id)));
-    const datasetSpots = spotIdsToDelete.map(id => spots[id]).filter(Boolean);
-    // Ahead of the delete, one move for each dataset they go to. The sync sends the moves before the dataset's delete,
-    // as one still in the dataset on the server would be deleted with it.
-    // A Map, as an object's keys would turn the dataset ids into strings
-    const spotIdsByDatasetId = new Map();
-    samplesToMove.forEach(({spotIds, toDatasetId}) => spotIdsByDatasetId.set(toDatasetId,
-      [...(spotIdsByDatasetId.get(toDatasetId) || []), ...spotIds]));
-    spotIdsByDatasetId.forEach((spotIds, toDatasetId) => dispatch(
-      movedSpotIdBetweenDatasets({spotIds: spotIds, toDatasetId: toDatasetId})));
-    closeMapsHeldBySpots([...datasetSpots, ...samplesToDelete]);
-    if (!isEmpty(spotIdsToDelete)) {
-      console.log(spotIdsToDelete.length, 'Spot(s) in Dataset to Delete.');
-      // Ahead of the dataset itself, as the Spots take their ids out of the tags and memos holding them as they go.
-      // The Spots' image files are kept on purpose. Auto saves, and saves made without images, hold no image
-      // files and take them from the shared images folder when restored, so deleting them here would lose any
-      // never uploaded from a restore of the project as it was before this delete.
-      dispatch(deletedSpots(spotIdsToDelete));
-    }
-    dispatch(deletedDataset(dataset.id));
-    // Its Spots in conflict are gone with it, so there is nothing left to choose between
-    dispatch(setConflictedSpotsOfDataset({conflicts: [], datasetId: dataset.id}));
-    deleteSamplesSplitByDataset(samplesSplitByDataset);
+    deleteDatasetWithSamples({dataset, datasets, spots}, dispatch,
+      spotsToDelete => closeMapsHeldBySpots(spotsToDelete, {currentImageBasemap, stratSection}, dispatch));
     return true;
   };
 

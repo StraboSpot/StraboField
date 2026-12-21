@@ -11,7 +11,6 @@ import connectionsReducer from '../connections/connections.slice';
 import homeReducer from '../home/home.slice';
 import mapReducer from '../maps/maps.slice';
 import projectReducer from '../project/projects.slice';
-import {getSamplesSplitByDataset} from '../samples/samples.helpers';
 import userReducer from '../user/userProfile.slice';
 
 // A real toast keeps a timer running past the end of the test, and what matters here is only whether one was shown
@@ -76,10 +75,6 @@ describe('deleting with read only datasets', () => {
     return {deleteSpot: deleteSpot, getState: store.getState, spotsApi: spotsApi};
   };
 
-  // As useDeleteDataset asks, with what getSamplesSplitByDataset found for the dataset
-  const getSplit = (datasetId, datasets = splitDatasets) =>
-    getSamplesSplitByDataset(splitDatasets[datasetId], familySpots, datasets);
-
   it('won\'t delete a Spot whose sample is in a read only dataset', () => {
     const {deleteSpot, getState, spotsApi} = renderSpotsApi(splitDatasets, [13]);
     expect(spotsApi.checkIsSafeDelete(parent)).toMatch(/Sample 1 is read only/);
@@ -120,24 +115,6 @@ describe('deleting with read only datasets', () => {
     expect(deleteSpot(parent)).toBe(false);
     expect(getState().spot.spots).toEqual(familySpots);
     expect(getState().project.datasets).toEqual(datasets);
-  });
-
-  // Deleting the parent's dataset deletes the sample filed elsewhere, as deleting the parent would
-  it('deletes, after a dataset delete, the samples of its Spots filed elsewhere', () => {
-    const {getState, spotsApi} = renderSpotsApi(splitDatasets, []);
-    ReactTestRenderer.act(() => spotsApi.deleteSamplesSplitByDataset(getSplit(12)));
-    expect(getState().spot.spots[sampleId]).toBeUndefined();
-    expect(getState().project.datasets[13].spotIds).toEqual([]);
-    expect(getState().spot.spots[parentId]).toEqual(parent);
-  });
-
-  // A parent in no dataset leaves its sample nowhere to move to, so deleting the sample's dataset takes its stub off
-  // the parent, as deleting the sample would
-  it('takes off, after a dataset delete, the stubs a parent in no dataset keeps for its samples', () => {
-    const {getState, spotsApi} = renderSpotsApi(splitDatasets, []);
-    ReactTestRenderer.act(() => spotsApi.deleteSamplesSplitByDataset(getSplit(13, {13: splitDatasets[13]})));
-    expect(getState().spot.spots[parentId].properties.samples).toBeUndefined();
-    expect(getState().project.datasets[12].spotIds).toEqual([parentId]);
   });
 
   it('deletes a Spot and its sample when nothing they are in is read only', () => {
