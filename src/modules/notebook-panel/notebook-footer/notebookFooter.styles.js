@@ -27,7 +27,6 @@ const notebookFooterStyles = StyleSheet.create({
     backgroundColor: SECONDARY_BACKGROUND_COLOR,
     borderRadius: 20,
     bottom: 30,
-    height: '95%',
     paddingBottom: 0,
     position: 'absolute',
     right: 10,

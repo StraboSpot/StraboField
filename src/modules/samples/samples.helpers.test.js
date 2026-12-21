@@ -1,6 +1,7 @@
 import {
   canMoveSampleToDataset,
   getLegacySamples,
+  getLinkedDataEntries,
   getLinkedSample,
   getRichSamples,
   getSampleDifferences,
@@ -508,5 +509,25 @@ describe('isSplitFromParent', () => {
 
   it('is not split without a parent', () => {
     expect(isSplitFromParent(sampleSpot, undefined, {13: {id: 13, spotIds: [sampleId]}})).toBe(false);
+  });
+});
+
+describe('getLinkedDataEntries', () => {
+  it('puts the basic values first, then the nested groups, keeping their order otherwise', () => {
+    const data = {details: {x: 1}, name: 'S1', runs: [{id: 1}], tags: ['a'], igsn: 'IE123'};
+    expect(getLinkedDataEntries(data).map(([key]) => key)).toEqual(['name', 'tags', 'igsn', 'details', 'runs']);
+  });
+
+  it('leaves out the Sample JSON however its key is spelled', () => {
+    const data = {' sample_json ': '{}', 'Sample JSON': '{}', 'sampleJson': '{}', 'name': 'S1'};
+    expect(getLinkedDataEntries(data).map(([key]) => key)).toEqual(['name']);
+  });
+
+  it('numbers an array from 1', () => {
+    expect(getLinkedDataEntries(['a', 'b'])).toEqual([[1, 'a'], [2, 'b']]);
+  });
+
+  it('is empty for no data', () => {
+    expect(getLinkedDataEntries(undefined)).toEqual([]);
   });
 });

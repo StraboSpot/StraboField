@@ -23,7 +23,7 @@ const useStraboSampleWebPage = () => {
   const straboUserId = useSelector(state => state.user.straboUserId);
 
   const {getDatasetIdFromSpotId} = useProject();
-  const {getStraboSample} = useServerRequests();
+  const {getSignedInWebUrl, getStraboSample} = useServerRequests();
   const {getStraboUserId} = useUserProfile();
 
   /* Side Effects */
@@ -69,8 +69,9 @@ const useStraboSampleWebPage = () => {
   // Whether the Spot holding the sample has been edited since it was last uploaded, so the page would show it as it was
   const getHasChangesToUpload = spotId => sampleSpotIdsToUpload.includes(spotId);
 
-  // Open the page, after asking the server whether it knows the link yet rather than land on a page that doesn't
-  // show it
+  // Open the page signed in, as IGSN Data does, after asking the server whether it knows the link yet rather than land
+  // on a page that doesn't show it. The sign-in token is good for one use within about a minute, so it is only asked
+  // for once the page is about to open.
   const openStraboSampleWebPage = async (strabosamplesId, spotId) => {
     const sampleUrl = getStraboSampleUrl(strabosamplesId, spotId);
     if (!sampleUrl) return;
@@ -97,7 +98,9 @@ const useStraboSampleWebPage = () => {
       return;
     }
     try {
-      await openUrl(sampleUrl);
+      const samplePath = `${SAMPLES_PATHS.WEB_SAMPLE_PATH}${encodeURIComponent(getSampleOwnerId(spotId))}/`
+        + encodeURIComponent(strabosamplesId);
+      await openUrl(await getSignedInWebUrl(samplePath));
     }
     catch (err) {
       console.error('Can\'t open URL', err);
