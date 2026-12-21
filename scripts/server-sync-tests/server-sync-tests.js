@@ -878,6 +878,51 @@ const tests = {
         },
       };
     })],
+
+  // Test 20 sent a Spot under a second dataset through /projectdatasetsspots, which saves it in both. This sends it
+  // through /datasetspots, which released versions use.
+  33: ['/datasetspots with a Spot sent under another dataset than the server has it in', () => runOnThrowawayProject(2,
+    async ({datasetIds: [fromId, toId], makeSpotIds, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      const first = Date.now();
+      await sendWebSave(projectId, fromId, first, [makeSpot(spotId, first, 'in from')]);
+      const res = await request('POST', `/datasetspots/${toId}`,
+        makeFeatureCollection([makeSpot(spotId, first + 1000, 'sent under to')]));
+      return {
+        status: res.status,
+        inFromDataset: getSpotNotes(await getDatasetSpots(fromId), spotId) ?? 'missing',
+        inToDataset: getSpotNotes(await getDatasetSpots(toId), spotId) ?? 'missing',
+      };
+    })],
+
+  // Test 32 recorded a tag delete. This records a memo and a template the same way, then sends older copies of both
+  // back with the project, as a device that hadn't seen the deletes would.
+  34: ['A memo and a template recorded as deleted through /projectDeletions, then sent again', () =>
+    runOnThrowawayProject(0, async ({projectId}) => {
+      const now = Date.now();
+      const edited = now - 600000;
+      const deleted = now - 300000;
+      const memo = {id: 'd3f1c2de-0000-4000-8000-00000000000e', subject: 'deleted', created_timestamp: edited,
+        modified_timestamp: edited};
+      const template = {id: 'e3f1c2de-0000-4000-8000-00000000000f', name: 'deleted'};
+      const templates = {activeMeasurementTemplates: [], measurementTemplates: [template]};
+      await sendProject('/project', {...await getProject(projectId), modified_timestamp: edited, reports: [memo],
+        templates});
+      const recordRes = await request('POST', `/projectDeletions/${projectId}`, {deletions: [
+        {type: 'report', id: memo.id, deleted_at: deleted},
+        {type: 'template', id: template.id, deleted_at: deleted},
+      ]});
+      const hasMemo = project => !!project?.reports?.some(m => m.id === memo.id);
+      const hasTemplate = project => !!project?.templates?.measurementTemplates?.some?.(t => t.id === template.id);
+      const afterRecord = await getProject(projectId);
+      await sendProject('/project', {...afterRecord, modified_timestamp: Date.now(), reports: [memo], templates});
+      const afterSentAgain = await getProject(projectId);
+      return {
+        record: {status: recordRes.status, body: String(JSON.stringify(recordRes.json)).slice(0, 200)},
+        goneAfterRecord: {memo: !hasMemo(afterRecord), template: !hasTemplate(afterRecord)},
+        cameBackWhenSentAgain: {memo: hasMemo(afterSentAgain), template: hasTemplate(afterSentAgain)},
+      };
+    })],
 };
 
 const main = async () => {

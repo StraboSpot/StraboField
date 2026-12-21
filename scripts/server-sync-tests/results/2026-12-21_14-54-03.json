@@ -1,0 +1,34 @@
+{
+  "ranAt": "2026-12-21T21:54:03.232Z",
+  "testsRun": [
+    "33",
+    "34"
+  ],
+  "results": {
+    "33": {
+      "result": {
+        "status": 200,
+        "inFromDataset": "missing",
+        "inToDataset": "sent under to"
+      },
+      "title": "/datasetspots with a Spot sent under another dataset than the server has it in"
+    },
+    "34": {
+      "result": {
+        "record": {
+          "status": 200,
+          "body": "{\"recorded\":2,\"restored\":0,\"removed\":2,\"refused\":[],\"marked\":0}"
+        },
+        "goneAfterRecord": {
+          "memo": true,
+          "template": true
+        },
+        "cameBackWhenSentAgain": {
+          "memo": false,
+          "template": false
+        }
+      },
+      "title": "A memo and a template recorded as deleted through /projectDeletions, then sent again"
+    }
+  }
+}
