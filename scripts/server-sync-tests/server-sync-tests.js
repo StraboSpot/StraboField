@@ -205,42 +205,47 @@ const tests = {
       ];
     })],
 
+  // Templates are sent in the two shapes the app stores (templates.helpers.js): measurement templates as a flat list
+  // beside their active list, every other kind as a {templates, active, isInUse} bucket under its key. Results
+  // before 2026-12-21 sent measurementTemplates as a bucket, which the app never does, and also measured top-level
+  // daily_setup and rock_units, which the app doesn't send (test 28 covers daily notes where the app keeps them).
   5: ['Project fields combined or overwritten, by URL', async () => {
     const results = {};
+    const makeTemplates = ids => ({
+      activeMeasurementTemplates: [],
+      measurementTemplates: ids.map(id => ({id: `tpl-${id}`, name: id})),
+      otherKind: {active: [], isInUse: true, templates: ids.map(id => ({id: `kind-${id}`, name: id}))},
+    });
     for (const urlPath of PROJECT_URLS) {
-      results[urlPath] =await runOnThrowawayProject(0, async ({projectId}) => {
+      results[urlPath] = await runOnThrowawayProject(0, async ({projectId}) => {
         const sent = Date.now();
         await sendProject(urlPath, makeProject(projectId, sent, {
-          daily_setup: {keep: 'new'},
           other_features: ['X'],
           preferences: {keep: 'new'},
           reports: [{id: 'memo-X', subject: 'X'}],
-          rock_units: [{id: 'ru-X', name: 'X'}],
           tags: [{id: 'tag-X', name: 'X'}],
-          templates: {measurementTemplates: {templates: [{id: 'tpl-X', name: 'X'}]}},
+          templates: makeTemplates(['X']),
         }));
         const project = await getProject(projectId);
         // Each started with X and Y and was sent with X only: 'combined' if Y is still there, 'overwritten' if not
         const describe = (hasY, hasX) => (hasY ? 'combined' : hasX ? 'overwritten' : 'missing');
+        const {measurementTemplates, otherKind} = project?.templates ?? {};
         return {
-          daily_setup: describe(!!project?.daily_setup?.other, !!project?.daily_setup),
           other_features: describe(!!project?.other_features?.includes('Y'), !!project?.other_features),
           preferences: describe(!!project?.preferences?.other, !!project?.preferences),
           reports: describe(!!project?.reports?.some(memo => memo.id === 'memo-Y'), !!project?.reports),
-          rock_units: describe(!!project?.rock_units?.some(unit => unit.id === 'ru-Y'), !!project?.rock_units),
           tags: describe(!!project?.tags?.some(tag => tag.id === 'tag-Y'), !!project?.tags),
-          templates: describe(!!project?.templates?.measurementTemplates?.templates?.some(t => t.id === 'tpl-Y'),
-            !!project?.templates),
+          measurementTemplates: describe(!!measurementTemplates?.some?.(t => t.id === 'tpl-Y'),
+            !!measurementTemplates),
+          otherTemplateKind: describe(!!otherKind?.templates?.some(t => t.id === 'kind-Y'), !!otherKind),
           storedTimestamp: nameTimestamp(project?.modified_timestamp, {sent}),
         };
       }, {
-        daily_setup: {keep: 'old', other: 'old'},
         other_features: ['X', 'Y'],
         preferences: {keep: 'old', other: 'old'},
         reports: [{id: 'memo-X', subject: 'X'}, {id: 'memo-Y', subject: 'Y'}],
-        rock_units: [{id: 'ru-X', name: 'X'}, {id: 'ru-Y', name: 'Y'}],
         tags: [{id: 'tag-X', name: 'X'}, {id: 'tag-Y', name: 'Y'}],
-        templates: {measurementTemplates: {templates: [{id: 'tpl-X', name: 'X'}, {id: 'tpl-Y', name: 'Y'}]}},
+        templates: makeTemplates(['X', 'Y']),
       });
     }
     return results;
@@ -260,7 +265,7 @@ const tests = {
   7: ['An older copy of the project, by URL', async () => {
     const results = {};
     for (const urlPath of PROJECT_URLS) {
-      results[urlPath] =await runOnThrowawayProject(0, async ({original, projectId}) => {
+      results[urlPath] = await runOnThrowawayProject(0, async ({original, projectId}) => {
         const older = original - 60000;
         const res = await sendProject(urlPath, {...makeProject(projectId, older),
           description: {project_name: 'older copy'}});
@@ -347,7 +352,7 @@ const tests = {
           modified_timestamp: created},
         {id: legacyId + 1, subject: 'deleted numeric'},
       ];
-      results[urlPath] =await runOnThrowawayProject(0, async ({projectId}) => {
+      results[urlPath] = await runOnThrowawayProject(0, async ({projectId}) => {
         const project = await getProject(projectId);
         const res = await sendProject(urlPath, {...project, modified_timestamp: Date.now(), reports: [memos[0]],
           tags: [tags[0]]});
@@ -748,7 +753,7 @@ const tests = {
   28: ['Daily notes where the app keeps them, in the project\'s description, by URL', async () => {
     const results = {};
     for (const urlPath of PROJECT_URLS) {
-      results[urlPath] =await runOnThrowawayProject(0, async ({projectId}) => {
+      results[urlPath] = await runOnThrowawayProject(0, async ({projectId}) => {
         const dailyNote = {date: new Date().toISOString(), notes: 'daily note'};
         await sendProject(urlPath, makeProject(projectId, Date.now(),
           {description: {project_name: 'ZZ temp sync test - delete me', daily_setup: [dailyNote]}}));
@@ -831,6 +836,48 @@ const tests = {
         '/projectdatasetdeletespot', {datasets: [makeDataset(datasetId, Date.now())], project, spotId})),
     };
   }],
+
+  // The server records a delete only when a client sends it to /projectDeletions (StraboBackend's
+  // ProjectDeletionsController), which no test had called. Each Spot is deleted as the app deletes one, the deletes
+  // are recorded 5 minutes back, and copies edited 7 minutes back are sent again: through /projectdatasetsspots, which
+  // the new app uses, and /datasetspots, which released versions use (each in a dataset of its own, as /datasetspots
+  // deletes the Spots it isn't sent). The tag is sent again with the project.
+  32: ['Deletes recorded through /projectDeletions, then older copies sent again', () => runOnThrowawayProject(2,
+    async ({datasetIds: [newAppDatasetId, releasedDatasetId], makeSpotIds, projectId}) => {
+      const [newAppSpotId, releasedSpotId] = makeSpotIds(2);
+      const now = Date.now();
+      const edited = now - 600000;
+      const deleted = now - 300000;
+      const copied = now - 420000;
+      const tag = {id: 'c3f1c2de-0000-4000-8000-00000000000d', name: 'deleted', type: 'geologic_unit',
+        created_timestamp: edited, modified_timestamp: edited};
+      await sendWebSave(projectId, newAppDatasetId, edited, [makeSpot(newAppSpotId, edited, 'v')]);
+      await sendWebSave(projectId, releasedDatasetId, edited, [makeSpot(releasedSpotId, edited, 'v')]);
+      await sendProject('/project', {...await getProject(projectId), modified_timestamp: edited, tags: [tag]});
+      for (const [spotId, datasetId] of [[newAppSpotId, newAppDatasetId], [releasedSpotId, releasedDatasetId]]) {
+        await request('POST', '/projectdatasetdeletespot', {datasets: [makeDataset(datasetId, deleted)],
+          project: {...await getProject(projectId), modified_timestamp: deleted}, spotId});
+      }
+      const recordRes = await request('POST', `/projectDeletions/${projectId}`, {deletions: [
+        {type: 'spot', id: newAppSpotId, deleted_at: deleted},
+        {type: 'spot', id: releasedSpotId, deleted_at: deleted},
+        {type: 'tag', id: tag.id, deleted_at: deleted},
+      ]});
+      const tagGoneAfterRecord = !(await getProject(projectId))?.tags?.some(t => t.id === tag.id);
+      await sendWebSave(projectId, newAppDatasetId, Date.now(), [makeSpot(newAppSpotId, copied, 'older copy')]);
+      await request('POST', `/datasetspots/${releasedDatasetId}`,
+        makeFeatureCollection([makeSpot(releasedSpotId, copied, 'older copy')]));
+      await sendProject('/project', {...await getProject(projectId), modified_timestamp: Date.now(), tags: [tag]});
+      return {
+        record: {status: recordRes.status, body: String(JSON.stringify(recordRes.json)).slice(0, 200)},
+        tagGoneAfterRecord,
+        olderCopyCameBack: {
+          datasetspots: getSpotNotes(await getDatasetSpots(releasedDatasetId), releasedSpotId) !== undefined,
+          projectdatasetsspots: getSpotNotes(await getDatasetSpots(newAppDatasetId), newAppSpotId) !== undefined,
+          tagThroughProject: !!(await getProject(projectId))?.tags?.some(t => t.id === tag.id),
+        },
+      };
+    })],
 };
 
 const main = async () => {
