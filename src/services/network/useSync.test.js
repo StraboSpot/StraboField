@@ -20,12 +20,13 @@ import projectReducer, {addedDataset, addedSampleSpotIdToUpload} from '../../mod
 import userReducer from '../../modules/user/userProfile.slice';
 import {selectConflictCount} from '../files/syncConflicts.helpers';
 
-const mockServer = {getDatasets: jest.fn(), getMyProjects: jest.fn()};
+const mockServer = {getMyProjects: jest.fn()};
 const mockApplyServerDownloads = jest.fn();
 const mockInitializeImageUpload = jest.fn();
 const mockMergeServerProject = jest.fn();
 const mockUpload = {
   classifyServerDatasets: jest.fn(),
+  getServerDatasets: jest.fn(),
   uploadDatasetDeletes: jest.fn(),
   uploadDatasetsByIds: jest.fn(),
   uploadDeletions: jest.fn(),
@@ -452,7 +453,7 @@ describe('the check for changes on the server to bring in', () => {
     ReactTestRenderer.act(() => {
       mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '12', timestamp: 1}));
     });
-    mockServer.getDatasets.mockResolvedValue({datasets: [{id: 12, modified_timestamp: 2, name: 'Default'}]});
+    mockUpload.getServerDatasets.mockResolvedValue([{id: 12, modified_timestamp: 2, name: 'Default'}]);
     mockServer.getMyProjects.mockResolvedValue({projects: [{id: 9, modified_timestamp: 9}, {id: 1, modified_timestamp: 2}]});
     return getApi;
   };
@@ -476,7 +477,7 @@ describe('the check for changes on the server to bring in', () => {
 
   it('records nothing for a project not uploaded yet', async () => {
     const getApi = renderSynced();
-    mockServer.getDatasets.mockRejectedValue('Project not found');
+    mockUpload.getServerDatasets.mockResolvedValue(null);
     await check(getApi);
     expect(getIncoming()).toBeNull();
   });
@@ -487,7 +488,7 @@ describe('the check for changes on the server to bring in', () => {
       mockStore.dispatch(setAutoSyncing(true));
     });
     await check(getApi);
-    expect(mockServer.getDatasets).not.toHaveBeenCalled();
+    expect(mockUpload.getServerDatasets).not.toHaveBeenCalled();
   });
 
   // What it found would be out of date, as the sync brought it in
@@ -504,7 +505,7 @@ describe('the check for changes on the server to bring in', () => {
   // The list holds every project of the user's, and only this one's timestamp counts
   it('goes by this project\'s row in the list of projects', async () => {
     const getApi = renderSynced();
-    mockServer.getDatasets.mockResolvedValue({datasets: [{id: 12, modified_timestamp: 1, name: 'Default'}]});
+    mockUpload.getServerDatasets.mockResolvedValue([{id: 12, modified_timestamp: 1, name: 'Default'}]);
     mockServer.getMyProjects.mockResolvedValue({projects: [{id: 9, modified_timestamp: 9}, {id: 1, modified_timestamp: 1}]});
     await check(getApi);
     expect(getIncoming()).toBeNull();

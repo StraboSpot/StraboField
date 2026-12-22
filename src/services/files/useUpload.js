@@ -49,8 +49,10 @@ import {addedSpotsFromServer, editedOrCreatedSpots} from '../../modules/spots/sp
 import {getTimestampFromId, isEmpty, isSameId, toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {store} from '../../store/ConfigureStore';
-import {PROJECT_NOT_FOUND_MESSAGE} from '../network/serverRequests.helpers';
 import useServerRequests from '../network/useServerRequests';
+
+// What the server answers when asked for the datasets of a project it doesn't have
+const PROJECT_NOT_FOUND_MESSAGE = 'Project not found';
 
 // What the server answers when asked to move a Spot it doesn't have, e.g. "Spot 17968551276063 not found."
 const isSpotNotFoundError = err => /^Spot \S+ not found/.test(toError(err).message);
@@ -371,18 +373,13 @@ const useUpload = () => {
     if (!liveUser.encoded_login || isEmpty(projectState.project)) {
       return {conflictIds: [], isProjectOnServer: true, mergedIds: [], mergedReceivedIds: [], toPull: []};
     }
-    let res;
-    // Only the server saying so counts: an empty reply is no sign the project has gone
-    let isProjectOnServer = true;
-    try {
-      res = await getDatasets(projectState.project.id, liveUser.encoded_login);
-    }
-    catch (err) {
-      // A project not yet uploaded isn't on the server, so nothing there can have changed. Its upload creates it.
-      if (toError(err).message !== PROJECT_NOT_FOUND_MESSAGE) throw err;
-      isProjectOnServer = false;
-    }
-    const serverDatasets = res?.datasets || [];
+    // Only the server saying so counts: an empty reply is no sign the project has gone. A project not yet uploaded isn't
+    // on the server, so nothing there can have changed. Its upload creates it.
+    const serverReply = await getServerDatasets(projectState.project.id, liveUser.encoded_login);
+    const isProjectOnServer = serverReply !== null;
+    // An empty reply lists none, so it says nothing of which datasets the server has
+    const isDatasetListReceived = Array.isArray(serverReply);
+    const serverDatasets = serverReply || [];
     // Read again once the server has answered, so an edit made while it was asked is counted
     const liveState = store.getState();
     const {connections, project: {datasets: localDatasets}} = liveState;
@@ -440,9 +437,9 @@ const useUpload = () => {
     // here, it is deleted here too, as an unchanged Spot deleted there is, its samples taken at Spots filed elsewhere
     // moved to those Spots' datasets first. While anything in the project is read only, or when deleting it would delete
     // or change something outside it, it is a conflict instead: the user deletes it here through the dataset's own
-    // delete and its checks, or uploads this copy. One never synced (no base) is new here instead, and one the server
-    // has no project for leaves nothing to tell from.
-    if (res) {
+    // delete and its checks, or uploads this copy. One never synced (no base) is new here instead, and a server with no
+    // project, or that answered with nothing, leaves nothing to tell from.
+    if (isDatasetListReceived) {
       const goneIds = getDatasetIdsGoneFromServer(localDatasets, serverDatasets, baseTimestamps);
       const isChangedHere = id => livePendingIds.includes(id) || hasRecordedSpotChange(localDatasets[id])
         || connections.conflictedSpots.some(conflict => isSameId(conflict.datasetId, id));
@@ -483,6 +480,18 @@ const useUpload = () => {
     isManualSyncInFlight = false;
   };
 
+  // The server's datasets of a project, as it lists them: undefined when it answers with nothing, which says nothing of
+  // what it has, and null when it has no such project, not uploaded yet or gone from it
+  const getServerDatasets = async (projectId, encodedLogin) => {
+    try {
+      return (await getDatasets(projectId, encodedLogin))?.datasets;
+    }
+    catch (err) {
+      if (toError(err).message !== PROJECT_NOT_FOUND_MESSAGE) throw err;
+      return null;
+    }
+  };
+
   // Resolve a conflict by keeping the device's copy. Uploads go Spot by Spot and send only what changed here, so the
   // server's copy is merged in first: its Spots changed only there are taken, and this device's copy of each changed
   // on both sides is kept and sent. Otherwise this device would never get those, as the server then holds this copy's
@@ -497,15 +506,9 @@ const useUpload = () => {
     if (busyMessage) throw Error(busyMessage);
     try {
       const {project: projectState, user: liveUser} = store.getState();
-      let res;
-      try {
-        res = await getDatasets(projectState.project.id, liveUser.encoded_login);
-      }
-      catch (err) {
-        // The whole project is gone from the server, so this dataset is too
-        if (toError(err).message !== PROJECT_NOT_FOUND_MESSAGE) throw err;
-      }
-      const serverDataset = (res?.datasets || []).find(serverCopy => isSameId(serverCopy.id, datasetId));
+      // With the whole project gone from the server, this dataset is too
+      const serverDatasets = await getServerDatasets(projectState.project.id, liveUser.encoded_login) || [];
+      const serverDataset = serverDatasets.find(serverCopy => isSameId(serverCopy.id, datasetId));
       if (serverDataset) await mergeServerDataset(serverDataset, liveUser.encoded_login, {isKeepingDevice: true});
       // Put back whole, so none of its Spots is in conflict with a server copy any more
       else dispatch(setConflictedSpotsOfDataset({conflicts: [], datasetId: datasetId}));
@@ -676,6 +679,7 @@ const useUpload = () => {
     backupStatusMessage,
     classifyServerDatasets,
     endManualSync,
+    getServerDatasets,
     keepDeviceConflict,
     startManualSync,
     uploadDatasetDeletes,

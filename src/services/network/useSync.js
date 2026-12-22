@@ -3,7 +3,6 @@ import {Platform} from 'react-native';
 import {activateKeepAwake, deactivateKeepAwake} from '@sayem314/react-native-keep-awake';
 import {useDispatch} from 'react-redux';
 
-import {PROJECT_NOT_FOUND_MESSAGE} from './serverRequests.helpers';
 import useServerRequests from './useServerRequests';
 import {MISSING_PROJECT_STATUS, SYNC_STATUS, SYNC_STEP} from '../../modules/connections/connections.constants';
 import {
@@ -14,7 +13,7 @@ import {
   setProjectMissingOnServer,
 } from '../../modules/connections/connections.slice';
 import {setIsImageTransferring} from '../../modules/project/projects.slice';
-import {isSameId, toError} from '../../shared/helpers';
+import {isSameId} from '../../shared/helpers';
 import {store} from '../../store/ConfigureStore';
 import {
   getIncomingChanges,
@@ -46,6 +45,7 @@ const useSync = () => {
     backupStatusMessage,
     classifyServerDatasets,
     endManualSync,
+    getServerDatasets,
     startManualSync,
     uploadDatasetDeletes,
     uploadDatasetsByIds,
@@ -53,7 +53,7 @@ const useSync = () => {
     uploadProject,
   } = useUpload();
   const {initializeImageUpload} = useUploadImages();
-  const {getDatasets, getMyProjects} = useServerRequests();
+  const {getMyProjects} = useServerRequests();
 
   /* Internal Functions */
 
@@ -86,21 +86,19 @@ const useSync = () => {
     const isNotSynced = selectIsProjectKeptOnDevice(state) || selectIsProjectMissingOnServer(state);
     if (!encodedLogin || !projectId || isNotSynced || isSyncOrDownloadRunning()) return;
     const startCount = syncStartCount;
-    const [datasetsResult, projectsResult] = await Promise.allSettled(
-      [getDatasets(projectId, encodedLogin), getMyProjects()]);
+    const [serverDatasets, myProjects] = await Promise.all(
+      [getServerDatasets(projectId, encodedLogin), getMyProjects()]);
     if (syncStartCount !== startCount || isSyncOrDownloadRunning() || store.getState().project.project?.id !== projectId) {
       return;
     }
-    if (datasetsResult.status === 'rejected') {
-      // Not uploaded yet, so there is nothing there to bring in
-      if (toError(datasetsResult.reason).message !== PROJECT_NOT_FOUND_MESSAGE) throw datasetsResult.reason;
+    // Not uploaded yet, so there is nothing there to bring in, or an empty reply, which says nothing of what is there
+    if (!serverDatasets) {
       dispatch(setIncomingChanges(null));
       return;
     }
-    if (projectsResult.status === 'rejected') throw projectsResult.reason;
-    const serverProject = projectsResult.value?.projects?.find(project => isSameId(project.id, projectId));
+    const serverProject = myProjects?.projects?.find(project => isSameId(project.id, projectId));
     dispatch(setIncomingChanges(getIncomingChanges(store.getState(), {
-      serverDatasets: datasetsResult.value?.datasets || [],
+      serverDatasets: serverDatasets,
       serverProjectTimestamp: serverProject?.modified_timestamp,
     })));
   };

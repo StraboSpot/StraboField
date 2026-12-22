@@ -344,11 +344,43 @@ it('says when the server does not have the project, with nothing changed there',
 });
 
 // A 204 reaches here as an empty string. Only the server saying so counts, or a project still there would look deleted.
-it('counts the project as on the server when the reply is empty', async () => {
+it('counts the project as on the server when the reply is empty, with none of its datasets gone', async () => {
   mockServer.getDatasets.mockResolvedValue('');
-  const {getHook} = renderHook();
-  const {isProjectOnServer} = await checkServer(getHook);
+  const {getHook, store} = renderHook();
+  const {conflictIds, isProjectOnServer} = await checkServer(getHook);
   expect(isProjectOnServer).toBe(true);
+  expect(conflictIds).toEqual([]);
+  expect(Object.keys(store.getState().project.datasets)).toEqual(['12', '13']);
+});
+
+describe('the server\'s datasets', () => {
+  const getServerDatasets = async () => {
+    const {getHook} = renderHook();
+    let datasets;
+    await ReactTestRenderer.act(async () => {
+      datasets = await getHook().getServerDatasets(1, 'login');
+    });
+    return datasets;
+  };
+
+  // An empty reply says nothing of what the server has, so it isn't read as a project with no datasets
+  it('are what the server lists for the project, and undefined for an empty reply', async () => {
+    serverHas({12: 4});
+    expect(await getServerDatasets()).toEqual([{id: 12, modified_timestamp: 4}]);
+    mockServer.getDatasets.mockResolvedValue('');
+    expect(await getServerDatasets()).toBeUndefined();
+  });
+
+  it('are null for a project the server does not have', async () => {
+    mockServer.getDatasets.mockRejectedValue('Project not found');
+    expect(await getServerDatasets()).toBeNull();
+  });
+
+  // Unreachable is not the same as gone, or a sync offline would think the project deleted
+  it('fail for any other failure', async () => {
+    mockServer.getDatasets.mockRejectedValue(Error('Network request failed'));
+    await expect(getServerDatasets()).rejects.toThrow('Network request failed');
+  });
 });
 
 // Opened from a save, its dataset matches what was synced, so the sample's Spot looks unchanged. The sync says which
