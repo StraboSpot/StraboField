@@ -14,15 +14,32 @@ Guidance for Claude Code when working in this repository.
 
 ## Critical / Non-obvious (read first)
 
-- **Android `compileSdkVersion` must be 36** — `react-native-screens` pulls in `androidx.core:core-ktx:1.17.0` which
-  requires SDK 36. Set in `android/app/build.gradle`.
+- **Android `compileSdkVersion` is 37** (`targetSdkVersion` stays 36) — the RN 0.88 template value. Set in
+  `android/build.gradle`.
 - **Run `npm run bundle:android` before every PlayStore deploy** — it bundles JS and removes duplicate resources;
   skipping it breaks the build.
-- **`@rnmapbox/maps` bridgeless patch** — requires `RCTBridge!` → `RCTBridge?` with a URLSession fallback in
-  `RNMBXImageQueue`, applied via `patches/@rnmapbox+maps+10.3.1.patch`. Rename the patch when upgrading Mapbox.
+- **`@rnmapbox/maps` bridgeless patch** — upstream bails out with "bridge is nil" when there's no bridge; the patch
+  makes the image-fetch path take `RCTBridge?` and falls back to URLSession in `RNMBXImageQueue`, applied via
+  `patches/@rnmapbox+maps+10.3.11.patch`. **Regenerate (don't just rename) the patch when upgrading Mapbox**, then
+  confirm `npx patch-package` shows ✔ for it — a renamed 10.3.0 patch silently failed on 10.3.1.
+- **Mapbox is held at `@rnmapbox/maps` 10.3.11 / SDK 11.23.1** — newer iOS SDKs make online raster basemap tiles blank
+  to white or grey and redraw, mostly while zooming. Device tests: 11.23.1 clean; 11.28.4, 11.31.1, 11.33.1 and 11.34.1
+  flicker, and `raster-fade-duration: 0` doesn't help. It's the SDK, not the wrapper (10.3.1 on 11.33.1 flickers too), and
+  the regression starts somewhere in 11.24–11.28. rnmapbox ≥ 10.3.12 needs SDK 11.33, so it can't be upgraded yet.
+  `ios/Podfile` pins the SDK; Android uses the wrapper's default. Re-test on an iOS device before upgrading. Blurry tiles
+  that sharpen are normal; white or grey blocks are the bug.
+- **Library patches carry RN 0.88 fixes** — removed APIs (`InteractionManager`, `StyleSheet.absoluteFillObject`) and
+  legacy headers are patched in `@rn-vui/base`, `react-native-draggable-flatlist` and
+  `@rnmapbox/maps`. `absoluteFillObject` fails silently (the spread is empty), so check for it when adding libraries.
+  Before regenerating a patch, delete the package's `android/build` and `android/.cxx` or patch-package includes the
+  build output.
+- **After an RN bump, check `React-Core-prebuilt` in `Podfile.lock`** — `pod install` can leave it on the old version
+  (fails with a missing `module.modulemap`). Fix: delete `Pods/React-Core-prebuilt` and its `Pods/Local Podspecs` json,
+  then run `pod update React-Core-prebuilt`.
 - **Releases: tag on `master` after merge, with a `v` prefix** (e.g. `v2.29.1`) — never tag on the rc branch, never
   hand-write the changelog. See [Release Process](#release-process-rc--master).
-- **Package manager is Yarn 4.13.0** (install with `yarn`); npm-script names below run fine via `npm run` or `yarn`.
+- **Package manager is Yarn 4** (exact version pinned by `packageManager` in `package.json`; install with `yarn`);
+  npm-script names below run fine via `npm run` or `yarn`.
 - **Ids: UUIDs inside `spot.properties`, numbers only for the server's keys** — never lengthen `getNewId`'s output
   and never do arithmetic on an id. Samples are the one exception: a sample id is also a Spot id, so it stays
   numeric. See the Ids paragraph under [Architecture](#architecture).
@@ -72,6 +89,7 @@ node scripts/install-hooks.js   # install git hooks (CLAUDE.md auto-update)
 
 # Run
 npm run ios | android | web            # dev
+npm run ios:fresh | android:fresh      # dev after clearing Metro's cache (Babel/dep/patch changes)
 npm run ios-sim                        # iPad Pro simulator
 npm run ios-release | android-release  # release mode
 npm run web-deploy                     # production web build
@@ -91,6 +109,11 @@ npm run bump-patch | bump-minor | bump-major
 npm run commit-and-push    # commits bump, stamps version, pushes to master
 npm run deploy-beta        # Fastlane beta
 
+# KoboToolbox forms (accounts in secrets.json; details in scripts/kobo/kobo-lib.js)
+npm run kobo:status        # which forms changed locally, on Kobo, or both since the last sync
+npm run kobo:pull          # bring Kobo edits into src/assets/forms (lists them, then asks)
+npm run kobo:push          # send local form edits to Kobo (lists them, then asks)
+
 # Misc
 npm start                  # Metro
 npm run remove:packages    # clean node_modules + iOS Pods
@@ -99,10 +122,11 @@ npm run remove:packages    # clean node_modules + iOS Pods
 **Required config files** (project root, gitignored):
 
 - `env.json` — app **runtime** keys, bundled into the app so **public keys only**:
-  `{"mapbox_access_token": "...", "orcid_client_id": "...", "Error_reporting_DSN": "..."}`. Anything imported under
+  `{"mapbox_access_token": "...", "Error_reporting_DSN": "..."}`. Anything imported under
   `src/` gets inlined into the web/Metro bundles, so never put secrets here.
 - `secrets.json` — **build-time** secrets, read only by `scripts/` (never imported under `src/`, so never bundled):
-  `sentry_organization_auth_token`, `orcid_client_secret`, `android_keystore`, `rockd_access_token`.
+  `sentry_organization_auth_token`, `android_keystore`, `rockd_access_token`, `ota_publish_token`, and
+  `kobo_accounts` (an API token per KoboToolbox account, for `scripts/kobo/`).
 - `dev-test-logins.js` — `export const USERNAME_TEST / PASSWORD_TEST`
 
 **Two helper scripts to know:**
@@ -118,6 +142,9 @@ npm run remove:packages    # clean node_modules + iOS Pods
 - **Nesting** — parent/child spot hierarchy via `properties.nesting`.
 - **Feature type** — the category/schema a spot's measurements follow.
 - **Tag** — cross-cutting label linking spots (lives in projects.slice).
+- **Memo** — formerly "report". Code says memo; only the stored data keeps report: `project.reports` and its fields.
+  The Memos page key was `'reports'` and is now `'memos'`; the notebook slice's persist migration converts a device's
+  saved list of pages turned on.
 
 ## Why It's Built This Way
 
@@ -158,7 +185,7 @@ rc merge) — see [RELEASE.md](RELEASE.md)**, or print them with `npm run start-
 backend via REST. Entry points: `index.js` (mobile), `index.web.js` (web). Web bundles via `webpack.config.js`; mobile
 via `metro.config.js`.
 
-- **Feature modules** — **42 self-contained feature modules** under `/src/modules/`, each with UI components, a
+- **Feature modules** — **45 self-contained feature modules** under `/src/modules/`, each with UI components, a
   `.slice.js` Redux slice, `use[Feature].js` hooks, constants, and `.web.js` platform overrides. Core: `spots/` (the
   central data model), `maps/`, `compass/`, `project/`, `form/` (dynamic form engine), `notebook-panel/`.
 - **State** — Redux Toolkit, 10 slices (`spots`, `projects` (largest), `maps`, `offlineMaps`, `userProfile`, `compass`,
@@ -178,7 +205,7 @@ properties (measurements, images, notes, samples) + modified timestamp, with a p
 `properties.nesting`. Spot CRUD lives in `useSpots.js` (`createSpot`, `editSpot`, `deleteSpot`, `setSelectedSpot`).
 
 **Ids:** `getNewUUID()` for anything the app owns end to end — everything inside `spot.properties` (measurements,
-minerals, rocks, reaction textures, fabrics, 3D structures, other features, sed), plus tags, reports and templates. The
+minerals, rocks, reaction textures, fabrics, 3D structures, other features, sed), plus tags, memos and templates. The
 server treats those as an opaque blob. `getNewId()` (a number) **only** for what the server keys on: Spot, dataset,
 project and image ids, which cannot change without a coordinated backend migration. `getNewId` must never get longer
 either: past `Number.MAX_SAFE_INTEGER` JavaScript drops an integer's low digits and two different ids compare equal.
@@ -189,11 +216,12 @@ It is a millisecond timestamp × 10 that steps past the last id issued, so a bur
 sample's id as `properties.id`, then registers it with `addedNewSpotIdToDataset`. Both save paths in
 `useSampleModal.js` and the legacy conversion in `NotebookFooter.js` go through it, so the id is always one of the
 server's keys. The parent Spot keeps only a `{id}` stub in `properties.samples`, and that id is the entire parent/child
-linkage — `useNesting.js` resolves the child as `spots[sampleId]` and `getSpotWithThisSample` walks back the other way.
+linkage — `useNesting.js` resolves the child as `spots[sampleId]` and `getSampleParent` (`samples.helpers.js`) walks back
+the other way.
 
 Records already in the field keep their old numeric ids, so ids are permanently mixed. That needs no coercion by itself
 — an id's type is stable per record — but **never do arithmetic on an id**: sorting tags by `b.id - a.id` silently
-became a no-op (`NaN`) once ids were UUIDs, which is why tags and reports carry `created_timestamp` /
+became a no-op (`NaN`) once ids were UUIDs, which is why tags and memos carry `created_timestamp` /
 `modified_timestamp` instead, and `getTimestampFromId()` recovers a creation time from an old numeric id for records
 that predate those fields. Reach for `isSameId()` only where a type genuinely *changes* in transit — `Object.keys`
 stringifies a numeric key, and the server returns image ids as strings — not as the default way to compare two ids.
@@ -202,7 +230,8 @@ stringifies a numeric key, and the server returns image ids as strings — not a
 constraint validation, and a label dictionary. Rendered by `/src/modules/form/`. To add a field: edit the form JSON, add
 a custom component in `form/` if needed, wire validation and slice state. Every form is set up through
 `form/FormikWrapper.js` — the only place `<Formik>` is used — which derives the survey validation from a `formName`
-prop; passing it `setIsFormInvalid` also validates as the user types so Save can be disabled while errors remain.
+prop; passing it `setIsFormInvalid` also validates as the user types so Save can be disabled while errors remain,
+and `setIsFormDirty` reports whether anything has changed, which the detail pages use to hold Save until it has.
 The input fields (`TextInputField`, `NumberInputField`, `DateInputField`, `SelectInputField`, `AcknowledgeInput`)
 read their own value, errors and setter from Formik through `useField`, so each is given a `name` and rendered
 directly — Formik's `<Field>` and `<Form>` are not used anywhere. Read the errors off the form bag, never
@@ -230,7 +259,7 @@ track sync state. Check network via `ConnectionStatus` before any server call.
 
 ## Code Style
 
-ESLint (`.eslintrc.js`) enforces: single quotes; Stroustrup braces (else/catch on new line); import order (React/RN →
+ESLint (`eslint.config.js`) enforces: single quotes; Stroustrup braces (else/catch on new line); import order (React/RN →
 external → internal, alphabetical); alphabetized JSX props and StyleSheet keys; no unused vars (except function args).
 Run `npm run lint:fix` before committing.
 
@@ -242,14 +271,14 @@ suffixes; `.web.js` for web overrides.
 
 ## Dependencies
 
-- React 19.2.3 + React Native 0.84.1
-- Redux Toolkit 2.12.0 + Redux Persist 6.0.0
+- React 19.3.0 + React Native 0.88.1
+- Redux Toolkit 2.14.0 + Redux Persist 6.0.0
 - React Navigation 7.x
-- Mapbox Maps (@rnmapbox/maps 10.3.1 for native, mapbox-gl 2.x for web)
+- Mapbox Maps (@rnmapbox/maps 10.3.11 for native, mapbox-gl 3.x for web)
 - Formik 2.4.9 - Form management
 - Turf.js 7.x, RNFS, Sentry
 
-**Node version:** >=22.11.0. **Package manager:** Yarn 4.18.0
+**Node version:** >=26.0.0. **Package manager:** Yarn 4.18.1
 
 ## Deployment Checklist
 
@@ -270,7 +299,24 @@ Version lives in `package.json`, `android/app/build.gradle`, and `ios/StraboSpot
 
 ## Testing
 
-Minimal coverage. Jest + React Native preset; basic App render test in `__tests__/`. Run `npm test`.
+Jest 30 + `@react-native/jest-preset`, ~50 test files. Run `npm test`, or `npx jest <path>` for one file. **Not run in
+CI** — nothing catches a failing test unless someone runs it.
+
+- **Where tests live** — next to the code as `[name].test.js` (helpers, slices, hooks) for anything new; `__tests__/`
+  holds the App render test and older cross-cutting tests.
+- **What's covered** — mostly pure helpers, Redux slices (`spots`, `projects`, `offlineMaps`) and hooks (`useSpots`,
+  `useMapEditor`, `useForm`, `useDownload`, the leave-page / unsaved-changes gates), plus
+  `propagateModifiedTimestamps` and a `page.constants` load-order guard. No E2E, sync/upload contract, or
+  persisted-state migration tests yet.
+- **Rendering** — `react-test-renderer`, not Testing Library. Render a hook probe first, then `act` on it: an `act`
+  nested in the render's own `act` leaves the probe unrendered.
+- **Native modules** — stubbed globally in `jest/setup.js` (library mocks where they exist: Mapbox, gesture handler,
+  NetInfo, permissions, Sentry, …) and `jest/mocks/`; `moduleNameMapper` in `jest.config.js` covers RNFS and binary
+  assets. A new native library that throws at import needs a stub there, or the App render test fails.
+- **`transformIgnorePatterns: []`** — all of `node_modules` is transformed (many ESM-only deps), so the first run is
+  slow.
+- **To prove a test catches a regression**, run it against the old code from `git show HEAD:<file>` rather than
+  checking out over the working tree.
 
 ## References
 

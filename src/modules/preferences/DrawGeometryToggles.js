@@ -1,5 +1,5 @@
 import React from 'react';
-import {FlatList, View} from 'react-native';
+import {FlatList, Platform, View} from 'react-native';
 
 import {ButtonGroup, ListItem} from '@rn-vui/base';
 import {useSelector} from 'react-redux';
@@ -12,8 +12,8 @@ import {toTitleCase} from '../../shared/helpers';
 import AvatarWrapper from '../../shared/ui/avatars/AvatarWrapper';
 import FlatListItemSeparator from '../../shared/ui/FlatListItemSeparator';
 import SectionDivider from '../../shared/ui/SectionDivider';
-import {DRAW_ACTION_IMAGES} from '../home/buttons/drawActionButtons.constants';
-import useDrawGeometryToggle from '../home/buttons/useDrawGeometryToggle';
+import {DRAW_ACTION_IMAGES} from '../home/drawing/drawActionButtons.constants';
+import useDrawGeometryToggle from '../home/drawing/useDrawGeometryToggle';
 import {MAP_MODES} from '../maps/maps.constants';
 
 const DrawGeometryToggles = () => {
@@ -67,7 +67,10 @@ const DrawGeometryToggles = () => {
 
   return (
     <>
-      <SectionDivider dividerText={'Feature Geometry'} subtitle={'Toggle here or long press icons on map'}/>
+      <SectionDivider
+        dividerText={'Feature Geometry'}
+        subtitle={`Toggle here or ${Platform.OS === 'web' ? 'click and hold' : 'long press'} icons on map`}
+      />
       <FlatList
         ItemSeparatorComponent={FlatListItemSeparator}
         data={DEFAULT_GEOMETRIES}

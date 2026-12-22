@@ -1,10 +1,12 @@
 import React from 'react';
 
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
-import BasicSedPage from '../src/modules/sed/BasicSedPage';
+import {LeavePageContext} from '../src/modules/notebook-panel/LeavePageContext';
+import SedFeaturesPage from '../src/modules/sed/SedFeaturesPage';
 import TephraPage from '../src/modules/tephra/TephraPage';
 
 jest.mock('@react-navigation/native', () => ({
@@ -16,13 +18,23 @@ const getStore = (spot, selectedAttribute) => {
   // Built once: a new object per getState call would hand every selector a new value and never settle
   const state = {
     connections: {isOnline: {isInternetReachable: true}, databaseEndpoint: {endpoint: undefined, isSelected: false}},
-    home: {modalValues: {}, modalVisible: null},
+    home: {modalValues: {}, activeModal: null},
     map: {stratSection: undefined, currentBasemap: undefined},
     project: {project: {}, datasets: {}},
     spot: {selectedSpot: spot, selectedAttributes: [selectedAttribute]},
     user: {sesar: {userCodes: [], selectedUserCode: undefined, sesarToken: {}}},
   };
   return {getState: () => state, subscribe: () => () => {}, dispatch: action => action};
+};
+
+// The pages register with the leave-page gate HomeContainer provides, which these tests never ask
+const leavePage = {
+  confirmLeavePage: async () => true,
+  goToNotebookPage: async () => true,
+  hasUnsavedPageChanges: () => false,
+  registerOpenPage: () => {},
+  reportOpenPageChanged: () => {},
+  unregisterOpenPage: () => {},
 };
 
 // The tab bar, kept apart from the form below it: the fields carry their own required asterisks, so reading the
@@ -42,20 +54,22 @@ const getText = (node, text = []) => {
   return text;
 };
 
-// Open a feature's detail view, optionally moving to another tab and typing there, and report what the tab bar
-// says and whether Save is being held
-const openDetail = async ({page, spot, selectedAttribute, tabIndex}) => {
+// Open a feature's detail view, optionally moving to another tab and typing there, or typing on the tab it opens
+// on, and report what the tab bar says and whether Save is being held
+const openDetail = async ({isEdited, page, spot, selectedAttribute, tabIndex}) => {
   const settle = async () => ReactTestRenderer.act(async () => {});
   let renderer;
   await ReactTestRenderer.act(() => {
     renderer = ReactTestRenderer.create(
-      <SafeAreaProvider
-        initialMetrics={{frame: {x: 0, y: 0, width: 400, height: 800}, insets: {top: 0, bottom: 0, left: 0, right: 0}}}
-      >
-        <Provider store={getStore(spot, selectedAttribute)}>
-          {page}
-        </Provider>
-      </SafeAreaProvider>,
+      <GestureHandlerRootView>
+        <SafeAreaProvider
+          initialMetrics={{frame: {x: 0, y: 0, width: 400, height: 800}, insets: {top: 0, bottom: 0, left: 0, right: 0}}}
+        >
+          <Provider store={getStore(spot, selectedAttribute)}>
+            <LeavePageContext.Provider value={leavePage}>{page}</LeavePageContext.Provider>
+          </Provider>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>,
     );
   });
   await settle();
@@ -63,6 +77,8 @@ const openDetail = async ({page, spot, selectedAttribute, tabIndex}) => {
     const tabs = renderer.root.findAll(n => n.props?.testID === 'RNE__ButtonGroupItem' && n.props?.onPress);
     await ReactTestRenderer.act(() => tabs[tabIndex].props.onPress());
     await settle();
+  }
+  if (tabIndex || isEdited) {
     // Typing on the tab revalidates, which is where the fields of the tab left behind used to drop out
     const inputs = renderer.root.findAll(n => n.props?.onChangeText);
     await ReactTestRenderer.act(() => inputs[0].props.onChangeText('typed on this tab'));
@@ -89,8 +105,9 @@ describe('lithology tabs', () => {
     },
   });
 
-  const openLithology = lithology => openDetail({
-    page: <BasicSedPage isReadOnly={false} page={{key: 'lithologies', label: 'Lithologies'}}/>,
+  const openLithology = (lithology, isEdited) => openDetail({
+    isEdited: isEdited,
+    page: <SedFeaturesPage isReadOnly={false} page={{key: 'lithologies', label: 'Lithologies'}}/>,
     selectedAttribute: lithology,
     spot: getIntervalSpot(lithology),
   });
@@ -111,12 +128,20 @@ describe('lithology tabs', () => {
     expect(markedTabs).not.toContain('Texture *');
   });
 
+  // Edited, since Save is also held until there is a change to save
   it('marks no tab once every field the interval asks for is answered', async () => {
     const {isSaveHeld, markedTabs} = await openLithology(
-      {id: 'lith-1', primary_lithology: 'siliciclastic', siliciclastic_type: 'sandstone', sand_grain_size: 'coarse'});
+      {id: 'lith-1', primary_lithology: 'siliciclastic', siliciclastic_type: 'sandstone', sand_grain_size: 'coarse'},
+      true);
     expect(markedTabs).toContain('Texture');
     expect(markedTabs).not.toContain('*');
     expect(isSaveHeld).toBe(false);
+  });
+
+  it('holds Save on a complete lithology until something is changed', async () => {
+    const {isSaveHeld} = await openLithology(
+      {id: 'lith-1', primary_lithology: 'siliciclastic', siliciclastic_type: 'sandstone', sand_grain_size: 'coarse'});
+    expect(isSaveHeld).toBe(true);
   });
 });
 

@@ -1,10 +1,17 @@
 import {useSelector} from 'react-redux';
 
-import {LAYOUT_PROPERTIES_MAP, LINE_PATTERNS, PAINT_PROPERTIES_MAP} from './mapSymbology.constants';
+import {
+  LAYOUT_PROPERTIES_MAP,
+  LINE_PATTERNS,
+  MAP_DEFAULT_COLOR,
+  MAP_DEFAULT_LINE_WIDTH,
+  PAINT_PROPERTIES_MAP,
+} from './mapSymbology.constants';
 import {getIconImage, getIconRotation, getLabel, getLabelOffset} from './mapSymbology.helpers';
 import {hexToRgb, isEmpty} from '../../../shared/helpers';
 import {MEDIUMGREY, ORANGE} from '../../../shared/styles.constants';
 import {isStratInterval} from '../../spots/spots.helpers';
+import {TAG_TYPES} from '../../tags/tags.constants';
 import useTags from '../../tags/useTags';
 import {GLYPH_FONT} from '../glyphs/glyphs.constants';
 import useStratSectionSymbology from '../strat-section/useStratSectionSymbology';
@@ -27,12 +34,12 @@ const useMapSymbology = () => {
   const lineColorExpression = [
     'case', ['all', ['has', 'symbology'], ['has', 'lineColor', ['get', 'symbology']]],
     ['get', 'lineColor', ['get', 'symbology']],
-    '#000000',
+    MAP_DEFAULT_COLOR,
   ];
   const lineWidthExpression = [
     'case', ['all', ['has', 'symbology'], ['has', 'lineWidth', ['get', 'symbology']]],
     ['get', 'lineWidth', ['get', 'symbology']],
-    1,
+    MAP_DEFAULT_LINE_WIDTH,
   ];
 
   const mapStyles = {
@@ -317,13 +324,13 @@ const useMapSymbology = () => {
     }
   };
 
-  // If feature has a tag of the type specified in the Map Symbols dialog (geologic unit or tag)
+  // If feature has a tag of the type specified in the Map Symbols menu (geologic unit or tag)
   // and that tag has a color assigned to then apply that color first
   const getTagColor = (feature) => {
     let color;
     let tagsAtSpot = getTagsAtSpot(feature.properties.id);
     const tagsForColor = tagsAtSpot.filter(tag => tag.type === tagTypeForColor
-      || (tagTypeForColor === 'tag' && tag.type !== 'geologic_unit'));
+      || (tagTypeForColor === 'tag' && tag.type !== TAG_TYPES.GEOLOGIC_UNIT));
     if (!isEmpty(tagsForColor) && tagsForColor[0].color) {
       const rgbColor = hexToRgb(tagsForColor[0].color);
       color = 'rgba(' + rgbColor.r + ', ' + rgbColor.g + ', ' + rgbColor.b + ', 0.4)';
@@ -333,13 +340,12 @@ const useMapSymbology = () => {
 
   /* Exported Functions */
 
-  // Add symbology to properties of map features (not to Spots themselves) since data-driven styling
-  // doesn't work for colors by tags and more complex styling
+  // Copies of the features with symbology added to their properties, since data-driven styling doesn't work for
+  // colors by tags and more complex styling. Returns copies, so Spots straight from the store can be passed in.
   const addSymbology = (features) => {
     return features.map((feature) => {
       const symbology = getSymbology(feature);
-      if (!isEmpty(symbology)) feature.properties.symbology = symbology;
-      return feature;
+      return isEmpty(symbology) ? feature : {...feature, properties: {...feature.properties, symbology}};
     });
   };
 
@@ -392,10 +398,8 @@ const useMapSymbology = () => {
       case 'GeometryCollection':
         const geometryCollectionSymbology = [];
         feature.geometry.geometries.forEach((g, i) => {
-          let tempFeature = JSON.parse(JSON.stringify(feature));
-          tempFeature.geometry = g;
-          if (i % 2 === 1) tempFeature.properties.isInterbed = true;
-          geometryCollectionSymbology.push(getSymbology(tempFeature));
+          const properties = i % 2 === 1 ? {...feature.properties, isInterbed: true} : feature.properties;
+          geometryCollectionSymbology.push(getSymbology({...feature, geometry: g, properties}));
         });
         return geometryCollectionSymbology;
       default:

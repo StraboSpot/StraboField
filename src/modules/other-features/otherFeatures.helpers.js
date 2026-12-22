@@ -5,6 +5,7 @@ export const getEnteredLabel = feature => feature.label === feature.name ? undef
 
 export const getTitle = (feature) => {
   const firstClassTitle = feature.name || 'Unnamed Feature';
-  const secondClassTitle = feature.type?.toUpperCase() || 'UNKNOWN';
+  // Not always text: synced projects carry types that aren't, which crashed every list showing the feature
+  const secondClassTitle = feature.type ? String(feature.type).toUpperCase() : 'UNKNOWN';
   return firstClassTitle + ' - ' + secondClassTitle;
 };

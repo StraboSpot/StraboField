@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useMemo, useState} from 'react';
 import {View} from 'react-native';
 
 import {useDispatch, useSelector} from 'react-redux';
@@ -6,18 +6,18 @@ import {useDispatch, useSelector} from 'react-redux';
 import BackupTagsModal from './backup/BackupTagsModal';
 import LoadTagsModal from './backup/LoadTagsModal';
 import TagDetailModal from './detail/TagDetailModal';
-import TagQuery from './query/TagQuery';
-import {TAG_FILTERS} from './query/tagQuery.constants';
+import {GEOLOGIC_UNITS_QUERY, TAGS_QUERY} from './query/tagQuery.constants';
+import {getTagsListed} from './query/tagQuery.helpers';
 import {TAG_TYPES} from './tags.constants';
 import TagsList from './TagsList';
 import TagsOverflowMenuModal from './TagsOverflowMenuModal';
 import {isEmpty} from '../../shared/helpers';
 import AddButton from '../../shared/ui/buttons/AddButton';
-import {setListFilters, setListSort} from '../main-menu-panel/mainMenuPanel.slice';
-import {setIsMapExtentFilterActive} from '../maps/maps.slice';
+import {MAP_EXTENT_FILTER} from '../../shared/ui/query/listQuery.constants';
+import ListQueryBar from '../../shared/ui/query/ListQueryBar';
+import useListQuery from '../../shared/ui/query/useListQuery';
 import {PRIMARY_PAGES} from '../page/page.constants';
-import {PAGE_KEYS} from '../page/pageKeys.constants';
-import {setSelectedTag, setUseContinuousTagging} from '../project/projects.slice';
+import {setUseContinuousTagging} from '../project/projects.slice';
 
 const Tags = ({
                 closeTagsOverflowMenu,
@@ -30,47 +30,40 @@ const Tags = ({
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const listFilters = useSelector(state => state.mainMenu.listFilters);
-  const listSorts = useSelector(state => state.mainMenu.listSorts);
+  const spotsInMapExtentIds = useSelector(state => state.map.spotsInMapExtentIds);
   const tags = useSelector(state => state.project.project?.tags) || [];
 
   const useContinuousTagging = useSelector(state => state.project.project?.useContinuousTagging);
 
+  // Each page (Tags/Geologic Units) keeps its own filters and sort, so selecting one doesn't affect the other.
+  const tagsQuery = isGeologicUnits ? GEOLOGIC_UNITS_QUERY : TAGS_QUERY;
+  const {barProps, getScopeText, query} = useListQuery(tagsQuery);
+
   /* Local State */
 
   const [isBackupTagsModalVisible, setIsBackupTagsModalVisible] = useState(false);
-  const [isDetailModalVisible, setIsDetailModalVisible] = useState(false);
   const [isLoadTagsModalVisible, setIsLoadTagsModalVisible] = useState(false);
-  const [tagsSorted, setTagsSorted] = useState([]);
+  const [newTag, setNewTag] = useState(null);
 
   /* Derived Variables */
 
-  const pageKey = isGeologicUnits ? PAGE_KEYS.GEOLOGIC_UNITS : PAGE_KEYS.TAGS;
+  const {pageKey} = tagsQuery;
   const page = PRIMARY_PAGES.find(p => p.key === pageKey);
   const label = page.label;
   const addButtonTitle = isGeologicUnits ? 'Create New Geologic Unit' : 'Create New Tag';
 
-  // Each page (Tags/Geologic Units) keeps its own filters and sort in Redux so selecting one doesn't affect the other.
-  const pageFilter = listFilters?.[pageKey];
-  const activeFilters = Array.isArray(pageFilter) ? pageFilter : [];
-  const pageSort = listSorts?.[pageKey];
-
   /* Derived State */
 
-  const baseTags = useMemo(() => isGeologicUnits ? tags.filter(t => t.type === PAGE_KEYS.GEOLOGIC_UNITS)
-      : tags.filter(t => t.type !== PAGE_KEYS.GEOLOGIC_UNITS),
+  const baseTags = useMemo(() => isGeologicUnits ? tags.filter(t => t.type === TAG_TYPES.GEOLOGIC_UNIT)
+      : tags.filter(t => t.type !== TAG_TYPES.GEOLOGIC_UNIT),
     [isGeologicUnits, tags],
   );
-
-  /* Side Effects */
-
-  // Let the map know a map-extent list is being viewed so it auto-recomputes the extent on move.
-  useEffect(() => {
-    if (activeFilters.includes(TAG_FILTERS.MAP_EXTENT)) {
-      dispatch(setIsMapExtentFilterActive(true));
-      return () => dispatch(setIsMapExtentFilterActive(false));
-    }
-  }, [pageFilter]);
+  // The map extent matters only while Map Extent is on, so the map being moved leaves the list alone otherwise
+  const extentIdsFilteredBy = query.activeFilters.includes(MAP_EXTENT_FILTER) ? spotsInMapExtentIds : null;
+  const tagsListed = useMemo(
+    () => getTagsListed(baseTags, query, extentIdsFilteredBy),
+    [baseTags, extentIdsFilteredBy, query],
+  );
 
   /* Event Handlers */
 
@@ -78,38 +71,15 @@ const Tags = ({
 
   /* Logic Helpers */
 
-  const addTag = () => {
-    const newTag = isGeologicUnits ? {type: PAGE_KEYS.GEOLOGIC_UNITS} : {type: TAG_TYPES.CONCEPT};
-    dispatch(setSelectedTag(newTag));
-    setIsDetailModalVisible(true);
-  };
-
-  const closeDetailModal = () => setIsDetailModalVisible(false);
-
-  const setActiveFilters = filters => dispatch(setListFilters({page: pageKey, value: filters}));
-
-  const setSort = sort => dispatch(setListSort({page: pageKey, value: sort}));
+  const addTag = () => setNewTag(isGeologicUnits ? {type: TAG_TYPES.GEOLOGIC_UNIT} : {type: TAG_TYPES.CONCEPT});
 
   /* View */
 
   return (
     <View style={{flex: 1}}>
       <AddButton onPress={addTag} title={addButtonTitle}/>
-      {!isEmpty(tags) && (
-        <>
-          <TagQuery
-            activeFilters={activeFilters}
-            isGeologicUnits={isGeologicUnits}
-            isReverseSort={!!pageSort?.isReverse}
-            setActiveFilters={setActiveFilters}
-            setSort={setSort}
-            setTagsSorted={setTagsSorted}
-            sortOrder={pageSort?.order}
-            tags={baseTags}
-          />
-        </>
-      )}
-      <TagsList activeFilters={activeFilters} tagsSorted={tagsSorted} type={pageKey}/>
+      {!isEmpty(tags) && <ListQueryBar {...barProps}/>}
+      <TagsList scopeText={getScopeText()} tagsListed={tagsListed} type={pageKey}/>
 
       {/* Menus and Modals */}
       <TagsOverflowMenuModal
@@ -125,7 +95,7 @@ const Tags = ({
       {isBackupTagsModalVisible && (
         <BackupTagsModal closeModal={() => setIsBackupTagsModalVisible(false)} isGeologicUnits={isGeologicUnits}/>
       )}
-      {isDetailModalVisible && <TagDetailModal closeModal={closeDetailModal}/>}
+      {newTag && <TagDetailModal closeModal={() => setNewTag(null)} tag={newTag}/>}
       {isLoadTagsModalVisible && (
         <LoadTagsModal closeModal={() => setIsLoadTagsModalVisible(false)} isGeologicUnits={isGeologicUnits}/>
       )}

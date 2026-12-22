@@ -8,7 +8,7 @@ import useSamples from './useSamples';
 import {getNewId, isEmpty, numToLetter, sleep, toError} from '../../shared/helpers';
 import {SMALL_SCREEN} from '../../shared/styles.constants';
 import useForm from '../form/useForm';
-import {setLoadingStatus, setModalVisible} from '../home/home.slice';
+import {setActiveModal, setLoadingStatus} from '../home/home.slice';
 import useMapLocation from '../maps/view/useMapLocation';
 import {resolveLabelOnSave} from '../page/featureLabels.helpers';
 import {MODAL_KEYS, PAGE_KEYS} from '../page/pageKeys.constants';
@@ -20,15 +20,16 @@ const useSampleModal = ({openSpotInNotebook, setIsWarningModalVisible, zoomToCur
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const modalVisible = useSelector(state => state.home.modalVisible);
+  const activeModal = useSelector(state => state.home.activeModal);
   const preferences = useSelector(state => state.project.project?.preferences) || {};
   const spot = useSelector(state => state.spot.selectedSpot);
+
+  const {getLabel, getLabels, submitAndShowErrors} = useForm();
 
   const {setPointAtCurrentLocation} = useMapLocation();
   const {createRichSample} = useSamples();
   const {checkSampleName, getNewSpotName} = useSpots();
   const {addSpotToTags} = useTags();
-  const {getLabel, getLabels, submitAndShowErrors} = useForm();
   const toast = useToast();
 
   /* Local State */
@@ -57,7 +58,7 @@ const useSampleModal = ({openSpotInNotebook, setIsWarningModalVisible, zoomToCur
   useEffect(() => {
     console.log('UE SampleModal [spot]', spot);
     if (preferences.prepend_spot_name_sample_name && !spot.properties?.isSample) {
-      const spotName = modalVisible === MODAL_KEYS.SHORTCUTS.SAMPLE || !spot
+      const spotName = activeModal === MODAL_KEYS.SHORTCUTS.SAMPLE || !spot
         ? getNewSpotName()
         : spot?.properties?.name;
       setNamePrefix(spotName + initialNamePrefix);
@@ -82,12 +83,12 @@ const useSampleModal = ({openSpotInNotebook, setIsWarningModalVisible, zoomToCur
 
   /* Internal Functions */
 
-  const closeModal = () => dispatch(setModalVisible({modal: null}));
+  const closeModal = () => dispatch(setActiveModal({modal: null}));
 
   /* Exported Functions */
 
   const confirmCloseModal = () => {
-    if (formRef.current?.dirty && modalVisible !== MODAL_KEYS.SHORTCUTS.SAMPLE) {
+    if (formRef.current?.dirty && activeModal !== MODAL_KEYS.SHORTCUTS.SAMPLE) {
       setCurrentForm(formRef.current);
       setIsWarningModalVisible(true);
     }
@@ -108,7 +109,7 @@ const useSampleModal = ({openSpotInNotebook, setIsWarningModalVisible, zoomToCur
       // The values the survey validates and cleans, rather than what is sitting in the inputs: numbers converted
       // from text, text trimmed, and the fields a choice has made irrelevant left out of the sample
       const {values} = await submitAndShowErrors(formRefCurrent);
-      const sampleValues = await resolveLabelOnSave(
+      const sampleValues = resolveLabelOnSave(
         {pageKey: PAGE_KEYS.SAMPLES, values: values, getLabel: getLabel, getLabels: getLabels});
       const date = new Date().toISOString();
       const newId = getNewId();
@@ -119,35 +120,41 @@ const useSampleModal = ({openSpotInNotebook, setIsWarningModalVisible, zoomToCur
         id: newId,
       };
 
-      if (modalVisible === MODAL_KEYS.SHORTCUTS.SAMPLE) {
+      // Empty when createRichSample refused, having already said why, so nothing below may act as if it was saved
+      let sampleSpot;
+      if (activeModal === MODAL_KEYS.SHORTCUTS.SAMPLE) {
         const pointSetAtCurrentLocation = await setPointAtCurrentLocation();
         pointSetAtCurrentLocation.properties.samples = [newSample];
         console.log('pointSetAtCurrentLocation', pointSetAtCurrentLocation);
-        const sampleSpot = createRichSample(pointSetAtCurrentLocation, newSample, sampleImages);
+        sampleSpot = createRichSample(pointSetAtCurrentLocation, newSample, sampleImages);
         setIsLoading(false);
-        // No target dataset means no Sample Spot to open
         if (sampleSpot) openSpotInNotebook(sampleSpot, PAGE_KEYS.SAMPLES);
         closeModal();
         await zoomToCurrentLocation();
-        // The app's own toast, after the modal has gone and the zoom has finished. The modal's Toast unmounts
-        // with it, and is only ever mounted on a small screen, so it showed briefly or not at all.
-        if (Platform.OS !== 'web') toast.show('Sample Saved!', {duration: 2000, placement: 'top', type: 'success'});
       }
       else {
-        dispatch(setModalVisible({modal: null}));
-        createRichSample(spot, newSample, sampleImages);
-        dispatch(updatedProject({
-          field: 'preferences',
-          value: {...preferences, starting_sample_number: namePostfix ? startingNumber : startingNumber + 1},
-        }));
-        if (Platform.OS !== 'web') toast.show('Sample Saved!', {duration: 2000, placement: 'top', type: 'success'});
+        // Closed first so that a refusal's toast isn't hidden behind the modal. A refusal loses what was typed, which
+        // is accepted as it should hardly ever happen: the ways into this modal are hidden for a read only Spot, and a
+        // Spot in no dataset while there is no target to file the Sample in is rare.
+        dispatch(setActiveModal({modal: null}));
+        sampleSpot = createRichSample(spot, newSample, sampleImages);
+        if (sampleSpot) {
+          dispatch(updatedProject({
+            field: 'preferences',
+            value: {...preferences, starting_sample_number: namePostfix ? startingNumber : startingNumber + 1},
+          }));
+        }
         setIsLoading(false);
       }
 
-      if (!isEmpty(checkedTagsIds)) addSpotToTags(newId, checkedTagsIds);
-
       dispatch(setLoadingStatus({bool: false, view: 'home'}));
       await formRefCurrent.resetForm();
+      if (!sampleSpot) return;
+
+      // The app's own toast, after the modal has gone and any zoom has finished. The modal's Toast unmounts with it,
+      // and is only ever mounted on a small screen, so it showed briefly or not at all.
+      if (Platform.OS !== 'web') toast.show('Sample Saved!', {duration: 2000, placement: 'top', type: 'success'});
+      if (!isEmpty(checkedTagsIds)) addSpotToTags(newId, checkedTagsIds);
 
       if (newSample.sample_id_name) {
         const foundDuplicateName = await checkSampleName(newSample.sample_id_name);

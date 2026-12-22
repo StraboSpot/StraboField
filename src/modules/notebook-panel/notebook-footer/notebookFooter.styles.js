@@ -27,7 +27,6 @@ const notebookFooterStyles = StyleSheet.create({
     backgroundColor: SECONDARY_BACKGROUND_COLOR,
     borderRadius: 20,
     bottom: 30,
-    height: '95%',
     paddingBottom: 0,
     position: 'absolute',
     right: 10,
@@ -55,6 +54,21 @@ const notebookFooterStyles = StyleSheet.create({
     backgroundColor: themes.PRIMARY_BACKGROUND_COLOR,
     padding: 0,
     paddingRight: 10,
+  },
+  sampleButtonContainer: {
+    flex: 1,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+  },
+  sampleButtonIcon: {
+    paddingRight: 0,
+  },
+  sampleButtonTitle: {
+    fontSize: themes.SMALL_TEXT_SIZE,
+  },
+  sampleButtonsContainer: {
+    gap: 6,
+    padding: 6,
   },
 });
 

@@ -1,0 +1,59 @@
+# Issue #1040: a sample in a project just downloaded from the server is already on strabospot.org, so Get IGSN
+# must open its page there instead of asking for the project to be uploaded first.
+# Uses the signed-in account on the simulator; creates one E2E-* project on the server. Get IGSN opens Safari, so
+# the app is brought back to the front after each tap without restarting it.
+appId: org.StraboSpot2
+name: Get IGSN works on a freshly downloaded sample
+tags: [server, samples]
+---
+- evalScript: ${output.name = 'E2E-' + new Date().toISOString().replace(/[-:T]/g, '').slice(4, 12) + '-ig'}
+- runFlow: { file: ../subflows/start-signed-in-project.yaml, env: { PROJECT_NAME: "${output.name}" } }
+- runFlow: ../subflows/add-point-spot.yaml
+- runFlow: { file: ../subflows/add-sample.yaml, env: { SAMPLE: "IGSN-S1" } }
+
+# Control: the sample has never been uploaded, so here the alert is right.
+- tapOn: "Get IGSN"
+- assertVisible: "Upload Project First"
+- tapOn: "Not Now"
+
+- runFlow: ../subflows/upload-project.yaml
+# Replace the local copy with an empty, never-uploaded scratch project, so only the server holds the sample.
+- runFlow: { file: ../subflows/start-signed-in-project.yaml, env: { PROJECT_NAME: "E2E-scratch" } }
+- runFlow: { file: ../subflows/open-server-project.yaml, env: { PROJECT_NAME: "${output.name}" } }
+- tapOn: "Overwrite Project"
+- extendedWaitUntil:
+    visible: "Show Datasets"
+    timeout: 120000
+- tapOn: { point: "93%,9%" }   # the Status dialog's close (X)
+
+# 1. The Get IGSN badge on the sample's row in its parent Spot's Samples list
+- runFlow: { file: ../subflows/open-sample-from-list.yaml, env: { SPOT: "01", SAMPLE: "IGSN-S1" } }
+- tapOn: "Get\\sIGSN"
+- assertNotVisible: "Upload Project First"
+- launchApp: { stopApp: false }
+
+# 2. The Get IGSN button on the Sample Overview
+- runFlow: { file: ../subflows/open-sample-from-list.yaml, env: { SPOT: "01", SAMPLE: "IGSN-S1" } }
+- tapOn: "IGSN-S1"
+- assertVisible: "Sample Overview"
+- tapOn: "Get IGSN"
+- assertNotVisible: "Upload Project First"
+- launchApp: { stopApp: false }
+
+# 3. After looking at the sample's Details and leaving without changing anything
+- runFlow: { file: ../subflows/open-sample-from-list.yaml, env: { SPOT: "01", SAMPLE: "IGSN-S1" } }
+- tapOn: "IGSN-S1"
+- tapOn: "Details"
+- assertVisible: "Sample Detail"
+- tapOn: "Cancel"
+- assertNotVisible: "Unsaved Changes"   # nothing was edited, so there is nothing to ask about
+- assertVisible: "Sample Overview"
+- tapOn: "Get IGSN"
+- assertNotVisible: "Upload Project First"
+- launchApp: { stopApp: false }
+
+# 4. After the app is restarted, so the state comes back from storage
+- runFlow: ../subflows/force-quit-and-relaunch.yaml
+- runFlow: { file: ../subflows/open-sample-from-list.yaml, env: { SPOT: "01", SAMPLE: "IGSN-S1" } }
+- tapOn: "Get\\sIGSN"
+- assertNotVisible: "Upload Project First"

@@ -1,7 +1,9 @@
+import {Platform} from 'react-native';
+
 import {useDispatch, useSelector} from 'react-redux';
 
 import {CUSTOM_MAP_SOURCES} from './customMaps.constants';
-import {normalizeCustomMapId} from './customMaps.helpers';
+import {canReachMapTiles, findCustomMap, normalizeCustomMapId} from './customMaps.helpers';
 import {STRABO_APIS} from '../../../services/network/urls.constants';
 import useServerRequests from '../../../services/network/useServerRequests';
 import {isEmpty} from '../../../shared/helpers';
@@ -16,10 +18,15 @@ import {
   setCurrentBasemap,
   updateCustomMap,
 } from '../maps.slice';
+import {getOfflineMap} from '../offline-maps/offlineMaps.helpers';
+import {clearedOfflineMapPreview, setOfflineMap} from '../offline-maps/offlineMaps.slice';
 import useMapsOffline from '../offline-maps/useMapsOffline';
 import useMap from '../useMap';
+import useMapThumbnail from '../useMapThumbnail';
 import useMapURL from '../useMapURL';
 import useMapCoords from '../view/useMapCoords';
+
+const isWeb = Platform.OS === 'web';
 
 const useCustomMap = () => {
   /* Data Hooks */
@@ -28,13 +35,16 @@ const useCustomMap = () => {
   const currentBasemap = useSelector(state => state.map.currentBasemap);
   const customDatabaseEndpoint = useSelector(state => state.connections.databaseEndpoint);
   const customMaps = useSelector(state => state.map.customMaps);
+  const isOnline = useSelector(state => state.connections.isOnline);
+  const offlineMaps = useSelector(state => state.offlineMap.offlineMaps);
   const project = useSelector(state => state.project.project);
 
   const {setBasemap} = useMap();
   const {getMyMapsBboxCoords} = useMapCoords();
-  const {renameOfflineMapTiles} = useMapsOffline();
+  const {renameOfflineMapTiles, setDefaultBasemap, setOfflineMapTiles, stopOfflineMapPreview} = useMapsOffline();
+  const {deletePreviousThumbnail, deleteThumbnail} = useMapThumbnail();
   const {buildStyleURL, buildTileURL} = useMapURL();
-  const {testCustomMapUrl, getMyMapsBbox} = useServerRequests();
+  const {testCustomMapUrl} = useServerRequests();
 
   /* Internal Functions */
 
@@ -49,15 +59,24 @@ const useCustomMap = () => {
     return providerInfo;
   };
 
-  const viewCustomMap = (map) => {
-    console.log('Setting current basemap to a custom basemap...');
-    dispatch(setCurrentBasemap(map));
+  // Overlay display is stored with the map: in the project for one of its own custom maps, and on the downloaded
+  // copy for a map saved to this device under another project, which the project has nowhere to keep.
+  const saveDisplaySettings = (map, settings) => {
+    const customMap = findCustomMap(customMaps, map);
+    if (customMap) updateMap({...settings, id: customMap.id});
+    else dispatch(setOfflineMap({...map, ...settings}));
   };
 
   /* Exported Functions */
 
   const deleteMap = async (mapId) => {
     console.log('Deleting Custom Map:', mapId);
+    // The saved thumbnail is only ever read for a map that is in the list, so it goes with it. Reported and
+    // stepped over rather than thrown: a few kilobytes left on the device is not a reason to keep the map.
+    if (customMaps[mapId]) {
+      await deleteThumbnail(customMaps[mapId]).catch(
+        err => console.warn('Error deleting the saved thumbnail for map', mapId, err));
+    }
     const projectCopy = {...project};
     const customMapsCopy = {...customMaps};
     delete customMapsCopy[mapId];
@@ -74,17 +93,6 @@ const useCustomMap = () => {
     dispatch(setSidePanelVisible({bool: true, view: SIDE_PANEL_VIEWS.MANAGE_CUSTOM_MAP}));
   };
 
-  const getMyMapsBBox = async (mapId) => {
-    if (customDatabaseEndpoint.isSelected) {
-      console.log('My Maps Bbox Endpoint:', customDatabaseEndpoint.endpoint.replace('/db', '/geotiff/bbox/' + mapId));
-      const bboxEndpoint = customDatabaseEndpoint.endpoint.replace('/db', '/geotiff/bbox/' + mapId);
-      const response = await getMyMapsBbox(bboxEndpoint);
-      console.log('My Maps Bbox Response:', response);
-    }
-    const response = await getMyMapsBbox(STRABO_APIS.MY_MAPS_BBOX + mapId);
-    console.log('My Maps Bbox Response:', response);
-  };
-
   // `previousId` is passed when editing an existing map's id — e.g. a shared Mapbox style re-created under the
   // current user's own account, which gets a new id that their token can actually read.
   const saveCustomMap = async (map, previousId) => {
@@ -92,8 +100,16 @@ const useCustomMap = () => {
     const isIdChanged = !!previousId && previousId !== mapId;
     const providerInfo = getProviderInfo(map.source);
     // A changed id points at a different source map, so drop the stored extent rather than carrying it over — an
-    // empty bbox is also what makes getMyMapsBboxCoords go and fetch the new one.
-    const customMap = {...map, ...providerInfo, id: mapId, source: map.source, ...(isIdChanged && {bbox: ''})};
+    // empty bbox is also what makes getMyMapsBboxCoords go and fetch the new one. Merged onto the stored map so
+    // the keys the form does not carry — the overlay display settings — survive being saved under the new id.
+    const customMap = {
+      ...(customMaps[previousId] || customMaps[mapId]),
+      ...map,
+      ...providerInfo,
+      id: mapId,
+      source: map.source,
+      ...(isIdChanged && {bbox: ''}),
+    };
     const tileUrl = buildTileURL(customMap);
     let testTileUrl = tileUrl.replace(/({z}\/{x}\/{y})/, '0/0/0');
     // Test against customMap.id, not map.id: normalizeCustomMapId trimmed it, and validating a different string
@@ -116,9 +132,9 @@ const useCustomMap = () => {
       // either one. currentBasemap is null until a map has been shown.
       const isCurrentBasemap = currentBasemap?.id === savedCustomMap.id
         || (isIdChanged && currentBasemap?.id === previousId);
-      if (map.overlay && isCurrentBasemap) {
-        console.log('Setting Basemap to Mapbox Topo...');
-        await setBasemap(null);
+      if (customMap.overlay && isCurrentBasemap) {
+        console.log('Setting Basemap to a default basemap...');
+        await setDefaultBasemap();
       }
       if (project.other_maps) {
         const otherMapsInProject = project.other_maps;
@@ -138,8 +154,11 @@ const useCustomMap = () => {
       dispatch(addedCustomMap(savedCustomMap));
       if (isIdChanged) {
         await renameOfflineMapTiles(previousId, savedCustomMap);
+        await deletePreviousThumbnail(previousId, savedCustomMap).catch(
+          err => console.warn('Error deleting the saved thumbnail for map', previousId, err));
         // Re-point the basemap directly: setBasemap looks the map up in this render's customMaps, which predates
-        // the dispatch above and so would not find the new id. Skipped for an overlay, which just cleared the basemap.
+        // the dispatch above and so would not find the new id. Skipped for an overlay, which just had a default
+        // basemap put back in its place.
         if (isCurrentBasemap && !savedCustomMap.overlay) {
           dispatch(setCurrentBasemap({...savedCustomMap, ...buildStyleURL(savedCustomMap)}));
         }
@@ -149,28 +168,67 @@ const useCustomMap = () => {
     else throw (`${customMap.id} is not a valid ID for this map.  Please check the id and try again.`);
   };
 
-  const setCustomMapSwitchValue = (value, map) => {
-    console.log('Custom Map Switch Value:', value, 'Map Id:', map.id);
-    if (customMaps[map.id]) {
-      dispatch(addedCustomMap({...customMaps[map.id], isViewable: value}));
-      if (value && !customMaps[map.id].overlay) viewCustomMap(map);
-    }
+  // A map is shown either as the basemap or as an overlay (`overlay`), and an overlay is drawn over the basemap only
+  // while switched on (`isViewable`). The choice is made for a map on screen, and it stays on screen drawn the other
+  // way: a basemap becomes an overlay switched on over a default basemap, and an overlay becomes the basemap.
+  // `settingsMap` is where the settings are kept, and `map` the one drawn, which offline is the downloaded copy.
+  const setCustomMapIsOverlay = async (map, settingsMap, isOverlay) => {
+    console.log('Custom Map Overlay:', isOverlay, 'Map Id:', settingsMap.id);
+    if (isOverlay) await setDefaultBasemap();
+    saveDisplaySettings(settingsMap, {isViewable: isOverlay, overlay: isOverlay});
+    if (!isOverlay) await showCustomMapAsBasemap(map);
+  };
+
+  const setCustomMapOpacity = (map, opacity) => saveDisplaySettings(map, {opacity: opacity});
+
+  // No overlay is drawn during an offline map preview, so switching one on ends it and puts back the basemap from
+  // before it, as Manage Offline Maps does
+  const setCustomMapOverlayOn = async (map, isOverlayOn) => {
+    console.log('Custom Map Overlay On:', isOverlayOn, 'Map Id:', map.id);
+    if (isOverlayOn) await stopOfflineMapPreview();
+    saveDisplaySettings(map, {isViewable: isOverlayOn});
+  };
+
+  // Draws the map over the basemap if it is an overlay, otherwise as the basemap. Hands back its extent, which
+  // setting it as the basemap fetches when it has none yet.
+  const showCustomMap = async (map) => {
+    if (!map.overlay) return (await showCustomMapAsBasemap(map))?.bbox;
+    await setCustomMapOverlayOn(map, true);
+    // A map cannot be the basemap and an overlay at once, so if this map is the basemap a default one replaces it
+    if (currentBasemap?.id === map.id) await setDefaultBasemap();
+    return map.bbox;
+  };
+
+  // Ends any offline map preview. Draws the map's live tiles when its source can be reached (a Mapbox style needs
+  // the internet even with a LAN database up), and otherwise its download, if it has one. `map` is the project's
+  // map or its downloaded copy, which has no url. Returns the basemap set.
+  const showCustomMapAsBasemap = async (map) => {
+    dispatch(clearedOfflineMapPreview());
+    const isLive = isWeb || (!!map.url && canReachMapTiles(map, isOnline));
+    const downloadedMap = !isLive && getOfflineMap(offlineMaps, map);
+    if (downloadedMap) return setOfflineMapTiles(downloadedMap);
+    return setBasemap(map.id);
   };
 
   const updateMap = (map) => {
-    const customMapsCopy = {...customMaps};
-    customMapsCopy[map.id] = map;
+    // Merged onto the stored map so a caller holding only part of it leaves the rest in place - the edit form does
+    // not carry the overlay display settings, which are switched from the map layers menu.
+    const updatedCustomMap = {...customMaps[map.id], ...map};
+    const customMapsCopy = {...customMaps, [updatedCustomMap.id]: updatedCustomMap};
     console.log('Updated Custom Maps:', customMapsCopy);
-    dispatch(updateCustomMap(map));
+    dispatch(updateCustomMap(updatedCustomMap));
     dispatch(updatedProject({field: 'other_maps', value: Object.values(customMapsCopy)}));
   };
 
   return {
     deleteMap,
     getCustomMapDetails,
-    getMyMapsBBox,
     saveCustomMap,
-    setCustomMapSwitchValue,
+    setCustomMapIsOverlay,
+    setCustomMapOpacity,
+    setCustomMapOverlayOn,
+    showCustomMap,
+    showCustomMapAsBasemap,
     updateMap,
   };
 };

@@ -10,7 +10,9 @@ import {Provider} from 'react-redux';
 import {PersistGate} from 'redux-persist/integration/react';
 
 import installGlyphs from './src/modules/maps/glyphs/installGlyphs';
+import {clearedOfflineMapPreview} from './src/modules/maps/offline-maps/offlineMaps.slice';
 import ConnectionStatus from './src/modules/status-bar/ConnectionStatus';
+import UpdatePromptListener from './src/modules/updates/UpdatePromptListener';
 import ProfileSyncListener from './src/modules/user/ProfileSyncListener';
 import Routes from './src/routes/Routes';
 import MacrostratAuthRedirectHandler from './src/services/data-intergration/macrostrat/MacrostratAuthRedirectHandler';
@@ -36,6 +38,8 @@ const sentryOptions = {
 
 if (Platform.OS === 'web') Sentry.init(sentryOptions);
 else {
+  // The native SDK starts before this, from sentry.options.json (scripts/write-sentry-options.js), and in a release
+  // build this call no longer restarts it. Change a native option here and there too.
   Sentry.init({
     ...sentryOptions,
     enableNative: true,
@@ -71,18 +75,16 @@ NetInfo.configure({
 });
 
 
-const linking = Platform.OS !== 'web' && {
-  prefixes: ['strabofield://'], // Custom URL scheme
-  config: {
-    screens: {
-      HomeScreen: 'orcid_id/:orcidToken', // Default screen
-    },
-  },
-};
-
 // persistor.purge(); // Use this to clear persistStore completely
 
 const renderErrorFallback = props => <AppErrorFallback {...props}/>;
+
+// Runs after rehydration, before anything renders. An offline map preview is persisted while the basemap behind
+// it is rebuilt live at launch, so one left open at quit would come back labelling a map that is not previewed.
+const onBeforeLift = async () => {
+  store.dispatch(clearedOfflineMapPreview());
+  await installGlyphs();
+};
 
 const App = () => {
 
@@ -103,13 +105,16 @@ const App = () => {
         <Sentry.GlobalErrorBoundary fallback={renderErrorFallback}>
           <Provider store={store}>
             <ToastWrapper>
-              <PersistGate loading={null} onBeforeLift={installGlyphs} persistor={persistor}>
+              <PersistGate loading={null} onBeforeLift={onBeforeLift} persistor={persistor}>
                 {/*<Sentry.TouchEventBoundary>*/}
-                {!SMALL_SCREEN && <StatusBar hidden/>}
+                {/* iOS sets the status bar natively (RootViewController in AppDelegate.swift); <StatusBar> there is a
+                    red-box error since the appearance is view-controller-based. */}
+                {Platform.OS !== 'ios' && !SMALL_SCREEN && <StatusBar hidden/>}
                 <ConnectionStatus/>
                 <ProfileSyncListener/>
+                <UpdatePromptListener/>
                 <MacrostratAuthRedirectHandler/>
-                <NavigationContainer linking={linking}>
+                <NavigationContainer>
                   <Routes/>
                 </NavigationContainer>
                 {/*</Sentry.TouchEventBoundary>*/}

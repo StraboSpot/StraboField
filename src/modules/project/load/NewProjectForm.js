@@ -3,8 +3,10 @@ import {FlatList, View} from 'react-native';
 
 import {useDispatch, useSelector} from 'react-redux';
 
+import {useAutoSaveNow} from '../../../services/files/useAutoSave';
 import {SECONDARY_BACKGROUND_COLOR} from '../../../shared/styles.constants';
-import OutlineButton from '../../../shared/ui/buttons/OutlineButton';
+import alert from '../../../shared/ui/alert';
+import ActionButton from '../../../shared/ui/buttons/ActionButton';
 import Form from '../../form/Form';
 import FormikWrapper from '../../form/FormikWrapper';
 import useForm from '../../form/useForm';
@@ -29,6 +31,7 @@ const NewProjectForm = ({openMainMenuPanel}) => {
 
   const {submitAndShowErrors} = useForm();
   const {initializeNewProject} = useProject();
+  const {autoSaveNow} = useAutoSaveNow();
 
   /* Local State */
 
@@ -38,9 +41,22 @@ const NewProjectForm = ({openMainMenuPanel}) => {
 
   /* Logic Helpers */
 
+  const confirmNewProjectWithoutBackup = () => new Promise((resolve) => {
+    alert('Backup Failed',
+      'The current project could not be saved to the device. Starting a new project will replace it, and any'
+      + ' changes not yet uploaded will be lost.',
+      [
+        {onPress: () => resolve(false), style: 'cancel', text: 'Cancel'},
+        {onPress: () => resolve(true), style: 'destructive', text: 'Start Anyway'},
+      ]);
+  });
+
   const saveForm = async () => {
     try {
       const {values: formValues} = await submitAndShowErrors(formRef.current);
+      // The open project is replaced, so it is saved to the device first
+      const {hasFailed} = await autoSaveNow();
+      if (hasFailed && !await confirmNewProjectWithoutBackup()) return;
       console.log('Saving form...');
       await initializeNewProject(formValues);
       console.log('New Project created', formValues.project_name);
@@ -78,7 +94,7 @@ const NewProjectForm = ({openMainMenuPanel}) => {
       {/* Pass the rendered element, not the function: a function prop is a new component type each
        render, which remounts Formik and wipes entered values (e.g. on a map tap that re-renders). */}
       <FlatList ListHeaderComponent={renderFormFields()}/>
-      <OutlineButton
+      <ActionButton
         disabled={isFormInvalid}
         onPress={saveForm}
         title={'Save New Project'}

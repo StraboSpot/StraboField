@@ -24,6 +24,7 @@ const FeaturesLayers = ({mapMode, spotsNotSelected, spotsSelected}) => {
   const labelTypeOn = useSelector(state => state.map.labelTypeOn);
   const stratSection = useSelector(state => state.map.stratSection);
   const tagTypeForColor = useSelector(state => state.map.tagTypeForColor);
+  const tags = useSelector(state => state.project.project?.tags);  // Read by addSymbology for the tag colors
 
   const {getSpotsAsFeatures} = useMapFeatures();
   const {addSymbology} = useMapSymbology();
@@ -34,14 +35,16 @@ const FeaturesLayers = ({mapMode, spotsNotSelected, spotsSelected}) => {
   // Get selected and not selected Spots as map features, split into multiple features if multiple orientations
   const featuresNotSelected = useMemo(() => {
       console.log('Getting Spots Not Selected as Features...');
-      return getSpotsAsFeatures(addSymbology(spotsNotSelected.map(s => ({...s, properties: {...s.properties}}))));
+      return getSpotsAsFeatures(addSymbology(spotsNotSelected));
     },
-    [spotsNotSelected, stratSection, featureTypesOff, geometryTypesOff, isShowOnly1stMeas, labelTypeOn, tagTypeForColor]);
+    [spotsNotSelected, stratSection, featureTypesOff, geometryTypesOff, isShowOnly1stMeas, labelTypeOn, tagTypeForColor,
+      tags]);
 
   const featuresSelected = useMemo(() => {
     console.log('Getting Spots Selected as Features...');
-    return getSpotsAsFeatures(addSymbology(spotsSelected.map(s => ({...s, properties: {...s.properties}}))));
-  }, [spotsSelected, stratSection, featureTypesOff, geometryTypesOff, isShowOnly1stMeas, labelTypeOn, tagTypeForColor]);
+    return getSpotsAsFeatures(addSymbology(spotsSelected));
+  }, [spotsSelected, stratSection, featureTypesOff, geometryTypesOff, isShowOnly1stMeas, labelTypeOn, tagTypeForColor,
+    tags]);
 
   // Selected point Spots need to be shown in the Unselected Features Layer
   // so we have a point for the selected halo to be around

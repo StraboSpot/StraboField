@@ -3,7 +3,6 @@ import {FlatList, Text} from 'react-native';
 
 import {useNavigation} from '@react-navigation/native';
 import {ListItem} from '@rn-vui/base';
-import {useToast} from 'react-native-toast-notifications';
 import {useDispatch, useSelector} from 'react-redux';
 
 import RockdModal from '../../../services/data-intergration/macrostrat/RockdModal';
@@ -16,9 +15,16 @@ import WarningModal from '../../../shared/ui/modals/WarningModal';
 import {setLoadingStatus} from '../../home/home.slice';
 import useStratSection from '../../maps/strat-section/useStratSection';
 import {PAGE_KEYS} from '../../page/pageKeys.constants';
+import {messages} from '../../page/ui/Messages';
+import {
+  getLegacySamples,
+  getRichSamples,
+  getSamplesDeletedWithSpotMessage,
+  getSampleTitle,
+} from '../../samples/samples.helpers';
 import useSamples from '../../samples/useSamples';
+import {isOnGeoMap} from '../../spots/spots.helpers';
 import useSpots from '../../spots/useSpots';
-import {setInitialSesarState} from '../../user/userProfile.slice';
 import {setNotebookPageVisible} from '../notebook.slice';
 import notebookStyles from '../notebook.styles';
 
@@ -28,21 +34,19 @@ const NotebookMenu = ({
                         isNotebookMenuVisible,
                         isReadOnly,
                         isSample,
-                        parentSpot,
+                        selectedSample,
                         zoomToSpots,
                       }) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const spot = useSelector(state => state.spot.selectedSpot);
-  const checkedInSpotIds = useSelector(state => state.user.macrostrat?.checkedInSpotIds ?? []);
   const isTestingMode = useSelector(state => state.project.isTestingMode);
+  const spot = useSelector(state => state.spot.selectedSpot);
+  const spots = useSelector(state => state.spot.spots);
   const targetDatasetId = useSelector(state => state.project.targetDatasetId);
-  const {sesarToken} = useSelector(state => state.user.sesar);
 
   const navigation = useNavigation();
-  const toast = useToast();
-  const {deleteRichSample} = useSamples();
+  const {deleteLegacySample, deleteRichSample} = useSamples();
   const {checkIsSafeDelete, copySpot, deleteSpot, isSpotOnReadOnlyMap, isStratInterval} = useSpots();
   const {deleteInterval} = useStratSection();
 
@@ -62,16 +66,20 @@ const NotebookMenu = ({
     {key: 'geography', title: 'Show Geography'},
     {key: 'metadata', title: 'Show Metadata'},
     {key: 'nesting', title: 'Show Nesting'},
-    ...(!isSample ? [{key: 'rockd', title: 'Send Spot to Rockd'}] : []),
-    ...(isSample && !isEmpty(sesarToken?.access) ? [{key: 'resetSesar', title: 'Reset SESAR Credentials'}] : []),
+    ...(!isSample
+      ? [{key: 'rockd', title: spot.properties?.rockd_checkin_id ? 'Update Spot in Rockd' : 'Send Spot to Rockd'}]
+      : []),
     ...(!SMALL_SCREEN ? [{key: 'close', title: 'Close Notebook'}] : []),
   ];
+  // A legacy sample is a record on its Spot rather than a Spot of its own, so Delete takes out only the record
+  const legacySample = !spot.properties?.isSample && !isEmpty(selectedSample) ? selectedSample : undefined;
 
   /* Event Handlers */
 
+  // Unsaved changes on the page on screen were asked about as this menu opened (NotebookHeader)
   const onPress = (key) => {
     if (key === 'copy') {
-      copySpot().catch(err => console.error('Error copying Spot!', err));
+      copySpot(spot).catch(err => console.error('Error copying Spot!', err));
       dispatch(setNotebookPageVisible(PAGE_KEYS.OVERVIEW));
     }
     else if (key === 'zoom') {
@@ -90,10 +98,6 @@ const NotebookMenu = ({
       closeNotebookMenu();
       setIsRockdModalVisible(true);
     }
-    else if (key === 'resetSesar') {
-      dispatch(setInitialSesarState());
-      toast.show('Sesar credentials have been reset', {type: 'success'});
-    }
     else closeNotebookPanel();
     closeNotebookMenu();
   };
@@ -105,13 +109,19 @@ const NotebookMenu = ({
       setErrorMessage('');
       setIsDeleteSpotModalVisible(false);
     }
-    else if (spot.properties?.isSample) deleteRichSample(spot, parentSpot);
+    // The Spot stays selected, so nothing else closes the prompt
+    else if (legacySample) {
+      deleteLegacySample(legacySample);
+      setIsDeleteSpotModalVisible(false);
+    }
+    else if (spot.properties?.isSample) deleteRichSample(spot);
     else if (isStratInterval(spot)) deleteInterval(spot);
     else deleteSpot(spot);
   };
 
+  // checkIsSafeDelete guards deleting the Spot, which a legacy sample's delete leaves in place
   const deleteSelectedSpot = () => {
-    const safeDeleteMessage = checkIsSafeDelete(spot);
+    const safeDeleteMessage = !legacySample && checkIsSafeDelete(spot);
     if (safeDeleteMessage) setErrorMessage(safeDeleteMessage);
     setIsDeleteSpotModalVisible(true);
   };
@@ -122,10 +132,9 @@ const NotebookMenu = ({
     if (isReadOnly && ['delete', 'copy'].includes(item.key)) return;
     // A copy keeps image_basemap/strat_section_id, so it would be a new Spot on a read only map
     else if (item.key === 'copy' && isSpotOnReadOnlyMap(spot)) return;
-    else if (item.key === 'rockd' && !isTestingMode
-      && (checkedInSpotIds.includes(spot.properties.id)
-        || spot.geometry?.type !== 'Point')) return;
-    else if (item.key === 'rockd' && !isTestingMode) return;
+    // Rockd only accepts points with real coordinates for a check-in
+    else if (item.key === 'rockd'
+      && (!isTestingMode || spot.geometry?.type !== 'Point' || !isOnGeoMap(spot))) return;
     else {
       return (
         <ListItem
@@ -140,13 +149,23 @@ const NotebookMenu = ({
   };
 
   const renderDeleteMessage = () => {
+    if (errorMessage) return <Text>Unable to delete {type}.{'\n'}{errorMessage}</Text>;
+    // With the IGSN warning the sample's own page gives
+    if (legacySample) {
+      return (
+        <Text>
+          Are you sure you want to delete Sample: {getSampleTitle(legacySample)}?
+          {!!legacySample.isOnMySesar && `\n\n${messages.delete.title}: ${messages.delete.message}`}
+        </Text>
+      );
+    }
+    // Its legacy samples go with it, and so do its Sample Spots
+    const samplesMessage = getSamplesDeletedWithSpotMessage([...getLegacySamples(spot), ...getRichSamples(spot, spots)]);
     return (
-      errorMessage ? <Text>Unable to delete spot.{'\n'}{errorMessage}</Text>
-        : (
-          <Text>
-            Are you sure you want to delete {isSample ? 'Sample' : 'Spot'}: {spot.properties.name}?
-          </Text>
-        )
+      <Text>
+        Are you sure you want to delete {type}: {spot.properties.name}?
+        {samplesMessage && `\n${samplesMessage}`}
+      </Text>
     );
   };
 

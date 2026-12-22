@@ -2,11 +2,10 @@ import React from 'react';
 import {Text, View} from 'react-native';
 
 import {Image} from '@rn-vui/base';
-import {useDispatch, useSelector} from 'react-redux';
+import {useSelector} from 'react-redux';
 
 import modalStyles from './modal.styles';
-import {setModalVisible} from '../../../modules/home/home.slice';
-import {MODALS} from '../../../modules/page/page.constants';
+import {MODALS, SHORTCUT_MODALS} from '../../../modules/page/page.constants';
 import CloseButton from '../buttons/CloseButton';
 
 const ModalWrapperHeader = ({
@@ -19,12 +18,16 @@ const ModalWrapperHeader = ({
                             }) => {
   /* Data Hooks */
 
-  const dispatch = useDispatch();
-  const modalVisible = useSelector(state => state.home.modalVisible);
+  const activeModal = useSelector(state => state.home.activeModal);
+  const datasets = useSelector(state => state.project.datasets);
+  const targetDatasetId = useSelector(state => state.project.targetDatasetId);
 
   /* Derived Variables */
 
-  const modalInfo = MODALS.find(p => p.key === modalVisible);
+  // A shortcut files a new Spot in the target dataset, so name it before anything is recorded
+  const isShortcutModal = SHORTCUT_MODALS.some(sm => sm.key === activeModal);
+  const modalInfo = MODALS.find(p => p.key === activeModal);
+  const targetDatasetName = datasets?.[targetDatasetId]?.name;
 
   /* Logic Helpers */
 
@@ -38,7 +41,7 @@ const ModalWrapperHeader = ({
         {showCloseButton && (
           <View style={modalStyles.modalHeaderButtonsContainer}>
             <CloseButton
-              onPress={closeModal || (() => dispatch(setModalVisible({modal: null})))}
+              onPress={closeModal}
               title={buttonTitleRight}
             />
           </View>
@@ -53,6 +56,9 @@ const ModalWrapperHeader = ({
           </View>
         ) : (
           <Text style={modalStyles.modalTitle}>{headerTitle || getTitle()}</Text>
+        )}
+        {isShortcutModal && targetDatasetName && (
+          <Text style={modalStyles.modalSubtitle}>Dataset: {targetDatasetName}</Text>
         )}
       </View>
     </View>

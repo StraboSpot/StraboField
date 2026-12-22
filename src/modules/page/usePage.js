@@ -3,19 +3,19 @@ import {useSelector} from 'react-redux';
 import {NOTEBOOK_PAGES, PAGES_HIDDEN_IN_SAMPLE, PAGES_SECTIONS, PET_PAGES, SED_PAGES} from './page.constants';
 import {PAGE_KEYS} from './pageKeys.constants';
 import {isEmpty} from '../../shared/helpers';
-import useForm from '../form/useForm';
-import {getReportsAtSpot, getReportsToList} from '../reports/reports.helpers';
+import {getMemosAtSpot, getMemosToList} from '../memos/memos.helpers';
+import {hasSedRockData} from '../sed/sed.helpers';
+import {TAG_TYPES} from '../tags/tags.constants';
 import useTags from '../tags/useTags';
 
 const usePage = () => {
   /* Data Hooks */
 
   const isTestingMode = useSelector(state => state.project.isTestingMode);
-  const reports = useSelector(state => state.project.project?.reports) || [];
+  const memos = useSelector(state => state.project.project?.reports) || [];
   const selectedSpot = useSelector(state => state.spot.selectedSpot);
   const {straboUserId} = useSelector(state => state.user);
 
-  const {getSurvey} = useForm();
   const {getTagsAtSpot} = useTags();
 
   /* Derived Variables */
@@ -33,21 +33,21 @@ const usePage = () => {
     const populatedPagesKeys = NOTEBOOK_PAGES.reduce((acc, page) => {
       let isPopulated = false;
       switch (page.key) {
-        case PAGE_KEYS.REPORTS: {
+        case PAGE_KEYS.MEMOS: {
           // Filtered the same way the Memos list is, so a memo kept private by its author doesn't leave this
           // Spot an empty Memos section
-          const reportsAtSpot = getReportsAtSpot(reports, spot.properties.id);
-          if (!isEmpty(getReportsToList(reportsAtSpot, straboUserId))) isPopulated = true;
+          const memosAtSpot = getMemosAtSpot(memos, spot.properties.id);
+          if (!isEmpty(getMemosToList(memosAtSpot, straboUserId))) isPopulated = true;
           break;
         }
         case PAGE_KEYS.TAGS: {
           const tagsAtSpot = getTagsAtSpot(spot.properties.id);
-          if (!isEmpty(tagsAtSpot.filter(t => t.type !== PAGE_KEYS.GEOLOGIC_UNITS))) isPopulated = true;
+          if (!isEmpty(tagsAtSpot.filter(t => t.type !== TAG_TYPES.GEOLOGIC_UNIT))) isPopulated = true;
           break;
         }
         case PAGE_KEYS.GEOLOGIC_UNITS: {
           const tagsAtSpot = getTagsAtSpot(spot.properties.id);
-          if (!isEmpty(tagsAtSpot.filter(t => t.type === PAGE_KEYS.GEOLOGIC_UNITS))) isPopulated = true;
+          if (!isEmpty(tagsAtSpot.filter(t => t.type === TAG_TYPES.GEOLOGIC_UNIT))) isPopulated = true;
           break;
         }
         case PAGE_KEYS.THREE_D_STRUCTURES:
@@ -121,12 +121,6 @@ const usePage = () => {
   };
 
   /* Logic Helpers */
-
-  // Sedimentary Rocks and Lithologies list the same objects, but the Sedimentary Rocks form covers only the
-  // Lithology tab, so a lithology filled in only on its Composition, Texture or Stratification tab has nothing of
-  // its own to show there. The label is left out since one is filled in on every save.
-  const hasSedRockData = lithology => getSurvey(['sed', PAGE_KEYS.LITHOLOGIES])
-    .some(field => field.name && field.name !== 'label' && !isEmpty(lithology[field.name]));
 
   // PAGES_SECTIONS is the same for every Spot, so the Spot-specific rules live here: Interval belongs
   // to the interval itself, while Strat Section is offered only to a Spot not already in one.

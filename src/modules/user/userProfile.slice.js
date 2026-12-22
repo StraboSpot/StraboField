@@ -18,20 +18,12 @@ const initialUserState = {
     token: null,
     // expires: __DEV__ ? rockdExpiration : null,
     expires: null,
-    checkedInSpotIds: [],
   },
 
   measurement_convention: 'strike_dip',
   name: null,
-  orcidToken: null,
-  sesar: {
-    selectedUserCode: null,
-    userCodes: [],
-    sesarToken: {
-      access: '',
-      refresh: '',
-    },
-  },
+  // Projects set up for this account on the website (a field camp, for one), each with a .zip package to install
+  prepared_projects: [],
   straboUserId: null,
 };
 
@@ -49,28 +41,14 @@ const userProfileSlice = createSlice({
     resetUserState() {
       return initialUserState;
     },
-    setInitialSesarState(state) {
-      state.sesar = initialUserState.sesar;
-    },
-    addedCheckedInSpotId(state, action) {
-      if (!state.macrostrat.checkedInSpotIds.includes(action.payload)) {
-        state.macrostrat.checkedInSpotIds.push(action.payload);
-      }
-    },
     setMacrostratToken(state, action) {
       state.macrostrat.token = action.payload.token;
       state.macrostrat.expires = action.payload.expires;
     },
-    setSelectedUserCode(state, action) {
-      state.sesar.selectedUserCode = action.payload;
-    },
-    setSesarToken(state, action) {
-      const {access, refresh} = action.payload;
-      state.sesar.sesarToken.access = access;
-      state.sesar.sesarToken.refresh = refresh;
-    },
-    setSesarUserCodes(state, action) {
-      state.sesar.userCodes = action.payload;
+    setPreparedProjectInstalled(state, action) {
+      const {id, version} = action.payload;
+      const preparedProject = state.prepared_projects?.find(p => p.id === id);
+      if (preparedProject?.package) preparedProject.package.installed_version = version;
     },
     setUserData(state, action) {
       Object.assign(state, {...state, ...action.payload});
@@ -82,16 +60,11 @@ const userProfileSlice = createSlice({
 });
 
 export const {
-  addedCheckedInSpotId,
   login,
   logout,
   resetUserState,
-  setInitialSesarState,
   setMacrostratToken,
-  setOrcidToken,
-  setSelectedUserCode,
-  setSesarToken,
-  setSesarUserCodes,
+  setPreparedProjectInstalled,
   setUserData,
   updatedKey,
 } = userProfileSlice.actions;

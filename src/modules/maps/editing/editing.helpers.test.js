@@ -8,6 +8,7 @@ import {
   getFeatureWithNewVertex,
   getScreenExtent,
   getScreenPolygonWidth,
+  getSnappedCoord,
   splitLineAtVertex,
   thinCoordsByDistance,
   thinCoordsByPixels,
@@ -226,6 +227,49 @@ describe('getScreenPolygonWidth', () => {
   });
 });
 
+describe('getSnappedCoord', () => {
+  const tolerance = [0.001, 0]; // paired with a press at the origin, a tolerance of 0.001 degrees
+  const line = turf.lineString([[-0.01, 0.0005], [0.0002, 0.0005], [0.01, 0.0005]]);
+
+  it('snaps onto a vertex in range, returning the vertex itself', () => {
+    expect(getSnappedCoord([0, 0], tolerance, [line])).toEqual([0.0002, 0.0005]);
+  });
+
+  it('prefers a vertex in range over a nearer edge', () => {
+    const farVertexLine = turf.lineString([[-0.01, 0.0002], [0.0008, 0.0002], [0.01, 0.0002]]);
+    expect(getSnappedCoord([0, 0], tolerance, [farVertexLine])).toEqual([0.0008, 0.0002]);
+  });
+
+  it('snaps onto the nearest edge when no vertex is in range', () => {
+    const edgeOnlyLine = turf.lineString([[-0.01, 0.0005], [0.01, 0.0005]]);
+    const [lng, lat] = getSnappedCoord([0, 0], tolerance, [edgeOnlyLine]);
+    expect(lng).toBeCloseTo(0, 9);
+    expect(lat).toBeCloseTo(0.0005, 9);
+  });
+
+  it('snaps onto a polygon edge', () => {
+    const polygon = turf.polygon([[[0.0005, -0.01], [0.01, -0.01], [0.01, 0.01], [0.0005, 0.01], [0.0005, -0.01]]]);
+    const [lng, lat] = getSnappedCoord([0, 0], tolerance, [polygon]);
+    expect(lng).toBeCloseTo(0.0005, 9);
+    expect(lat).toBeCloseTo(0, 9);
+  });
+
+  it('snaps onto a point', () => {
+    expect(getSnappedCoord([0, 0], tolerance, [turf.point([0, -0.0003])])).toEqual([0, -0.0003]);
+  });
+
+  it('picks the closest of several vertices in range', () => {
+    const points = [turf.point([0.0009, 0]), turf.point([0, 0.0004]), turf.point([-0.0006, 0])];
+    expect(getSnappedCoord([0, 0], tolerance, points)).toEqual([0, 0.0004]);
+  });
+
+  it('returns the coord unchanged when nothing is in range', () => {
+    const coord = [0, 0];
+    expect(getSnappedCoord(coord, tolerance, [turf.point([0.002, 0])])).toBe(coord);
+    expect(getSnappedCoord(coord, tolerance, [])).toBe(coord);
+  });
+});
+
 describe('splitLineAtVertex', () => {
   it('slices a line into two features that meet at the added vertex', () => {
     const line = turf.lineString([[0, 0], [5, 0], [10, 0]]);
@@ -243,6 +287,24 @@ describe('splitLineAtVertex', () => {
     expect(coords1[coords1.length - 1][0]).toBeCloseTo(5, 6);
     expect(coords2[0][0]).toBeCloseTo(5, 6);
     expect(coords2[coords2.length - 1]).toEqual([10, 0]);
+  });
+
+  // For a point past either end, the vertex added is exactly that endpoint, and cutting there leaves a half with no
+  // length
+  it.each([
+    ['start', [-1, 0]],
+    ['end', [11, 0]],
+  ])('refuses to cut at the %s of the line', (end, pressCoord) => {
+    const line = turf.lineString([[0, 0], [5, 0.1], [10, 0]]);
+    const [lineWithVertex, vertexAdded] = getFeatureWithNewVertex(turf.point(pressCoord), line);
+
+    expect(splitLineAtVertex(lineWithVertex, vertexAdded)).toBeNull();
+  });
+
+  it('refuses to cut where the rest of the line is one repeated point', () => {
+    const line = turf.lineString([[0, 0], [10, 0], [10, 0]]);
+
+    expect(splitLineAtVertex(line, turf.point([10, 0]))).toBeNull();
   });
 });
 

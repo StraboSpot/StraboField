@@ -1,7 +1,7 @@
 import {Platform, StyleSheet} from 'react-native';
 
+import * as themes from '../styles.constants';
 import {
-  BLACK,
   DARKGREY,
   GOLD,
   LIST_BORDER_COLOR,
@@ -28,7 +28,7 @@ const styles = StyleSheet.create({
     zIndex: 50,
   },
   container: {
-    backgroundColor: Platform.OS === 'ios' ? BLACK : WHITE,
+    backgroundColor: WHITE,
     flex: 1,
     overflow: 'hidden',
   },
@@ -84,8 +84,44 @@ const styles = StyleSheet.create({
     borderColor: PRIMARY_BACKGROUND_COLOR,
     borderTopWidth: 1,
   },
+  keyboardDoneBar: {
+    alignItems: 'flex-end',
+    backgroundColor: themes.LIGHTGREY,
+    borderTopColor: themes.MEDIUMGREY,
+    borderTopWidth: 0.5,
+    paddingHorizontal: 25,
+    paddingVertical: 10,
+  },
+  keyboardDoneBarHost: {
+    height: 0,
+    overflow: 'hidden',
+    position: 'absolute',
+    width: 0,
+  },
+  keyboardDoneText: {
+    color: themes.PRIMARY_ACCENT_COLOR,
+    fontSize: themes.PRIMARY_TEXT_SIZE,
+    fontWeight: themes.TEXT_WEIGHT_700,
+  },
   littleSpacer: {
     padding: 5,
+  },
+  // On a card of its own, since callers set their own backdrop, from the dimmed default to none at all
+  loadingText: {
+    backgroundColor: WHITE,
+    borderRadius: 10,
+    color: PRIMARY_TEXT_COLOR,
+    fontSize: MEDIUM_TEXT_SIZE,
+    marginHorizontal: 20,
+    marginTop: 15,
+    overflow: 'hidden',
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    textAlign: 'center',
+  },
+  loadingWithText: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sectionDivider: {
     backgroundColor: PRIMARY_BACKGROUND_COLOR,

@@ -16,10 +16,9 @@ import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import Form from '../form/Form';
 import FormikWrapper from '../form/FormikWrapper';
 import useForm from '../form/useForm';
-import {setModalValues, setModalVisible} from '../home/home.slice';
+import {setActiveModal, setModalValues} from '../home/home.slice';
 import {resolveLabelOnSave} from '../page/featureLabels.helpers';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
-import {updatedModifiedTimestampsBySpotsIds} from '../project/projects.slice';
 import {editedSpotProperties} from '../spots/spots.slice';
 
 const groupKey = '_3d_structures';
@@ -38,11 +37,15 @@ const AddThreeDStructureModal = () => {
 
   const formRef = useRef(null);
 
-  const [choices, setChoices] = useState({});
   const [choicesViewKey, setChoicesViewKey] = useState(null);
   const [isFormInvalid, setIsFormInvalid] = useState(false);
   const [selectedTypeIndex, setSelectedTypeIndex] = useState(null);
-  const [survey, setSurvey] = useState({});
+
+  /* Derived Variables */
+
+  // Derived with the selected type, so a form never renders without its choices and survey
+  const choices = getChoices([groupKey, types[selectedTypeIndex]]);
+  const survey = getSurvey([groupKey, types[selectedTypeIndex]]);
 
   /* Side Effects */
 
@@ -58,13 +61,11 @@ const AddThreeDStructureModal = () => {
     setSelectedTypeIndex(types.indexOf(initialValues.type));
     const formName = [groupKey, initialValues.type];
     formRef.current?.setStatus({formName: formName});
-    setSurvey(getSurvey(formName));
-    setChoices(getChoices(formName));
   }, [modalValues]);
 
   /* Logic Helpers */
 
-  const closeModal = () => dispatch(setModalVisible({modal: null}));
+  const closeModal = () => dispatch(setActiveModal({modal: null}));
 
   const on3DStructureTypePress = (i) => {
     if (i !== selectedTypeIndex) {
@@ -74,21 +75,18 @@ const AddThreeDStructureModal = () => {
       formRef.current?.setFieldValue('type', type);
       const formName = [groupKey, type];
       formRef.current?.setStatus({formName: formName});
-      setSurvey(getSurvey(formName));
-      setChoices(getChoices(formName));
     }
   };
 
   const save3DStructure = async () => {
     try {
       const {values} = await submitAndShowErrors(formRef.current);
-      const edited3DStructureData = await resolveLabelOnSave(
+      const edited3DStructureData = resolveLabelOnSave(
         {pageKey: PAGE_KEYS.THREE_D_STRUCTURES, values: values, getLabel: getLabel, getLabels: getLabels});
       console.log('Saving 3D Structure data to Spot ...');
       let edited3DStructuresData = spot.properties[groupKey] ? JSON.parse(JSON.stringify(spot.properties[groupKey]))
         : [];
       edited3DStructuresData.push({...edited3DStructureData, id: getNewUUID()});
-      dispatch(updatedModifiedTimestampsBySpotsIds([spot.properties.id]));
       dispatch(editedSpotProperties({field: groupKey, value: edited3DStructuresData}));
       if (SMALL_SCREEN) closeModal();
     }

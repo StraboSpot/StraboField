@@ -1,52 +1,55 @@
-import React, {useState} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
+import {SAMPLES_QUERY} from './query/sampleQuery.constants';
+import {getSpotsWithSamplesMatching} from './query/sampleQuery.helpers';
 import SamplesSectionList from './SamplesSectionList';
 import {isEmpty} from '../../shared/helpers';
 import ListEmptyText from '../../shared/ui/ListEmptyText';
+import ListQueryBar from '../../shared/ui/query/ListQueryBar';
+import useListQuery from '../../shared/ui/query/useListQuery';
 import ActiveDatasetsSummary from '../project/datasets/ActiveDatasetsSummary';
-import SpotQuery from '../spots/SpotQuery';
+import useSpotsListed from '../spots/query/useSpotsListed';
 import useSpots from '../spots/useSpots';
 
 const Samples = ({canPickReadOnly, checkedItems, isCheckedList, onChecked, openDatasetsPage, openSpotInNotebook}) => {
   /* Data Hooks */
 
   const {getActiveSpotsObj} = useSpots();
+  const {barProps, getScopeText, query} = useListQuery(SAMPLES_QUERY);
 
   /* Local State */
 
   const activeSpotsObj = getActiveSpotsObj();
   const activeSpots = Object.values(activeSpotsObj);
   const spotsWithSamples = activeSpots.filter(spot => !isEmpty(spot.properties.samples) && !spot.properties.isSample);
-
-  const [scopeText, setScopeText] = useState('');
-  const [spotsWithSamplesSorted, setSpotsWithSamplesSorted] = useState(spotsWithSamples);
+  const spotsWithSamplesListed = useSpotsListed(spotsWithSamples, query, getSpotsWithSamplesMatching);
 
   /* Derived Variables */
 
-  const scopeSuffix = scopeText ? ` ${scopeText}` : '';
-  const filterPrefix = scopeText ? 'Filtered Results: ' : '';
-
   let samplesCount = 0;
   let dataSectioned;
-  if (!isEmpty(spotsWithSamplesSorted)) {
-    dataSectioned = spotsWithSamplesSorted.map((s) => {
+  if (!isEmpty(spotsWithSamplesListed)) {
+    dataSectioned = spotsWithSamplesListed.map((s) => {
       samplesCount += s.properties?.samples?.length;
       return {title: s.properties?.name, data: s.properties?.samples, spot: s};
     });
   }
 
+  const scopeText = getScopeText(samplesCount);
+  const scopeSuffix = scopeText ? ` ${scopeText}` : '';
+  const filterPrefix = scopeText ? 'Filtered Results: ' : '';
+
   /* View */
 
   return (
     <View style={{flex: 1}}>
-      <SpotQuery
-        activeSpots={spotsWithSamples}
-        isSamplesSearch={true}
-        setScopeText={setScopeText}
-        setSpotsSorted={setSpotsWithSamplesSorted}
-      />
-      {isEmpty(spotsWithSamplesSorted) ? (
+      {!isEmpty(spotsWithSamples) && (
+        <View style={{paddingBottom: 10}}>
+          <ListQueryBar {...barProps}/>
+        </View>
+      )}
+      {isEmpty(spotsWithSamplesListed) ? (
         <>
           <ActiveDatasetsSummary openDatasetsPage={openDatasetsPage}/>
           <ListEmptyText text={`No Samples${scopeSuffix}`}/>

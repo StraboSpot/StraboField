@@ -1,7 +1,8 @@
 import React from 'react';
-import {Platform, Pressable, ScrollView, Text, View} from 'react-native';
+import {Platform, Pressable, ScrollView, Text, useWindowDimensions, View} from 'react-native';
 
 import {ListItem} from '@rn-vui/base';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useDispatch, useSelector} from 'react-redux';
 
 import footerStyles from './notebookFooter.styles';
@@ -18,6 +19,8 @@ import {
   setNotebookPageVisible,
 } from '../notebook.slice';
 
+const MIN_TOP_MARGIN = 10;
+
 const MorePagesMenu = ({
                          closeMorePagesMenu,
                          isRichSample,
@@ -30,16 +33,28 @@ const MorePagesMenu = ({
   const morePagesSectionsCollapsed = useSelector(state => state.notebook.morePagesSectionsCollapsed);
 
   const {getRelevantPagesSections} = usePage();
+  const {height: windowHeight} = useWindowDimensions();
+  const insets = useSafeAreaInsets();
 
   /* Derived Variables */
 
   const sectionsToShow = getRelevantPagesSections(isRichSample);
+
+  // The menu is pinned to the bottom of the screen, so cap it in points from the live window height: a percentage
+  // cap is not re-applied when the device rotates with the menu open, and the portrait height then runs off the top
+  // of the shorter landscape screen. Leave room above it for the status bar.
+  const dialogBottom = footerStyles.morePagesDialog.bottom;
+  const dialogStyle = {
+    ...footerStyles.morePagesDialog,
+    maxHeight: windowHeight - dialogBottom - Math.max(insets.top, MIN_TOP_MARGIN),
+  };
 
   /* Logic Helpers */
 
   // The first section has no header, so there is nothing to fold it away with
   const isSectionShown = (title, sectionIndex) => sectionIndex === 0 || !morePagesSectionsCollapsed.includes(title);
 
+  // Unsaved changes on the page being left were asked about as this menu opened (NotebookFooter)
   const switchPage = (key) => {
     dispatch(setNotebookPageVisible(key));
     closeMorePagesMenu();
@@ -101,7 +116,7 @@ const MorePagesMenu = ({
       headerTitle={isRichSample ? 'More Sample Pages' : 'More Pages'}
       isVisible={visible}
       onBackdropPress={closeMorePagesMenu}
-      overlayStyleOverride={footerStyles.morePagesDialog}
+      overlayStyleOverride={dialogStyle}
       showActionButton={false}
       showCancelButton={false}
       showCloseButton={SMALL_SCREEN}

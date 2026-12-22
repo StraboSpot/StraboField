@@ -12,6 +12,7 @@ import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 import com.orientationdirector.implementation.ConfigurationChangedBroadcastReceiver
+import expo.modules.ReactActivityDelegateWrapper
 
 class MainActivity : ReactActivity() {
   /**
@@ -25,7 +26,10 @@ class MainActivity : ReactActivity() {
    * which allows you to enable New Architecture with a single boolean flags [fabricEnabled]
    */
   override fun createReactActivityDelegate(): ReactActivityDelegate =
-      DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled)
+      ReactActivityDelegateWrapper(
+          this,
+          BuildConfig.IS_NEW_ARCHITECTURE_ENABLED,
+          object : DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled) {})
 
   /**
    * Will hide the bottom Android navigation bar when app is focused. User can swipe up from the bottom to reveal the bar and it will dismiss after ~3 seconds.
@@ -48,6 +52,10 @@ class MainActivity : ReactActivity() {
   }
 
   private fun enterImmersiveMode() {
+    // Touching decorView creates the window's DecorView if it doesn't exist yet. Window.insetsController
+    // throws a NullPointerException until it does, and Expo's activity delegate can hold off loadApp (and its
+    // setContentView) until expo-updates is ready, so onCreate can now get here before any content view is set.
+    window.decorView
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       // For Android 11 (API 30) and above
       window.setDecorFitsSystemWindows(false)

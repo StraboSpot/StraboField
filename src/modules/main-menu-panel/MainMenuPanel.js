@@ -16,10 +16,12 @@ import IssuesAndRequests from '../help/issues-and-requests/IssuesAndRequests';
 import ImageGallery from '../images/ImageGallery';
 import CustomMapDetails from '../maps/custom-maps/CustomMapDetails';
 import ManageCustomMaps from '../maps/custom-maps/ManageCustomMaps';
-import ImageBasemapsList from '../maps/ImageBasemapsList';
-import ManageOfflineMapsMenu from '../maps/offline-maps/ManageOfflineMaps';
-import StratSectionsList from '../maps/strat-section/StratSectionsList';
-import MicroProjectsList from '../micro/MicroProjectsList';
+import ImageBasemaps from '../maps/ImageBasemaps';
+import ManageOfflineMaps from '../maps/offline-maps/ManageOfflineMaps';
+import OfflineMapDetails from '../maps/offline-maps/OfflineMapDetails';
+import StratSections from '../maps/strat-section/StratSections';
+import Memos from '../memos/Memos';
+import MicroProjects from '../micro/MicroProjects';
 import AddingNewSpots from '../preferences/AddingNewSpots';
 import AdvancedOptions from '../preferences/AdvancedOptions';
 import BackupProject from '../project/backup/BackupProject';
@@ -35,11 +37,10 @@ import NamingConventions from '../project/NamingConventions';
 import ProjectDescription from '../project/ProjectDescription';
 import ProjectPrivacy from '../project/ProjectPrivacy';
 import StraboFieldProjects from '../project/StraboFieldProjects';
-import ReportsMenu from '../reports/ReportsMenu';
 import Samples from '../samples/Samples';
 import SpotsList from '../spots/SpotsList';
 import AddRemoveTagFeatures from '../tags/AddRemoveTagFeatures';
-import AddRemoveTagReports from '../tags/AddRemoveTagReports';
+import AddRemoveTagMemos from '../tags/AddRemoveTagMemos';
 import AddRemoveTagSampleSpots from '../tags/AddRemoveTagSampleSpots';
 import AddRemoveTagSpots from '../tags/AddRemoveTagSpots';
 import TagDetailSidePanel from '../tags/detail/TagDetailSidePanel';
@@ -47,6 +48,13 @@ import Tags from '../tags/Tags';
 import Templates from '../templates/Templates';
 import UserConventions from '../user/UserConventions';
 import UserProfile from '../user/UserProfile';
+
+// Pages that render their own header, or none at all
+const PAGES_WITH_OWN_HEADER = [
+  MAIN_MENU_ITEMS.CUSTOMIZE_AND_PRESET.TEMPLATES,
+  MAIN_MENU_ITEMS.MANAGE_PROJECT.DATASETS,
+  MAIN_MENU_ITEMS.MAPS.MANAGE_OFFLINE_MAPS,
+];
 
 const MainMenuPanel = forwardRef(({
                                     closeMainMenuPanel,
@@ -90,11 +98,14 @@ const MainMenuPanel = forwardRef(({
   const renderMainMenuContent = () => {
     return (
       <>
-        {!isSidePanelVisible
-          && (!mainMenuPageVisible
-            || (mainMenuPageVisible && mainMenuPageVisible !== MAIN_MENU_ITEMS.MANAGE_PROJECT.DATASETS
-              && mainMenuPageVisible !== MAIN_MENU_ITEMS.CUSTOMIZE_AND_PRESET.TEMPLATES))
-          && <MainMenuPanelHeader onOverflowMenuPress={isTagsPage && (() => setIsTagsOverflowMenuVisible(true))}/>
+        {!isSidePanelVisible && !PAGES_WITH_OWN_HEADER.includes(mainMenuPageVisible)
+          && (
+            <MainMenuPanelHeader
+              closeMainMenuPanel={closeMainMenuPanel}
+              closeNotebookPanel={closeNotebookPanel}
+              onOverflowMenuPress={isTagsPage && (() => setIsTagsOverflowMenuVisible(true))}
+            />
+          )
         }
         {renderMainMenuList()}
       </>
@@ -143,13 +154,14 @@ const MainMenuPanel = forwardRef(({
             openSpotInNotebook={openSpotInNotebook}
           />
         );
-      case MAIN_MENU_ITEMS.PROJECT_DATA.REPORTS:
-        return <ReportsMenu/>;
+      case MAIN_MENU_ITEMS.PROJECT_DATA.MEMOS:
+        return <Memos/>;
       case MAIN_MENU_ITEMS.PROJECT_DATA.TAGS:
         return (
           <Tags
             closeTagsOverflowMenu={() => setIsTagsOverflowMenuVisible(false)}
             isOverflowMenuVisible={isTagsOverflowMenuVisible}
+            key={MAIN_MENU_ITEMS.PROJECT_DATA.TAGS}
           />
         );
       case MAIN_MENU_ITEMS.PROJECT_DATA.GEOLOGIC_UNITS:
@@ -158,23 +170,29 @@ const MainMenuPanel = forwardRef(({
             closeTagsOverflowMenu={() => setIsTagsOverflowMenuVisible(false)}
             isGeologicUnits
             isOverflowMenuVisible={isTagsOverflowMenuVisible}
+            key={MAIN_MENU_ITEMS.PROJECT_DATA.GEOLOGIC_UNITS}
           />
         );
       case MAIN_MENU_ITEMS.PROJECT_DATA.STRAT_SECTIONS :
-        return <StratSectionsList closeManMenuPanel={closeMainMenuPanel} openDatasetsPage={openDatasetsPage}/>;
+        return <StratSections closeManMenuPanel={closeMainMenuPanel} openDatasetsPage={openDatasetsPage}/>;
       case MAIN_MENU_ITEMS.PROJECT_DATA.DAILY_NOTES:
         return <DailyNotes/>;
 
       // Maps
       case MAIN_MENU_ITEMS.MAPS.CUSTOM:
-        return <ManageCustomMaps zoomToCustomMap={mapComponentRef?.current?.zoomToCustomMap}/>;
+        return (
+          <ManageCustomMaps
+            zoomToCustomMap={mapComponentRef?.current?.zoomToCustomMap}
+            zoomToOfflineMapTiles={mapComponentRef?.current?.zoomToOfflineMapTiles}
+          />
+        );
       case MAIN_MENU_ITEMS.MAPS.IMAGE_BASEMAPS :
-        return <ImageBasemapsList closeManMenuPanel={closeMainMenuPanel} openDatasetsPage={openDatasetsPage}/>;
+        return <ImageBasemaps closeManMenuPanel={closeMainMenuPanel} openDatasetsPage={openDatasetsPage}/>;
       case MAIN_MENU_ITEMS.MAPS.MANAGE_OFFLINE_MAPS:
         return (
-          <ManageOfflineMapsMenu
+          <ManageOfflineMaps
             closeMainMenuPanel={closeMainMenuPanel}
-            zoomToCenterOfflineTile={mapComponentRef?.current?.zoomToCenterOfflineTile}
+            zoomToOfflineMapTiles={mapComponentRef?.current?.zoomToOfflineMapTiles}
           />
         );
 
@@ -182,9 +200,9 @@ const MainMenuPanel = forwardRef(({
       case MAIN_MENU_ITEMS.ACCOUNT.PROFILE:
         return <UserProfile/>;
       case MAIN_MENU_ITEMS.ACCOUNT.STRABOFIELD_PROJECTS:
-        return <StraboFieldProjects/>;
+        return <StraboFieldProjects closeMainMenuPanel={closeMainMenuPanel}/>;
       case MAIN_MENU_ITEMS.ACCOUNT.STRABOMICRO_PROJECTS:
-        return <MicroProjectsList/>;
+        return <MicroProjects/>;
       case MAIN_MENU_ITEMS.ACCOUNT.USER_CONVENTIONS:
         return <UserConventions/>;
 
@@ -223,15 +241,22 @@ const MainMenuPanel = forwardRef(({
       case SIDE_PANEL_VIEWS.IMPORT_PROJECT:
         return <ImportProjectFromZip/>;
       case SIDE_PANEL_VIEWS.MANAGE_CUSTOM_MAP:
-        return <CustomMapDetails/>;
+        return (
+          <CustomMapDetails
+            closeMainMenuPanel={closeMainMenuPanel}
+            zoomToCustomMap={mapComponentRef?.current?.zoomToCustomMap}
+          />
+        );
       case SIDE_PANEL_VIEWS.NEW_PROJECT:
         return <NewProject closeNotebookPanel={closeNotebookPanel}/>;
+      case SIDE_PANEL_VIEWS.OFFLINE_MAP_DETAILS:
+        return <OfflineMapDetails/>;
       case SIDE_PANEL_VIEWS.OPEN_PROJECT:
         return <OpenProject closeMainMenuPanel={closeMainMenuPanel} closeNotebookPanel={closeNotebookPanel}/>;
       case SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_FEATURES:
         return <AddRemoveTagFeatures/>;
-      case SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_REPORTS:
-        return <AddRemoveTagReports/>;
+      case SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_MEMOS:
+        return <AddRemoveTagMemos/>;
       case SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_SAMPLE_SPOTS:
         return <AddRemoveTagSampleSpots openSpotInNotebook={openSpotInNotebook}/>;
       case SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_SPOTS:

@@ -11,21 +11,22 @@ import NotebookPageAvatar from '../../../shared/ui/avatars/NotebookPageAvatar';
 import FlatListItemSeparator from '../../../shared/ui/FlatListItemSeparator';
 import ListEmptyText from '../../../shared/ui/ListEmptyText';
 import SectionDividerWithRightButton from '../../../shared/ui/SectionDividerWithRightButton';
-import {PAGE_KEYS} from '../../page/pageKeys.constants';
-import ReportsListItem from '../../reports/ReportsListItem';
+import MemosListItem from '../../memos/MemosListItem';
+import {getSampleParent} from '../../samples/samples.helpers';
 import SamplesSectionList from '../../samples/SamplesSectionList';
 import SpotsListItem from '../../spots/SpotsListItem';
 import useSpots from '../../spots/useSpots';
+import {TAG_TYPES} from '../tags.constants';
 import useTags from '../useTags';
 
 const TagDetail = ({
                      addRemoveFeatures,
-                     addRemoveReports,
+                     addRemoveMemos,
                      addRemoveSampleSpots,
                      addRemoveSpots,
                      openDetailModal,
                      openFeatureDetail,
-                     openReport,
+                     openMemo,
                      openSpot,
                      openSpotInNotebook,
                    }) => {
@@ -34,20 +35,12 @@ const TagDetail = ({
   const selectedTag = useSelector(state => state.project.selectedTag);
   const spots = useSelector(state => state.spot.spots);
 
-  const {getSpotById, getSpotWithThisSample, isSpotReadOnly} = useSpots();
-  const {getAllTaggedFeatures, getFeatureDisplayComponent, getReportsWithThisTag} = useTags();
+  const {getSpotById, isSpotReadOnly} = useSpots();
+  const {getAllTaggedFeatures, getFeatureDisplayComponent, getMemosWithThisTag} = useTags();
 
   /* Derived Variables */
 
-  const isGeologicUnit = selectedTag.type === PAGE_KEYS.GEOLOGIC_UNITS;
-  const spotsLabel = isGeologicUnit ? 'Spots With\nGeologic Unit' : 'Tagged Spots';
-  const samplesLabel = isGeologicUnit ? 'Samples W/Geologic Unit' : 'Tagged Samples';
-
-  // Gathered here rather than inside the lists, so each heading can count exactly what its section goes on to show
-  const taggedSpotsIds = selectedTag.spots?.filter(
-    spotId => spots[spotId] && !spots[spotId].properties.isSample) || [];
-  const taggedFeatures = getAllTaggedFeatures(selectedTag);
-  const taggedReports = getReportsWithThisTag(selectedTag);
+  const isGeologicUnit = selectedTag.type === TAG_TYPES.GEOLOGIC_UNIT;
 
   // The tagged samples, grouped under the Spot each was taken at, which is how the section list wants them. Only
   // a sample that has become a Spot of its own can carry a tag: one still held inside its Spot is tagged only in
@@ -55,10 +48,9 @@ const TagDetail = ({
   const sampleSpots = selectedTag.spots?.reduce((acc, spotId) => {
     const spot = spots[spotId];
     if (!spot?.properties?.isSample) return acc;
-    const parentSpot = getSpotWithThisSample(spotId);
+    const parentSpot = getSampleParent(spot, spots);
     if (!parentSpot) {
       console.error('Couldn\'t find parent Spot. Was this Sample deleted?', spot);
-      // dispatch(deletedSpotIdFromTags(spotId));  // Uncomment this to clean up Samples
       return acc;
     }
     const parentSpotId = parentSpot.properties.id;
@@ -68,7 +60,14 @@ const TagDetail = ({
     : Object.keys(sampleSpots).map(parentId => (
       {title: spots[parentId].properties.name, data: sampleSpots[parentId], spot: spots[parentId]}
     ));
+  const samplesLabel = isGeologicUnit ? 'Samples W/Geologic Unit' : 'Tagged Samples';
+  const spotsLabel = isGeologicUnit ? 'Spots With\nGeologic Unit' : 'Tagged Spots';
+  const taggedFeatures = getAllTaggedFeatures(selectedTag);
+  const taggedMemos = getMemosWithThisTag(selectedTag);
   const taggedSamplesCount = sampleSections.reduce((acc, section) => acc + section.data.length, 0);
+  // Gathered here rather than inside the lists, so each heading can count exactly what its section goes on to show
+  const taggedSpotsIds = selectedTag.spots?.filter(
+    spotId => spots[spotId] && !spots[spotId].properties.isSample) || [];
 
   /* Logic Helpers */
 
@@ -133,11 +132,11 @@ const TagDetail = ({
       <FlatList
         ItemSeparatorComponent={FlatListItemSeparator}
         ListEmptyComponent={<ListEmptyText text={'No Memos'}/>}
-        data={taggedReports}
+        data={taggedMemos}
         extraData={selectedTag}
-        keyExtractor={report => 'Memo' + report.id}
+        keyExtractor={memo => 'Memo' + memo.id}
         listKey={'memos'}
-        renderItem={({item}) => <ReportsListItem onPress={() => openReport(item)} report={item}/>}
+        renderItem={({item}) => <MemosListItem memo={item} onPress={() => openMemo(item)}/>}
       />
     );
   };
@@ -195,8 +194,8 @@ const TagDetail = ({
 
               <SectionDividerWithRightButton
                 buttonTitle={'Add/Remove'}
-                dividerText={getDividerText('Tagged Memos', taggedReports.length)}
-                onPress={addRemoveReports}
+                dividerText={getDividerText('Tagged Memos', taggedMemos.length)}
+                onPress={addRemoveMemos}
               />
               {renderTaggedMemosList()}
             </>

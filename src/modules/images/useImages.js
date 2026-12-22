@@ -16,11 +16,6 @@ import {SMALL_SCREEN} from '../../shared/styles.constants';
 import alert from '../../shared/ui/alert';
 import {openedMessageModal, setLoadingStatus} from '../home/home.slice';
 import {setCurrentImageBasemap} from '../maps/maps.slice';
-import {
-  addedChangedImageId,
-  removedChangedImageIds,
-  updatedModifiedTimestampsBySpotsIds,
-} from '../project/projects.slice';
 import {clearedSelectedSpots, editedSpotProperties, setSelectedSpot} from '../spots/spots.slice';
 
 let imageCount = 0;
@@ -36,17 +31,87 @@ const useImages = () => {
   const spots = useSelector(state => state.spot.spots);
 
   const {getCurrentCameraAngles, startCameraAnglesCapture, stopCameraAnglesCapture} = useCompassCore();
-  const {copyFiles, deleteFromDevice, doesDeviceDirExist, makeDirectory, moveFile, readDirectory} = useDevice();
+  const {copyFiles, deleteFromDevice, doesDeviceDirExist, makeDirectory, moveFile} = useDevice();
   const {getImageHeightAndWidth, resizeImageForDevice} = useImageSize();
   const navigation = useNavigation();
   const {hasCameraPermission} = usePermissions();
   const toast = useToast();
 
+  /* Internal Functions */
+
+  const getAllImagesIds = spotsArray => spotsArray.flatMap(
+    spot => (spot.properties.images || []).map(image => image.id));
+
+  const launchCameraLoop = async () => {
+    try {
+      const savedPhoto = await takePicture();
+      dispatch(setLoadingStatus({view: 'home', bool: true}));
+      if (savedPhoto === 'canceled') {
+        if (newImages.length > 0) console.log('ALL PHOTOS SAVED', newImages);
+        else toast.show('No Photos Saved', {duration: 2000, type: 'warning'});
+        dispatch(setLoadingStatus({view: 'home', bool: false}));
+        return newImages;
+      }
+      else {
+        const {height, id, width, ...compassData} = savedPhoto;
+        const photoProperties = {id, image_type: 'photo', height, width, ...compassData};
+        console.log('Photos to Save:', [...newImages, photoProperties]);
+        newImages.push(photoProperties);
+        return launchCameraLoop();
+      }
+    }
+    catch (err) {
+      console.error(`Error Taking Picture: ${err}`);
+      dispatch(openedMessageModal({message: `${err}`, title: 'Error Getting Image!'}));
+      dispatch(setLoadingStatus({view: 'home', bool: false}));
+      return newImages;  // Keep any photos already taken before the error
+    }
+  };
+
+  // Opens the camera and saves one photo. Camera permission is verified upstream in
+  // launchCameraFromNotebook before this loop is entered.
+  const takePicture = async () => {
+    await startCameraAnglesCapture();
+    return new Promise((resolve, reject) => {
+      try {
+        launchCamera({cameraType: 'back', saveToPhotos: true}, async (response) => {
+          console.log('Launch Camera Response:', response);
+          try {
+            if (response.didCancel) {
+              stopCameraAnglesCapture();
+              resolve('canceled');
+            }
+            // react-native-image-picker reports failures as errorCode, not error
+            else if (response.errorCode) throw Error(response.errorMessage || response.errorCode);
+            else {
+              const imageAsset = response.assets[0];
+              const compassReading = getCurrentCameraAngles();
+              stopCameraAnglesCapture();
+              const resizedImage = await resizeImageForDevice(imageAsset);
+              console.log('Resized Image:', resizedImage);
+              const savedFile = await saveFile(resizedImage);
+              resolve({...savedFile, ...compassReading});
+            }
+          }
+          catch (err) {
+            // This callback is async, so a throw escapes the try below, which only guards launchCamera
+            // itself. Uncaught, the Promise never settles and the camera loop hangs with nothing shown.
+            stopCameraAnglesCapture();
+            dispatch(setLoadingStatus({view: 'home', bool: false}));
+            reject(err);
+          }
+        });
+      }
+      catch (err) {
+        dispatch(setLoadingStatus({view: 'home', bool: false}));
+        reject(err);
+      }
+    });
+  };
+
   /* Exported Functions */
 
   const deleteImageFile = async (imageId) => {
-    // Nothing left to re-upload once the file is gone; updateImage re-adds the id straight afterwards
-    dispatch(removedChangedImageIds([imageId]));
     if (Platform.OS !== 'web') {
       const localImageFile = getLocalImageURI(imageId);
       const fileExists = await doesDeviceDirExist(localImageFile);
@@ -63,11 +128,11 @@ const useImages = () => {
       }));
       return false;
     }
-    else if (spotWithImage) {
+    // A Spot not holding the image would be marked edited with nothing removed
+    else if (spotWithImage?.properties?.images?.some(image => image.id === imageId)) {
       const imagesDataCopy = spotWithImage.properties.images;
       const allOtherImages = imagesDataCopy.filter(item => imageId !== item.id);
       dispatch(setSelectedSpot(spotWithImage));
-      dispatch(updatedModifiedTimestampsBySpotsIds([spotWithImage.properties.id]));
       dispatch(editedSpotProperties({field: 'images', value: allOtherImages}));
       await deleteImageFile(imageId);
       if (currentImageBasemap && currentImageBasemap.id === imageId) dispatch(setCurrentImageBasemap(undefined));
@@ -94,10 +159,9 @@ const useImages = () => {
   const gatherNeededImages = async (spotsToSearch, dataset) => {
     try {
       let neededImagesIds = [];
-      let imageIds;
       console.log('Gathering Needed Images for dataset', dataset.name, '(' + dataset.id + ') ...');
-      if (dataset?.images?.imageIds) imageIds = dataset.images.imageIds;
-      else imageIds = getAllImagesIds(spotsToSearch);
+      // From the Spots, not the dataset's stored list, which is written only on download and so goes stale
+      const imageIds = getAllImagesIds(spotsToSearch);
 
       if (Platform.OS === 'web') return {imageIds: imageIds};  // Don't care about neededImagesIds on web
       await Promise.all(
@@ -118,21 +182,12 @@ const useImages = () => {
     }
   };
 
-  // Get images from Spots and Reports
+  // Get images from Spots and Memos
   const getAllImages = () => {
     const images = [];
     Object.values(spots).forEach(spot => spot?.properties?.images?.map(image => images.push(image)));
-    if (!isEmpty(project.reports)) project.reports.forEach(report => report.images?.map(image => images.push(image)));
+    if (!isEmpty(project.reports)) project.reports.forEach(memo => memo.images?.map(image => images.push(image)));
     return images;
-  };
-
-  // INTERNAL
-  const getAllImagesIds = (spotsArray) => {
-    let imageIds = [];
-    spotsArray.filter((spot) => {
-      if (spot.properties.images) spot.properties.images.map(image => imageIds.push(image.id));
-    });
-    return imageIds;
   };
 
   const getImageBasemap = (image) => {
@@ -183,6 +238,7 @@ const useImages = () => {
           console.log('RES', response);
           try {
             if (response.didCancel) {
+              toast.show('No Images Saved', {duration: 2000, type: 'warning'});
               dispatch(setLoadingStatus({view: 'home', bool: false}));
               res(newImages);  // Resolve, or the caller awaits a Promise that never settles
             }
@@ -219,32 +275,6 @@ const useImages = () => {
         rej('Error saving image.');
       }
     });
-  };
-
-  const launchCameraLoop = async () => {
-    try {
-      const savedPhoto = await takePicture();
-      dispatch(setLoadingStatus({view: 'home', bool: true}));
-      if (savedPhoto === 'canceled') {
-        if (newImages.length > 0) console.log('ALL PHOTOS SAVED', newImages);
-        else toast.show('No Photos Saved', {duration: 2000, type: 'warning'});
-        dispatch(setLoadingStatus({view: 'home', bool: false}));
-        return newImages;
-      }
-      else {
-        const {height, id, width, ...compassData} = savedPhoto;
-        const photoProperties = {id, image_type: 'photo', height, width, ...compassData};
-        console.log('Photos to Save:', [...newImages, photoProperties]);
-        newImages.push(photoProperties);
-        return launchCameraLoop();
-      }
-    }
-    catch (err) {
-      console.error(`Error Taking Picture: ${err}`);
-      dispatch(openedMessageModal({message: `${err}`, title: 'Error Getting Image!'}));
-      dispatch(setLoadingStatus({view: 'home', bool: false}));
-      return newImages;  // Keep any photos already taken before the error
-    }
   };
 
   // Always resolves to an array — callers read its length
@@ -296,18 +326,6 @@ const useImages = () => {
     }
   };
 
-  const saveImageFromDownloadsDir = async (image) => {
-    const exists = await doesDeviceDirExist(APP_DIRECTORIES.IMAGES);
-    console.log('EXISTS', exists);
-    const source = image.fileCopyUri;
-    const dest = APP_DIRECTORIES.IMAGES + image.name;
-    console.log('source:', source, 'dest', dest);
-    await moveFile(source, dest);
-    const imagesInDir = await readDirectory(APP_DIRECTORIES.IMAGES);
-    console.log('images in app directory', imagesInDir);
-    // return imageRes;
-  };
-
   const setAnnotation = (image, annotation, title) => {
     const imageCopy = JSON.parse(JSON.stringify(image));
     imageCopy.annotated = annotation;
@@ -315,64 +333,21 @@ const useImages = () => {
     if (selectedSpot && selectedSpot.properties && selectedSpot.properties.images) {
       const updatedImages = selectedSpot.properties.images.map(i => i.id === imageCopy.id ? imageCopy : i);
       console.log(updatedImages);
-      dispatch(updatedModifiedTimestampsBySpotsIds([selectedSpot.properties.id]));
       dispatch(editedSpotProperties({field: 'images', value: updatedImages}));
     }
     if (!imageCopy.annotated) dispatch(setCurrentImageBasemap(undefined));
   };
 
-  // Opens the camera and saves one photo. Camera permission is verified upstream in
-  // launchCameraFromNotebook before this loop is entered.
-  const takePicture = async () => {
-    await startCameraAnglesCapture();
-    return new Promise((resolve, reject) => {
-      try {
-        launchCamera({cameraType: 'back', saveToPhotos: true}, async (response) => {
-          console.log('Launch Camera Response:', response);
-          try {
-            if (response.didCancel) {
-              stopCameraAnglesCapture();
-              resolve('canceled');
-            }
-            // react-native-image-picker reports failures as errorCode, not error
-            else if (response.errorCode) throw Error(response.errorMessage || response.errorCode);
-            else {
-              const imageAsset = response.assets[0];
-              const compassReading = getCurrentCameraAngles();
-              stopCameraAnglesCapture();
-              const resizedImage = await resizeImageForDevice(imageAsset);
-              console.log('Resized Image:', resizedImage);
-              const savedFile = await saveFile(resizedImage);
-              resolve({...savedFile, ...compassReading});
-            }
-          }
-          catch (err) {
-            // This callback is async, so a throw escapes the try below, which only guards launchCamera
-            // itself. Uncaught, the Promise never settles and the camera loop hangs with nothing shown.
-            stopCameraAnglesCapture();
-            dispatch(setLoadingStatus({view: 'home', bool: false}));
-            reject(err);
-          }
-        });
-      }
-      catch (err) {
-        dispatch(setLoadingStatus({view: 'home', bool: false}));
-        reject(err);
-      }
-    });
-  };
-
   // Replaces an image's file but keeps its id, so nothing referring to the image has to be re-pointed;
-  // the new modified_timestamp is what gets past the URI-keyed caches (see getLocalImageURI). The id is
-  // queued as changed because the server reports an id it already has as present. Staged under a temp
-  // id first, so a copy that fails partway leaves the original file intact.
+  // the new modified_timestamp is what gets past the URI-keyed caches (see getLocalImageURI), and what tells the
+  // next upload that the server's copy is older. Staged under a temp id first, so a copy that fails partway leaves
+  // the original file intact.
   const updateImage = async (image, path) => {
     const stagedId = getNewId();
     const {height, width} = await saveFile({...image, 'path': path}, stagedId);
     await deleteImageFile(image.id);
     await moveFile(APP_DIRECTORIES.IMAGES + stagedId + '.jpg', APP_DIRECTORIES.IMAGES + image.id + '.jpg');
     const updatedImage = {...image, height: height, width: width, modified_timestamp: Date.now()};
-    dispatch(addedChangedImageId(image.id));
     if (currentImageBasemap?.id === image.id) dispatch(setCurrentImageBasemap(updatedImage));
     return updatedImage;
   };
@@ -383,15 +358,12 @@ const useImages = () => {
     doesImageExistOnDevice,
     gatherNeededImages,
     getAllImages,
-    getAllImagesIds,
     getImageBasemap,
     getImageByImageId,
     getImagesFromCameraRoll,
     launchCameraFromNotebook,
     saveFile,
-    saveImageFromDownloadsDir,
     setAnnotation,
-    takePicture,
     updateImage,
   };
 };

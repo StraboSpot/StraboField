@@ -14,10 +14,9 @@ import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import Form from '../form/Form';
 import FormikWrapper from '../form/FormikWrapper';
 import useForm from '../form/useForm';
-import {setModalValues, setModalVisible} from '../home/home.slice';
+import {setActiveModal, setModalValues} from '../home/home.slice';
 import {resolveLabelOnSave} from '../page/featureLabels.helpers';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
-import {updatedModifiedTimestampsBySpotsIds} from '../project/projects.slice';
 import {editedSpotProperties} from '../spots/spots.slice';
 
 const AddFabricModal = () => {
@@ -33,14 +32,15 @@ const AddFabricModal = () => {
 
   const formRef = useRef(null);
 
-  const [choices, setChoices] = useState({});
   const [choicesViewKey, setChoicesViewKey] = useState(null);
   const [selectedTypeIndex, setSelectedTypeIndex] = useState(null);
-  const [survey, setSurvey] = useState({});
 
   /* Derived Variables */
 
   const types = Object.keys(FABRIC_TYPES);
+  // Derived with the selected type, so a form never renders without its choices and survey
+  const choices = getChoices([FABRICS_GROUP_KEY, types[selectedTypeIndex]]);
+  const survey = getSurvey([FABRICS_GROUP_KEY, types[selectedTypeIndex]]);
 
   /* Side Effects */
 
@@ -56,8 +56,6 @@ const AddFabricModal = () => {
     setSelectedTypeIndex(types.indexOf(initialValues.type));
     const formName = [FABRICS_GROUP_KEY, initialValues.type];
     formRef.current?.setStatus({formName: formName});
-    setSurvey(getSurvey(formName));
-    setChoices(getChoices(formName));
   }, [modalValues]);
 
   /* Event Handlers */
@@ -70,24 +68,21 @@ const AddFabricModal = () => {
       formRef.current?.setFieldValue('type', type);
       const formName = [FABRICS_GROUP_KEY, type];
       formRef.current?.setStatus({formName: formName});
-      setSurvey(getSurvey(formName));
-      setChoices(getChoices(formName));
     }
   };
 
   /* Logic Helpers */
 
-  const closeModal = () => dispatch(setModalVisible({modal: null}));
+  const closeModal = () => dispatch(setActiveModal({modal: null}));
 
   const saveFabric = async () => {
     try {
       const {values} = await submitAndShowErrors(formRef.current);
-      const editedFabricData = await resolveLabelOnSave(
+      const editedFabricData = resolveLabelOnSave(
         {pageKey: PAGE_KEYS.FABRICS, values: values, getLabel: getLabel, getLabels: getLabels});
       console.log('Saving fabric data to Spot ...');
       let editedFabricsData = spot.properties.fabrics ? JSON.parse(JSON.stringify(spot.properties.fabrics)) : [];
       editedFabricsData.push({...editedFabricData, id: getNewUUID()});
-      dispatch(updatedModifiedTimestampsBySpotsIds([spot.properties.id]));
       dispatch(editedSpotProperties({field: FABRICS_GROUP_KEY, value: editedFabricsData}));
       if (SMALL_SCREEN) closeModal();
     }

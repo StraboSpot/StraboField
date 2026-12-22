@@ -1,4 +1,33 @@
-import {sortTagsByDateCreated} from './tagQuery.helpers';
+import {TAG_SORT_ORDER} from './tagQuery.constants';
+import {getTagsListed, sortTagsByDateCreated} from './tagQuery.helpers';
+import {MAP_EXTENT_FILTER} from '../../../shared/ui/query/listQuery.constants';
+
+describe('getTagsListed', () => {
+  const basalt = {id: 'a', name: 'Basalt', type: 'concept'};
+  const granite = {id: 'b', name: 'Granite', type: 'concept'};
+  const andesite = {id: 'c', name: 'Andesite', type: 'concept'};
+  const tags = [basalt, granite, andesite];
+  const query = {activeFilters: [], isReverseSort: false, search: '', sortOrder: TAG_SORT_ORDER.ALPHABETICAL};
+
+  it('lists every tag in the chosen order with no search', () => {
+    expect(getTagsListed(tags, query)).toEqual([andesite, basalt, granite]);
+  });
+
+  it('lists the tags in reverse when asked', () => {
+    expect(getTagsListed(tags, {...query, isReverseSort: true})).toEqual([granite, basalt, andesite]);
+  });
+
+  it('keeps only the tags whose title holds the search, whatever its case', () => {
+    expect(getTagsListed(tags, {...query, search: 'SALT'})).toEqual([basalt]);
+  });
+
+  it('keeps only the tags on a Spot in the map extent with Map Extent on', () => {
+    const onMappedSpot = {...granite, spots: [1, 2]};
+    const onOtherSpot = {...basalt, spots: [3]};
+    expect(getTagsListed([onMappedSpot, onOtherSpot, andesite], {...query, activeFilters: [MAP_EXTENT_FILTER]}, [2]))
+      .toEqual([onMappedSpot]);
+  });
+});
 
 // Tag ids used to be a millisecond timestamp times ten, and Date Created sorted on the id itself. Ids are
 // UUIDs now and carry no time, so new tags are stamped with created_timestamp while older ones still have to

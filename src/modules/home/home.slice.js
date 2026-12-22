@@ -21,16 +21,20 @@ const initialHomeState = {
   },
   messageModal: {isVisible: false, message: '', title: ''},
   modalValues: {},
-  modalVisible: null,
-  // The next modal to show once the current one has finished dismissing (iOS two-phase switch). See setModalVisible.
+  activeModal: null,
+  // The next modal to show once the current one has finished dismissing (iOS two-phase switch). See setActiveModal.
   pendingModal: null,
   hiddenWarnings: {},
   isBackupModalVisible: false,
   isStatusMessagesModalVisible: false,
+  // Whether the status modal was opened for a project load, which also offers that project's dataset preferences
+  isProjectLoadStatus: false,
   isProgressModalVisible: false,
   isProjectLoadSelectionModalVisible: false,
   isSessionExpiredModalVisible: false,
   isOfflineMapModalVisible: false,
+  // A custom map to save whole rather than the area on screen, or null
+  offlineMapToSaveId: null,
   isImageModalVisible: false,
   isMainMenuPanelVisible: false,
   isUploadModalVisible: false,
@@ -69,6 +73,16 @@ const homeSlice = createSlice({
       const {message, title} = action.payload;
       state.messageModal = {isVisible: true, message, title};
     },
+    openedOfflineMapsModalForMap(state, action) {
+      state.isOfflineMapModalVisible = true;
+      state.offlineMapToSaveId = action.payload;
+    },
+    // A project load is under way from the moment its status modal opens
+    openedProjectLoadStatusModal(state) {
+      state.isStatusMessagesModalVisible = true;
+      state.isProjectLoadStatus = true;
+      state.loading.modal = true;
+    },
     removedLastStatusMessage(state) {
       state.statusMessages = state.statusMessages.slice(0, -1);
     },
@@ -96,6 +110,8 @@ const homeSlice = createSlice({
     },
     setIsOfflineMapsModalVisible(state, action) {
       state.isOfflineMapModalVisible = action.payload;
+      // A map picked to save is for that one opening
+      if (!action.payload) state.offlineMapToSaveId = null;
     },
     setIsProgressModalVisible(state, action) {
       state.isProgressModalVisible = action.payload;
@@ -106,7 +122,9 @@ const homeSlice = createSlice({
     setIsSessionExpiredModalVisible(state, action) {
       state.isSessionExpiredModalVisible = action.payload;
     },
+    // Any other opening is not a project load. Closing leaves it, so the modal doesn't change as it fades out.
     setIsStatusMessagesModalVisible(state, action) {
+      if (action.payload) state.isProjectLoadStatus = false;
       state.isStatusMessagesModalVisible = action.payload;
     },
     setIsUploadModalVisible(state, action) {
@@ -126,24 +144,24 @@ const homeSlice = createSlice({
     // single commit runs a present and a dismiss concurrently, which trips UIViewControllerHierarchyInconsistency
     // (a fatal crash, Sentry STRABOSPOT-2-6JN) or silently drops the incoming modal. Two-phase it on iOS: dismiss the
     // current modal now and stash the next key in pendingModal, then let applyPendingModal show it once the dismiss
-    // transition has finished (driven centrally in OverlaysContainer, with ModalWrapper's onDismiss as a fast path).
+    // transition has finished (driven centrally in ModalsContainer, with ModalWrapper's onDismiss as a fast path).
     // Other platforms have no such race, so they swap directly.
-    setModalVisible(state, action) {
+    setActiveModal(state, action) {
       const next = action.payload.modal;
-      if (Platform.OS === 'ios' && next && state.modalVisible && next !== state.modalVisible) {
+      if (Platform.OS === 'ios' && next && state.activeModal && next !== state.activeModal) {
         state.pendingModal = next;
-        state.modalVisible = null;
+        state.activeModal = null;
       }
       else {
         state.pendingModal = null;
-        state.modalVisible = next;
+        state.activeModal = next;
       }
     },
     // Show the modal queued by a two-phase switch, once the outgoing modal has dismissed. A no-op when nothing is
     // queued, so it is safe to fire from both the transition timer and onDismiss.
     applyPendingModal(state) {
       if (state.pendingModal == null) return;
-      state.modalVisible = state.pendingModal;
+      state.activeModal = state.pendingModal;
       state.pendingModal = null;
     },
     setShortcutSwitchPositions(state, action) {
@@ -170,6 +188,8 @@ export const {
   clearedStatusMessages,
   closedMessageModal,
   openedMessageModal,
+  openedOfflineMapsModalForMap,
+  openedProjectLoadStatusModal,
   removedLastStatusMessage,
   resetHiddenWarnings,
   resetHomeState,
@@ -188,7 +208,7 @@ export const {
   setLoadingStatus,
   setMapImportProgress,
   setModalValues,
-  setModalVisible,
+  setActiveModal,
   setShortcutSwitchPositions,
   setStatusMessageModalTitle,
 } = homeSlice.actions;

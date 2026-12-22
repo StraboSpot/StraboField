@@ -6,6 +6,7 @@ import {useSelector} from 'react-redux';
 import {isEmpty} from '../../../shared/helpers';
 import {useWindowSize} from '../../../shared/ui/useWindowSize';
 import {getResizedImageURI} from '../../images/imageURIs.helpers';
+import {IMAGE_BASEMAP_SOURCE_ID} from '../maps.constants';
 import useMapCoords from '../view/useMapCoords';
 
 const ImageBasemapLayer = () => {
@@ -20,7 +21,7 @@ const ImageBasemapLayer = () => {
     return (
       <Source
         coordinates={coordQuad}
-        id={'currentImageBasemap'}
+        id={IMAGE_BASEMAP_SOURCE_ID}
         type={'image'}
         url={getResizedImageURI(currentImageBasemap.id, width, height)}
       >

@@ -16,7 +16,7 @@ import styles from '../../shared/ui/ui.styles';
 import ImageGallery from '../images/ImageGallery';
 import {MAIN_MENU_ITEMS} from '../main-menu-panel/mainMenu.constants';
 import {setMenuSelectionPage, setSidePanelVisible} from '../main-menu-panel/mainMenuPanel.slice';
-import ReportsList from '../reports/ReportsList';
+import MemosList from '../memos/MemosList';
 import Samples from '../samples/Samples';
 
 const SpotNavigator = ({closeSpotsNavigator, openMainMenuPanel, openNotebookPanel, openSpotInNotebook}) => {
@@ -63,7 +63,7 @@ const SpotNavigator = ({closeSpotsNavigator, openMainMenuPanel, openNotebookPane
         <Picker.Item label={PICKER_LABELS[PICKER_KEYS.SPOTS]} value={PICKER_KEYS.SPOTS}/>
         <Picker.Item label={PICKER_LABELS[PICKER_KEYS.IMAGES]} value={PICKER_KEYS.IMAGES}/>
         <Picker.Item label={PICKER_LABELS[PICKER_KEYS.SAMPLES]} value={PICKER_KEYS.SAMPLES}/>
-        <Picker.Item label={PICKER_LABELS[PICKER_KEYS.REPORTS]} value={PICKER_KEYS.REPORTS}/>
+        <Picker.Item label={PICKER_LABELS[PICKER_KEYS.MEMOS]} value={PICKER_KEYS.MEMOS}/>
       </Picker>
       {pickerKey === PICKER_KEYS.SPOTS && <SpotsList onPress={openSpotInNotebook} openDatasetsPage={openDatasetsPage}/>}
       {pickerKey === PICKER_KEYS.IMAGES && (
@@ -76,7 +76,7 @@ const SpotNavigator = ({closeSpotsNavigator, openMainMenuPanel, openNotebookPane
           openSpotInNotebook={openSpotInNotebookFromNavigator}
         />
       )}
-      {pickerKey === PICKER_KEYS.REPORTS && <ReportsList openSpotInNotebook={openSpotInNotebook}/>}
+      {pickerKey === PICKER_KEYS.MEMOS && <MemosList openSpotInNotebook={openSpotInNotebook}/>}
     </View>
   );
 };

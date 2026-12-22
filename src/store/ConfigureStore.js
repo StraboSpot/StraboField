@@ -5,14 +5,15 @@ import {createMigrate, persistReducer, persistStore} from 'redux-persist';
 import autoMergeLevel2 from 'redux-persist/lib/stateReconciler/autoMergeLevel2';
 
 import listenerMiddleware from './listenerMiddleware';
+import propagateModifiedTimestamps from './propagateModifiedTimestamps';
 import compassSlice from '../modules/compass/compass.slice';
 import connectionsSlice from '../modules/connections/connections.slice';
 import homeSlice from '../modules/home/home.slice';
 import mainMenuSlice from '../modules/main-menu-panel/mainMenuPanel.slice';
 import mapsSlice from '../modules/maps/maps.slice';
 import offlineMapsSlice from '../modules/maps/offline-maps/offlineMaps.slice';
-import notebookSlice from '../modules/notebook-panel/notebook.slice';
-import projectSlice, {migrateReportTimestamps} from '../modules/project/projects.slice';
+import notebookSlice, {migrateMemosPageKey} from '../modules/notebook-panel/notebook.slice';
+import projectSlice, {migrateMemoTimestamps} from '../modules/project/projects.slice';
 import spotsSlice from '../modules/spots/spots.slice';
 import userSlice from '../modules/user/userProfile.slice';
 
@@ -28,12 +29,17 @@ const migrations = {
       },
     },
   }),
+  // IGSNs are minted on strabospot.org now, so the app no longer keeps SESAR credentials
+  2: (state) => {
+    const {orcidToken, sesar, ...user} = state.user ?? {};
+    return {...state, user: user};
+  },
 };
 
 // Redux Persist
 export const persistConfig = {
   key: 'root',
-  version: 1,
+  version: 2,
   storage: AsyncStorage,
   blacklist: [
     'compass',
@@ -53,7 +59,7 @@ export const persistConfig = {
 const connectionsConfig = {
   key: 'connections',
   storage: AsyncStorage,
-  blacklist: ['isAutoSaving', 'isForceOffline', 'nextAutoSaveTime', 'projectSaveStatus'],
+  blacklist: ['isAutoSaving', 'isForceOffline', 'nextAutoSaveTime', 'projectSaveStatus', 'spotsUploadedTimestamp'],
   timeout: null,
 };
 
@@ -75,6 +81,7 @@ const homeConfig = {
     'isOfflineMapModalVisible',
     'isProgressModalVisible',
     'isProjectLoadSelectionModalVisible',
+    'isProjectLoadStatus',
     'isSessionExpiredModalVisible',
     'isStatusMessagesModalVisible',
     'isUploadModalVisible',
@@ -82,20 +89,40 @@ const homeConfig = {
     'loading',
     'messageModal',
     'modalValues',
-    'modalVisible',
+    'activeModal',
+    'pendingModal',
+    'offlineMapToSaveId',
     'statusMessageModalTitle',
     'statusMessages',
   ],
   timeout: null,
 };
 
+// The Memos page's key changed from 'reports' to 'memos', so a device with the page turned on keeps it on. Like the
+// project migration below, this must not throw, or redux-persist rehydrates the slice as undefined.
+const notebookMigrations = {
+  1: (state) => {
+    try {
+      if (!Array.isArray(state?.notebookPagesOn)) return state;
+      return {...state, notebookPagesOn: migrateMemosPageKey(state.notebookPagesOn)};
+    }
+    catch (err) {
+      console.error('Could not rename the Memos page key on the stored notebook pages.', err);
+      return state;
+    }
+  },
+};
+
 const notebookConfig = {
   key: 'notebook',
+  version: 1,
   storage: AsyncStorage,
   blacklist: [
     'isNotebookPanelVisible',
+    'requestedSampleDetailTab',
     'visibleNotebookPagesStack',
   ],
+  migrate: createMigrate(notebookMigrations, {debug: false}),
   timeout: null,
 };
 
@@ -116,6 +143,7 @@ const mapConfig = {
   timeout: null,
   blacklist: [
     'freehandFeatureCoords',
+    'isMapEditing',
     'isMapExtentFilterActive',
     'selectedCustomMapToEdit',
     'vertexEndCoords',
@@ -131,20 +159,22 @@ const mapConfig = {
 const projectMigrations = {
   1: (state) => {
     try {
-      const reports = state?.project?.reports;
-      if (!Array.isArray(reports)) return state;
-      return {...state, project: {...state.project, reports: migrateReportTimestamps(reports)}};
+      const memos = state?.project?.reports;
+      if (!Array.isArray(memos)) return state;
+      return {...state, project: {...state.project, reports: migrateMemoTimestamps(memos)}};
     }
     catch (err) {
       console.error('Could not rename memo timestamps on the stored project.', err);
       return state;
     }
   },
+  // The upload now asks the server which image files are older, so the list of redrawn images is no longer kept
+  2: ({changedImageIds, ...state}) => state,
 };
 
 const projectConfig = {
   key: 'project',
-  version: 1,
+  version: 2,
   storage: AsyncStorage,
   blacklist: ['isImageTransferring'],
   migrate: createMigrate(projectMigrations, {debug: false}),
@@ -176,9 +206,7 @@ const combinedReducers = combineReducers({
   user: userSlice,
 });
 
-const rootReducer = (state, action) => {
-  return combinedReducers(state, action);
-};
+const rootReducer = propagateModifiedTimestamps(combinedReducers);
 
 const persistedReducer = persistReducer(persistConfig, rootReducer);
 
@@ -194,15 +222,14 @@ const defaultMiddlewareOptions = {
 const store = configureStore({
   reducer: persistedReducer,
   middleware: getDefaultMiddleware => __DEV__
-    ? getDefaultMiddleware(defaultMiddlewareOptions)
-      .concat(loggerMiddleware, listenerMiddleware.middleware)
+    ? getDefaultMiddleware(defaultMiddlewareOptions).concat(loggerMiddleware, listenerMiddleware.middleware)
     : getDefaultMiddleware(defaultMiddlewareOptions).concat(listenerMiddleware.middleware),
 });
 
 let persistor = persistStore(store);
 
 // Expose the store on global in dev so it can be inspected/dispatched from the debugger console
-// (e.g. store.dispatch(...) to inject a test SESAR token). No-op in release builds.
+// (e.g. store.dispatch(...)). No-op in release builds.
 if (__DEV__) global.store = store;
 
 export {store, persistor};

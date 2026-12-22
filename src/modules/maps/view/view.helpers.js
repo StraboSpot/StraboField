@@ -1,21 +1,8 @@
-import {PixelRatio, Platform} from 'react-native';
+import {Platform} from 'react-native';
 
 import proj4 from 'proj4';
 
 import {GEO_LAT_LNG_PROJECTION, LOCATION_MAX_FIX_AGE, PIXEL_PROJECTION, PRESS_BOX_PADDING} from '../maps.constants';
-
-// Get a pixel bounding box with padding around a point pressed on screen. A smaller r tightens the
-// tap tolerance (r near 0 requires a press directly on the feature).
-export const getBBoxPaddedInPixels = ([x, y], r = PRESS_BOX_PADDING) => {
-  const pixelRatio = PixelRatio.get();
-  const maxX = x + r;
-  const minX = x - r;
-  const maxY = y + r;
-  const minY = y - r;
-  return Platform.OS === 'web' ? [[minX, minY], [maxX, maxY]]
-    : Platform.OS === 'android' ? [maxY * pixelRatio, maxX * pixelRatio, minY * pixelRatio, minX * pixelRatio]
-      : [maxY, maxX, minY, minX];  // [top, right, bottom, left]
-};
 
 // Get geographic bounds with padding around a point
 export const getBoundsPadded = ([x, y]) => {
@@ -43,13 +30,28 @@ export const getCoordQuad = (imageBasemapProps, altOrigin) => {
   return coordQuad;
 };
 
-// Whether a position fix was taken recently enough, relative to when the location request started, to trust
-export const isFreshPosition = (position, requestStartTime) => (
-  position.timestamp >= requestStartTime - LOCATION_MAX_FIX_AGE
-);
-
 // Pick the more accurate of two position fixes (a smaller accuracy radius is better)
 export const getMoreAccuratePosition = (bestPosition, position) => {
   if (!bestPosition) return position;
   return position.coords.accuracy <= bestPosition.coords.accuracy ? position : bestPosition;
 };
+
+// Get a bounding box in screen points with padding around a point pressed on screen. A smaller r tightens the
+// tap tolerance (r near 0 requires a press directly on the feature). Mapbox on Android converts it to pixels itself.
+export const getPressBBox = ([x, y], r = PRESS_BOX_PADDING) => {
+  const maxX = x + r;
+  const minX = x - r;
+  const maxY = y + r;
+  const minY = y - r;
+  return Platform.OS === 'web' ? [[minX, minY], [maxX, maxY]]
+    : [maxY, maxX, minY, minX];  // [top, right, bottom, left]
+};
+
+// Where a map press is on screen, as [x, y] screen points. Mapbox on Android has already converted it from pixels.
+export const getPressScreenPoint = e => Platform.OS === 'web' ? [e.point.x, e.point.y]
+  : [e.properties.screenPointX, e.properties.screenPointY];
+
+// Whether a position fix was taken recently enough, relative to when the location request started, to trust
+export const isFreshPosition = (position, requestStartTime) => (
+  position.timestamp >= requestStartTime - LOCATION_MAX_FIX_AGE
+);

@@ -21,11 +21,11 @@ import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import Form from '../../form/Form';
 import FormikWrapper from '../../form/FormikWrapper';
 import useForm from '../../form/useForm';
-import {setModalValues, setModalVisible} from '../../home/home.slice';
+import {setActiveModal, setModalValues} from '../../home/home.slice';
 import {PAGE_KEYS} from '../../page/pageKeys.constants';
 import useSed from '../../sed/useSed';
 import {getActiveTemplateList, getIsTemplateInUse} from '../../templates/templates.helpers';
-import TemplatesNotebook from '../../templates/TemplatesNotebook';
+import TemplatesPicker from '../../templates/TemplatesPicker';
 import usePetrology from '../usePetrology';
 
 const AddRockModal = ({modalKey}) => {
@@ -42,48 +42,46 @@ const AddRockModal = ({modalKey}) => {
 
   /* Local State */
 
+  const closeTemplatesRef = useRef(null);
   const formRef = useRef(null);
 
-  const [choices, setChoices] = useState({});
   const [choicesViewKey, setChoicesViewKey] = useState(null);
   const [initialValues, setInitialValues] = useState({id: getNewUUID()});
   const [isShowTemplates, setIsShowTemplates] = useState(false);
-  const [rockKey, setRockKey] = useState(null);
   const [selectedTypeIndex, setSelectedTypeIndex] = useState(0);
-  const [survey, setSurvey] = useState({});
+  const [templatesHeaderTitle, setTemplatesHeaderTitle] = useState(null);
 
   /* Derived Variables */
 
+  const pageKey = modalKey === PAGE_KEYS.ROCK_TYPE_SEDIMENTARY ? PAGE_KEYS.LITHOLOGIES : modalKey;
+  // An igneous rock is keyed by its class. TemplatesPicker needs the key on the first render, before any effect runs.
+  const rockKey = pageKey === PAGE_KEYS.ROCK_TYPE_IGNEOUS
+    ? modalValues.igneous_rock_class || IGNEOUS_ROCK_CLASSES.PLUTONIC
+    : pageKey;
   // Active templates only count while the key's templates are switched on
   const templatesInUse = getIsTemplateInUse(templates, rockKey) ? getActiveTemplateList(templates, rockKey) : undefined;
   const areMultipleTemplates = templatesInUse?.length > 1;
   const groupKey = modalKey === PAGE_KEYS.ROCK_TYPE_SEDIMENTARY ? 'sed' : 'pet';
-  const pageKey = modalKey === PAGE_KEYS.ROCK_TYPE_SEDIMENTARY ? PAGE_KEYS.LITHOLOGIES : modalKey;
+  // Derived with the rock key, so the rock's form has its choices and survey on the first render too
+  const choices = getChoices([groupKey, rockKey]);
+  const survey = getSurvey([groupKey, rockKey]);
 
   /* Side Effects */
 
   useLayoutEffect(() => {
     console.log('ULE AddRockModal [modalValues, pageKey, templates]', modalValues, pageKey, templates);
-    const rockKeyUpdated = pageKey === PAGE_KEYS.ROCK_TYPE_IGNEOUS
-      ? modalValues.igneous_rock_class || IGNEOUS_ROCK_CLASSES.PLUTONIC
-      : pageKey;
-    if (Object.values(IGNEOUS_ROCK_CLASSES).includes(rockKeyUpdated)) {
-      setSelectedTypeIndex(Object.values(IGNEOUS_ROCK_CLASSES).indexOf(rockKeyUpdated));
+    if (Object.values(IGNEOUS_ROCK_CLASSES).includes(rockKey)) {
+      setSelectedTypeIndex(Object.values(IGNEOUS_ROCK_CLASSES).indexOf(rockKey));
     }
-    setRockKey(rockKeyUpdated);
-    const updatedTemplatesInUse = getIsTemplateInUse(templates, rockKeyUpdated)
-      ? getActiveTemplateList(templates, rockKeyUpdated) : undefined;
-    if (updatedTemplatesInUse?.[0]?.values) setInitialValues({...updatedTemplatesInUse[0].values, id: getNewUUID()});
+    if (templatesInUse?.[0]?.values) setInitialValues({...templatesInUse[0].values, id: getNewUUID()});
     else {
       const initialValuesTemp = !isEmpty(modalValues) ? modalValues
-        : pageKey === PAGE_KEYS.ROCK_TYPE_IGNEOUS ? {id: getNewUUID(), igneous_rock_class: rockKeyUpdated}
+        : pageKey === PAGE_KEYS.ROCK_TYPE_IGNEOUS ? {id: getNewUUID(), igneous_rock_class: rockKey}
           : {id: getNewUUID()};
       setInitialValues(initialValuesTemp);
     }
-    const formName = [groupKey, rockKeyUpdated];
+    const formName = [groupKey, rockKey];
     formRef.current?.setStatus({formName: formName});
-    setSurvey(getSurvey(formName));
-    setChoices(getChoices(formName));
     setChoicesViewKey(null);
   }, [modalValues, pageKey, templates]);
 
@@ -96,8 +94,8 @@ const AddRockModal = ({modalKey}) => {
 
   const onCloseModalPressed = () => {
     if (choicesViewKey) setChoicesViewKey(null);
-    else if (isShowTemplates) setIsShowTemplates(false);
-    else dispatch(setModalVisible({modal: null}));
+    else if (isShowTemplates) closeTemplatesRef.current();
+    else dispatch(setActiveModal({modal: null}));
   };
 
   const onIgneousRockTypePress = (i) => {
@@ -108,8 +106,6 @@ const AddRockModal = ({modalKey}) => {
       dispatch(setModalValues({id: getNewUUID(), igneous_rock_class: type}));
       const formNameSwitched = ['pet', type];
       formRef.current?.setStatus({formName: formNameSwitched});
-      setSurvey(getSurvey(formNameSwitched));
-      setChoices(getChoices(formNameSwitched));
     }
   };
 
@@ -170,6 +166,7 @@ const AddRockModal = ({modalKey}) => {
       <ModalWrapper
         buttonTitleRight={choicesViewKey ? 'Done' : isShowTemplates ? '' : null}
         closeModal={onCloseModalPressed}
+        headerTitle={isShowTemplates ? templatesHeaderTitle : undefined}
         onActionPressed={saveRock}
         showActionButton={!isShowTemplates && !choicesViewKey}
         showCancelButton={false}
@@ -187,10 +184,12 @@ const AddRockModal = ({modalKey}) => {
           />
         )}
         {!choicesViewKey && (
-          <TemplatesNotebook
+          <TemplatesPicker
             isShowTemplates={isShowTemplates}
+            registerCloseTemplates={closeTemplatesRef}
             rockKey={rockKey}
             setIsShowTemplates={bool => setIsShowTemplates(bool)}
+            setTemplatesHeaderTitle={setTemplatesHeaderTitle}
           />
         )}
         {!isShowTemplates && renderAddRock()}

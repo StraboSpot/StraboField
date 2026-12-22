@@ -1,58 +1,28 @@
-FORMS & VALIDATION
-• Live form validation: errors show as you type and Save stays disabled until they're fixed
-• Find the problem field: the tab holding an unanswered field is marked so you know where to look
-• Auto dip direction: entering a strike fills in the matching dip direction wherever you type one
-• Negative numbers on iOS: type negative values, with a keyboard matched to the field
-• Sensible limits: number fields reject impossible values, like negative thicknesses, percentages over 100, or azimuths past 360
-• Number pad on iOS: fields that can't be negative open the number pad instead of the full keyboard
+IMAGES
+• Project Memos on the Images page: memo images now appear on the Images page, split into Spots and Project Memos with a count for each, and Samples listed under their parent Spot
+• Memo order: memos on the Images page sort by the order you choose
 
-COMPASS
-• Automatic declination: magnetic declination is recorded and kept up to date in your project data
-• Declination without GPS: falls back through your project location and nearby Spots to stay corrected, with clearer warnings when it can't
-• Lineation hint: "Align long side with lineation" shows for linear measurements
+MAPS
+• Stacked Spots: when you tap where several Spots overlap, the picker shows each Spot over its part of the map
 
-LOCATION
-• Location button spinner: the Geography location button shows a spinner while it waits for a fix
-• Location checked first: shortcuts and geolocate check that location is on and allowed before they start, and tell you if it isn't
-• Clear location errors: a failed location lookup says why, and shortcuts no longer leave the spinner running
-• Location Services off: a separate message tells you to turn Location Services back on in Settings
-• Coordinate checks: Geography coordinates must be numbers, so a typo can no longer leave a Spot without a location
+SPOTS & SAMPLES
+• Recent Views: opening a sample counts as viewing its parent Spot
+• Sample filters: the IGSN and On MySESAR filters find every sample
+• Rockd: editing a Spot updates its Rockd check-in
+• Rockd images: a check-in's photos finish sending even if you close the Rockd window partway through
 
-MEASUREMENTS
-• Bulk strike/dip: calculate missing strikes and dip directions for every record that holds a plane
-• Steadier validation: planar+linear and 3D-structure measurements are checked and hinted more reliably
-• Steady compass for lineations: trend and plunge are always taken along the top of the screen, which now stays in portrait while the compass is open, instead of sometimes reading 90° or 180° off depending on how the device was held. The live strike/dip and trend/plunge are shown under the compass
+SAMPLES
+• StraboExperimental: link a sample to your StraboExperimental experiments and view their PDFs, even offline
+• Micro and Experimental data: linked data shows as easy-to-read cards, with PDF buttons named for their project
+• StraboSamples page: a linked sample's StraboSamples page opens already signed in
+• Sample Detail: the Field tab has a back button in place of Cancel, with Save on the right
 
-TAGS
-• Memos on tags: add, remove, count, and list a tag's memos from its detail page
-• Cleaner tag counts: a tag's counts show as icon chips instead of a legend
-• Sample tagging: only samples that have their own Spot can be tagged
-• Synced tags stay current: saving a tag after an auto-sync no longer overwrites edits made on another device
+PROJECTS
+• Reload project: a new button in the Main Menu header replaces the project on this device with the copy on the server, after backing it up
+• Uploads: a failed upload no longer counts as done or empties a dataset's Spots on the server
 
-MEMOS
-• Memo authorship: memos record who wrote them and when
-• Associated samples: link samples to a memo, including legacy samples, from the Memo modal
-• Memos in Overview: a Spot's memos now show in its notebook Overview
-
-NOTEBOOK & PAGES
-• Feature labels: every feature list shows a label, filled in on save
-• Full Spots list: see the full Spots list when no Spot is selected
-• Collapsible More Pages: the More Pages sections collapse like the main menu's
-• Tidier Overview: Sedimentary Rocks is hidden from the Overview when no lithology has rock data
-
-LISTS & DATASETS
-• Remembered sort: each list keeps its sort order and reverse sort, applied before the first paint
-• Active dataset names: lists name the active datasets at the top, with a shortcut to open Datasets
-• Map filter for Spots: filter Spots by whether they're on the geographic map or not mapped
-
-READ-ONLY DATASETS
-• Read-only everywhere: read-only status now carries through image basemaps, strat sections, and forms
-
-STRAT SECTIONS
-• Image overlays: set up, save, and draw image overlays under a strat section in the right order
-• Open with intervals: opening a section activates the datasets holding its intervals
-• Hidden datasets: opening a strat section or image basemap whose Spot is in a dataset that's off turns that dataset on
-
-Full notes: https://github.com/StraboSpot/StraboField/releases/tag/v2.32.0
+FIXES
+• Notebook: the MORE menu stays on screen after rotating to landscape
+• Add Rock: opening the Add Rock modal no longer crashes the app, and the Add Measurement, Add Fabric and Add 3D Structure modals open with their form ready
 
 Thanks for using StraboSpot!

@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useContext, useState} from 'react';
 import {View} from 'react-native';
 
 import {useDispatch, useSelector} from 'react-redux';
@@ -6,18 +6,21 @@ import {useDispatch, useSelector} from 'react-redux';
 import TagDetail from './TagDetail';
 import TagDetailModal from './TagDetailModal';
 import {isEmpty} from '../../../shared/helpers';
-import {setModalValues, setModalVisible} from '../../home/home.slice';
+import {setActiveModal, setModalValues} from '../../home/home.slice';
 import {MAIN_MENU_ITEMS, SIDE_PANEL_VIEWS} from '../../main-menu-panel/mainMenu.constants';
 import {setSidePanelVisible} from '../../main-menu-panel/mainMenuPanel.slice';
 import SidePanelHeader from '../../main-menu-panel/side-panel/SidePanelHeader';
-import {MODAL_KEYS, PAGE_KEYS} from '../../page/pageKeys.constants';
+import {LeavePageContext} from '../../notebook-panel/LeavePageContext';
+import {MODAL_KEYS} from '../../page/pageKeys.constants';
 import {setSelectedAttributes, setSelectedSpot} from '../../spots/spots.slice';
+import {TAG_TYPES} from '../tags.constants';
 
 const TagDetailSidePanel = ({openNotebookPanel, openSpotInNotebook}) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
   const selectedTag = useSelector(state => state.project.selectedTag);
+  const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
 
   /* Local State */
 
@@ -25,7 +28,7 @@ const TagDetailSidePanel = ({openNotebookPanel, openSpotInNotebook}) => {
 
   /* Derived Variables */
 
-  const label = selectedTag.type === PAGE_KEYS.GEOLOGIC_UNITS ? MAIN_MENU_ITEMS.PROJECT_DATA.GEOLOGIC_UNITS
+  const label = selectedTag.type === TAG_TYPES.GEOLOGIC_UNIT ? MAIN_MENU_ITEMS.PROJECT_DATA.GEOLOGIC_UNITS
     : MAIN_MENU_ITEMS.PROJECT_DATA.TAGS;
 
   /* Logic Helpers */
@@ -34,18 +37,21 @@ const TagDetailSidePanel = ({openNotebookPanel, openSpotInNotebook}) => {
 
   const openDetailModal = () => setIsDetailModalVisible(true);
 
-  const openFeatureDetail = (spot, feature, featureType) => {
+  // Selecting the Spot closes the notebook page on screen, so it is asked about first. openNotebookPanel would ask
+  // too, but only once the Spot had already been switched.
+  const openFeatureDetail = async (spot, feature, featureType) => {
+    if (hasUnsavedPageChanges() && !await confirmLeavePage()) return;
     dispatch(setSelectedSpot(spot));
     // The panel opens the page, so the feature is selected after it, the same way openFeatureInNotebook does
     openNotebookPanel(featureType);
     dispatch(setSelectedAttributes([feature]));
   };
 
-  // The memo modal is rendered at the app level off modalVisible, so it opens over the panel as it does from the
+  // The memo modal is rendered at the app level off activeModal, so it opens over the panel as it does from the
   // Memos list
-  const openReport = (report) => {
-    dispatch(setModalValues(report));
-    dispatch(setModalVisible({modal: MODAL_KEYS.NOTEBOOK.REPORTS}));
+  const openMemo = (memo) => {
+    dispatch(setModalValues(memo));
+    dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.MEMOS}));
   };
 
   /* View */
@@ -63,8 +69,8 @@ const TagDetailSidePanel = ({openNotebookPanel, openSpotInNotebook}) => {
           addRemoveFeatures={() => {
             dispatch(setSidePanelVisible({bool: true, view: SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_FEATURES}));
           }}
-          addRemoveReports={() => {
-            dispatch(setSidePanelVisible({bool: true, view: SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_REPORTS}));
+          addRemoveMemos={() => {
+            dispatch(setSidePanelVisible({bool: true, view: SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_MEMOS}));
           }}
           addRemoveSampleSpots={() => {
             dispatch(setSidePanelVisible({bool: true, view: SIDE_PANEL_VIEWS.TAG_ADD_REMOVE_SAMPLE_SPOTS}));
@@ -74,8 +80,9 @@ const TagDetailSidePanel = ({openNotebookPanel, openSpotInNotebook}) => {
           }}
           openDetailModal={openDetailModal}
           openFeatureDetail={openFeatureDetail}
-          openReport={openReport}
-          openSpot={(spot) => {
+          openMemo={openMemo}
+          openSpot={async (spot) => {
+            if (hasUnsavedPageChanges() && !await confirmLeavePage()) return;
             dispatch(setSelectedSpot(spot));
             openNotebookPanel();
           }}
@@ -84,7 +91,7 @@ const TagDetailSidePanel = ({openNotebookPanel, openSpotInNotebook}) => {
       </View>
 
       {/* Modals */}
-      {isDetailModalVisible && <TagDetailModal closeModal={closeDetailModal}/>}
+      {isDetailModalVisible && <TagDetailModal closeModal={closeDetailModal} tag={selectedTag}/>}
     </View>
   );
 };

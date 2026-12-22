@@ -1,3 +1,5 @@
+import moment from 'moment';
+
 import {isNegativeAllowed} from '../src/modules/form/form.helpers';
 import useForm from '../src/modules/form/useForm';
 
@@ -136,5 +138,46 @@ describe('isNegativeAllowed', () => {
   it('allows a negative when nothing rules one out, since only a minimum can', () => {
     expect(isNegativeAllowed({})).toBe(true);
     expect(isNegativeAllowed({constraint: '. <= 100'})).toBe(true);
+  });
+});
+
+describe('getLabel', () => {
+  const {getLabel} = useForm();
+
+  afterEach(() => jest.restoreAllMocks());
+
+  // Hermes's Date.parse accepts some long numbers that Node's rejects, so it is made to accept this one
+  it('labels a number Date.parse accepts but new Date cannot represent, with or without a date field', () => {
+    jest.spyOn(Date, 'parse').mockReturnValue(1);
+    expect(getLabel(8700000000000000)).toBe('8700000000000000');
+    expect(getLabel(8700000000000000, [], 'sample_date')).toBe('8700000000000000');
+  });
+
+  it('formats an ISO date for a date field and an ISO time for a time field', () => {
+    const isoString = '2026-11-06T12:00:00.000Z';
+    expect(getLabel(isoString, [], 'sample_date')).toBe(moment(isoString).format('MM/DD/YYYY'));
+    expect(getLabel(isoString, [], 'start_time')).toBe(moment(isoString).format('h:mm:ss a'));
+  });
+});
+
+// The lines the save alerts and the unsaved changes prompt list a form's errors with
+describe('getErrorMessages', () => {
+  const {getErrorMessages} = useForm();
+
+  it('names a survey field by its label', () => {
+    expect(getErrorMessages({status: {formName: ['sed', 'texture']}, errors: {sand_grain_size: 'Required'}}))
+      .toEqual(['Sandstone Grain Size: Required']);
+  });
+
+  // A tabbed record is validated whole, so a tab can report a field that only another tab has
+  it('names a field from another tab of the same record by that tab\'s label', () => {
+    expect(getErrorMessages({status: {formName: ['sed', 'lithology']}, errors: {sand_grain_size: 'Required'}}))
+      .toEqual(['Sandstone Grain Size: Required']);
+  });
+
+  it('names a field outside the survey by the form\'s own label for it', () => {
+    const form = {status: {fieldLabels: {longitude: 'Longitude'}, formName: ['general', 'geography']}};
+    expect(getErrorMessages({...form, errors: {longitude: 'Value must be between -180 and 180.'}}))
+      .toEqual(['Longitude: Value must be between -180 and 180.']);
   });
 });

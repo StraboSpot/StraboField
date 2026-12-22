@@ -1,4 +1,12 @@
-import spotReducer, {editedOrCreatedSpots, restoredIntervalDragSnapshot, setSelectedAttributes} from './spots.slice';
+import spotReducer, {
+  deletedSpot,
+  deletedSpots,
+  deselectedAttributes,
+  editedOrCreatedSpots,
+  restoredIntervalDragSnapshot,
+  setSelectedAttributes,
+  setSelectedSpot,
+} from './spots.slice';
 import {setNotebookPageVisible} from '../notebook-panel/notebook.slice';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
 
@@ -25,6 +33,52 @@ describe('editedOrCreatedSpots', () => {
     const state = {selectedSpot: otherSpot, spots: {[otherSpot.properties.id]: otherSpot}};
     const {selectedSpot} = spotReducer(state, editedOrCreatedSpots([spotEdited]));
     expect(selectedSpot).toEqual(otherSpot);
+  });
+});
+
+// The project slice matches a deleted Spot's id as a string, so recent views must too, or they keep a Spot that is gone
+describe('recent views of a deleted Spot', () => {
+  const spotId = 1756000000001;
+  const otherSpotId = 1756000000002;
+  const getState = () => ({
+    recentViews: [spotId, otherSpotId],
+    selectedSpot: {},
+    spots: {[spotId]: {properties: {id: spotId}}, [otherSpotId]: {properties: {id: otherSpotId}}},
+  });
+
+  it('drops the Spot deleted by its id as a string', () => {
+    expect(spotReducer(getState(), deletedSpot(spotId.toString())).recentViews).toEqual([otherSpotId]);
+  });
+
+  it('drops the Spots deleted together by their ids as strings', () => {
+    expect(spotReducer(getState(), deletedSpots([spotId.toString()])).recentViews).toEqual([otherSpotId]);
+  });
+});
+
+// The list keeps the 20 most recent, and used to drop the Spot just viewed rather than the oldest once it was full
+describe('recent views on selecting a Spot', () => {
+  const getSpot = id => ({properties: {id: id}});
+  const fullRecentViews = Array.from({length: 20}, (_, i) => 1756000000100 + i);
+  const select = (recentViews, spotId) =>
+    spotReducer({recentViews: recentViews}, setSelectedSpot(getSpot(spotId))).recentViews;
+
+  it('puts a newly viewed Spot first and drops the oldest from a full list', () => {
+    const recentViews = select(fullRecentViews, 1756000000001);
+    expect(recentViews).toHaveLength(20);
+    expect(recentViews[0]).toBe(1756000000001);
+    expect(recentViews).not.toContain(fullRecentViews[19]);
+  });
+
+  it('moves a Spot viewed again to the front of a full list, keeping the rest', () => {
+    const recentViews = select(fullRecentViews, fullRecentViews[5]);
+    expect(recentViews).toEqual([fullRecentViews[5], ...fullRecentViews.filter((_, i) => i !== 5)]);
+  });
+
+  // The old limit let the list reach 21, after which every view was dropped as soon as it was recorded
+  it('records the Spot viewed when the saved list is past the limit, trimming it', () => {
+    const recentViews = select([...fullRecentViews, 1756000000200], 1756000000001);
+    expect(recentViews).toHaveLength(20);
+    expect(recentViews[0]).toBe(1756000000001);
   });
 });
 
@@ -72,5 +126,29 @@ describe('selectedAttributes on changing the notebook page', () => {
     state = spotReducer(state, setNotebookPageVisible(PAGE_KEYS.MEASUREMENTS));
     state = spotReducer(state, setSelectedAttributes([measurement]));
     expect(state.selectedAttributes).toEqual([measurement]);
+  });
+});
+
+// A page that closes drops its own selection, but never one the page replacing it has already made
+describe('deselectedAttributes', () => {
+  const fabric = {id: 'f1', type: 'fault_rock'};
+  const mineral = {id: 'mn1'};
+
+  it('drops the selection while it is still the one given', () => {
+    const state = spotReducer({selectedAttributes: []}, setSelectedAttributes([fabric]));
+    expect(spotReducer(state, deselectedAttributes(state.selectedAttributes)).selectedAttributes).toEqual([]);
+  });
+
+  it('leaves a selection made since alone', () => {
+    const left = spotReducer({selectedAttributes: []}, setSelectedAttributes([fabric]));
+    const state = spotReducer(left, setSelectedAttributes([mineral]));
+    expect(spotReducer(state, deselectedAttributes(left.selectedAttributes)).selectedAttributes).toEqual([mineral]);
+  });
+
+  // A sed rock's link hands the Lithologies page the very lithology the sed rock page has open
+  it('leaves a selection made since alone, even of the same feature', () => {
+    const left = spotReducer({selectedAttributes: []}, setSelectedAttributes([fabric]));
+    const state = spotReducer(left, setSelectedAttributes([fabric]));
+    expect(spotReducer(state, deselectedAttributes(left.selectedAttributes)).selectedAttributes).toEqual([fabric]);
   });
 });

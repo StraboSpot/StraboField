@@ -101,6 +101,50 @@ export const getFeatureWithNewVertex = (e, spotEditingCopy) => {
     : addVertexToPolygon(spotEditingCopy, newVertex);
 };
 
+// Closest point to p on the segment a-b, in planar coordinates
+const getClosestPointOnSegment = ([px, py], [ax, ay], [bx, by]) => {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lengthSquared = dx * dx + dy * dy;
+  const t = lengthSquared === 0 ? 0 : Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
+  return [ax + t * dx, ay + t * dy];
+};
+
+// Snap a [lng, lat] onto the nearest vertex of the features within tolerance, else onto their nearest edge, else
+// leave it. toleranceCoord is a [lng, lat] the tolerance away on screen. Distances are in web mercator, which the
+// map draws at one scale, so the tolerance is the same in every direction. A vertex is returned as the feature's
+// own coordinate, so the two Spots share it exactly.
+export const getSnappedCoord = (coord, toleranceCoord, features) => {
+  const point = turf.toMercator(coord);
+  const getDistance = otherPoint => Math.hypot(otherPoint[0] - point[0], otherPoint[1] - point[1]);
+  const tolerance = getDistance(turf.toMercator(toleranceCoord));
+  let closestVertex;
+  let closestVertexDistance = tolerance;
+  let closestEdgePoint;
+  let closestEdgeDistance = tolerance;
+  features.forEach((feature) => {
+    turf.coordEach(feature, (vertex) => {
+      const distance = getDistance(turf.toMercator(vertex));
+      if (distance <= closestVertexDistance) {
+        closestVertex = vertex;
+        closestVertexDistance = distance;
+      }
+    });
+    turf.segmentEach(feature, (segment) => {
+      const [start, end] = turf.getCoords(segment).map(segmentCoord => turf.toMercator(segmentCoord));
+      const edgePoint = getClosestPointOnSegment(point, start, end);
+      const distance = getDistance(edgePoint);
+      if (distance <= closestEdgeDistance) {
+        closestEdgePoint = edgePoint;
+        closestEdgeDistance = distance;
+      }
+    });
+  });
+  if (closestVertex) return [...closestVertex];
+  if (closestEdgePoint) return turf.toWgs84(closestEdgePoint);
+  return coord;
+};
+
 // Larger dimension of a stroke's screen-pixel bounding box. A line is invisible only when BOTH dimensions are
 // tiny, which is what this maximum being tiny means - testing either dimension alone would reject a deliberate
 // straight line, which is wide in one and flat in the other.
@@ -129,13 +173,16 @@ export const getScreenPolygonWidth = (screenCoords) => {
 };
 
 // Slice a line feature into two at an added vertex point, returning the two cleaned line features
-// (geometry only). The caller assigns identity and properties to each resulting Spot.
+// (geometry only). The caller assigns identity and properties to each resulting Spot. Returns null when either half
+// would have no length, as a cut at an endpoint or along a run of one repeated point does: an invisible line saved as
+// a Spot of its own.
 export const splitLineAtVertex = (lineFeature, vertexAdded) => {
   const lineCoords = turf.getCoords(lineFeature);
   const endPoint1 = turf.point(lineCoords[0]);
   const endPoint2 = turf.point(lineCoords[lineCoords.length - 1]);
   const lineSplit1 = turf.cleanCoords(turf.lineSlice(endPoint1, vertexAdded, lineFeature));
   const lineSplit2 = turf.cleanCoords(turf.lineSlice(vertexAdded, endPoint2, lineFeature));
+  if (turf.length(lineSplit1) === 0 || turf.length(lineSplit2) === 0) return null;
   return [lineSplit1, lineSplit2];
 };
 

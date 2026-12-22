@@ -23,12 +23,13 @@ import {
   deletedSpot,
   editedOrCreatedSpot,
   editedOrCreatedSpots,
+  editedSpotProperties,
   restoredSpots,
   setSelectedSpot,
 } from './spots.slice';
 import {deepCopyWithNewIds, getNewId, isEmpty, isEqual, isSameId, sleep} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
-import {setModalVisible} from '../home/home.slice';
+import {setActiveModal} from '../home/home.slice';
 import {hasValidCoords} from '../maps/maps.helpers';
 import {
   clearedSpotsInMapExtentIds,
@@ -40,29 +41,25 @@ import {MODAL_KEYS, PAGE_KEYS} from '../page/pageKeys.constants';
 import {
   addedNewSpotIdsToDataset,
   addedNewSpotIdToDataset,
-  deletedSpotIdFromDatasets,
-  deletedSpotIdFromReports,
-  deletedSpotIdFromTags,
   restoredSpotReferences,
   setActiveDatasets,
-  updatedModifiedTimestampsBySpotsIds,
   updatedProject,
   updatedProjectPreference,
 } from '../project/projects.slice';
 import useProject from '../project/useProject';
+import {getParentsBySampleId, getRichSamples, getSampleParent, getSamplesWithout} from '../samples/samples.helpers';
 import useTags from '../tags/useTags';
 
 const useSpots = () => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
+  const activeModal = useSelector(state => state.home.activeModal);
   const currentImageBasemap = useSelector(state => state.map.currentImageBasemap);
   const datasets = useSelector(state => state.project.datasets);
-  const modalVisible = useSelector(state => state.home.modalVisible);
+  const memos = useSelector(state => state.project.project?.reports);
   const preferences = useSelector(state => state.project.project?.preferences) || {};
   const recentViews = useSelector(state => state.spot.recentViews);
-  const reports = useSelector(state => state.project.project?.reports);
-  const selectedSpot = useSelector(state => state.spot.selectedSpot);
   const spots = useSelector(state => state.spot.spots);
   const spotsInMapExtentIds = useSelector(state => state.map.spotsInMapExtentIds);
   const stratSection = useSelector(state => state.map.stratSection);
@@ -81,13 +78,15 @@ const useSpots = () => {
 
   /* Internal Functions */
 
-  // Turn on the Dataset of the Spot holding an image basemap or strat section, if it is off, so the map can open
-  const activateDatasetWithSpot = (spot, mapName) => {
-    const datasetId = getDatasetIdFromSpotId(spot.properties.id);
-    if (isEmpty(datasetId) || getActiveDatasets().some(dataset => isSameId(dataset.id, datasetId))) return;
-    dispatch(setActiveDatasets({bool: true, dataset: datasetId}));
+  // Turn on the Datasets holding these Spots that are off, with one toast for them all
+  const activateDatasetsWithSpots = (spotsToShow) => {
+    const datasetIds = [...new Set(spotsToShow.map(spot => getDatasetIdFromSpotId(spot.properties.id)))].filter(
+      datasetId => !isEmpty(datasetId) && !getActiveDatasets().some(dataset => isSameId(dataset.id, datasetId)));
+    if (isEmpty(datasetIds)) return;
+    datasetIds.forEach(datasetId => dispatch(setActiveDatasets({bool: true, dataset: datasetId})));
     dispatch(clearedSpotsInMapExtentIds());
-    toast.show(`Dataset ${datasets[datasetId].name} turned on to show the ${mapName} this Spot is on.`,
+    const datasetNames = datasetIds.map(datasetId => datasets[datasetId].name).join(', ');
+    toast.show(`${datasetIds.length === 1 ? 'Dataset' : 'Datasets'} ${datasetNames} turned on to show this Spot.`,
       {duration: 5000});
   };
 
@@ -101,7 +100,7 @@ const useSpots = () => {
     if (newSpot && preferences.prepend_spot_name_nested_spot
       && (isOnImageBasemap(newSpot) || isOnStratSection(newSpot))) {
       if (isOnImageBasemap(newSpot)) {
-        const parentSpot = getSpotWithThisImageBasemap(newSpot.properties.image_basemap);
+        const parentSpot = getSpotWithThisImage(newSpot.properties.image_basemap);
         newSpotName = parentSpot.properties.name + namePrefix;
       }
       else {
@@ -114,7 +113,7 @@ const useSpots = () => {
     if (newSpot && preferences.restart_num_each_nested_spot
       && (isOnImageBasemap(newSpot) || isOnStratSection(newSpot))) {
       if (isOnImageBasemap(newSpot)) {
-        const parentSpot = getSpotWithThisImageBasemap(newSpot.properties.image_basemap);
+        const parentSpot = getSpotWithThisImage(newSpot.properties.image_basemap);
         const imageBasemaps = getImageBasemapsInSpot(parentSpot);
         const nestedImageBasemapSpots = imageBasemaps.flatMap(i => getAllSpotsOnImageBasemap(i.id));
         spotNumber = nestedImageBasemapSpots.length + 1;
@@ -129,34 +128,19 @@ const useSpots = () => {
   };
 
   // Find Spots that reference any of the given ids in their samples array (e.g. a rich sample's parent Spot),
-  // so an undo can also restore the parent -> sample link that deleteRichSample severs.
+  // so an undo can also restore the parent -> sample link that deleteRichSample severs. Compared with isSameId, as
+  // deleteRichSample takes off a stub holding its id as a string too.
   const getReferencingParentSpots = (deletedSpotIds) => {
+    const isDeletedId = id => deletedSpotIds.some(deletedSpotId => isSameId(deletedSpotId, id));
     return Object.values(spots).filter(
-      spot => !deletedSpotIds.includes(spot.properties.id)
-        && spot.properties.samples?.some(sample => deletedSpotIds.includes(sample.id)),
+      spot => !isDeletedId(spot.properties.id) && spot.properties.samples?.some(sample => isDeletedId(sample.id)),
     );
-  };
-
-  // Collect every rich-sample Spot nested under a Spot (recursively), so a delete + its undo cover them all.
-  const getRichSampleSpots = (spotToDelete) => {
-    const collected = {};
-    const collect = (spot) => {
-      spot.properties?.samples?.forEach((sample) => {
-        const sampleSpot = spots[sample.id];
-        if (sampleSpot && sample.id !== spotToDelete.properties.id && !collected[sample.id]) {
-          collected[sample.id] = sampleSpot;
-          collect(sampleSpot);
-        }
-      });
-    };
-    collect(spotToDelete);
-    return Object.values(collected);
   };
 
   // Every Spot whose dataset can make the given Spot read only. Locking always spreads down from the Spot
   // holding an image basemap or strat section to everything mapped on it, since that map is the Spot's own.
-  // It spreads back up only from a strat section, where adding, resizing or reordering an interval shifts
-  // every Spot on the section above or below it - intervals and anything else drawn there alike, see
+  // It spreads back up only from a strat section, where adding or resizing an interval shifts every Spot on
+  // the section above or below it - intervals and anything else drawn there alike, see
   // moveSpotsUpOrDownByPixels - so one locked Spot anywhere on a section locks all of it. Spots sharing an
   // image basemap write nothing to each other, so they never lock each other or the Spot holding the image.
   // Ids already collected end the walk, so maps that somehow reference each other can't loop.
@@ -174,26 +158,19 @@ const useSpots = () => {
     return Object.values(foundSpots);
   };
 
-  // The Spot holding a given image basemap or strat section, generalizing getSpotWithThisImageBasemap and
+  // The Spot holding a given image basemap or strat section, generalizing getSpotWithThisImage and
   // getSpotWithThisStratSection. Takes both ids because the map asked about is sometimes the one on screen
   // and sometimes the one a given Spot sits on, which are not always the same. The geo map has no Spot
   // holding it, hence no id and no result.
   const getSpotWithThisMap = (imageBasemapId, stratSectionId) => {
-    if (imageBasemapId) return getSpotWithThisImageBasemap(imageBasemapId);
+    if (imageBasemapId) return getSpotWithThisImage(imageBasemapId);
     return stratSectionId ? getSpotWithThisStratSection(stratSectionId) : undefined;
-  };
-
-  const removeSpotAndReferences = (spotId) => {
-    dispatch(deletedSpotIdFromReports(spotId));
-    dispatch(deletedSpotIdFromTags(spotId));
-    dispatch(deletedSpotIdFromDatasets(spotId));
-    dispatch(deletedSpot(spotId));
   };
 
   const undoDeleteSpot = (undoSnapshot) => {
     dispatch(restoredSpotReferences({
       datasets: undoSnapshot.datasets,
-      reports: undoSnapshot.reports,
+      memos: undoSnapshot.memos,
       tags: undoSnapshot.tags,
     }));
     dispatch(restoredSpots(undoSnapshot.spots));
@@ -204,6 +181,8 @@ const useSpots = () => {
   /* Exported Functions */
 
   const checkIsSafeDelete = (spotToDelete) => {
+    const readOnlyDeleteMessage = getReadOnlyDeleteMessage(spotToDelete);
+    if (readOnlyDeleteMessage) return readOnlyDeleteMessage;
     // Check if Spot is manually nested - get the first Spot that has this Spot nested manually in spot.properties.nesting
     const spotWithManualNest = Object.values(spots).find(
       spot => spot.properties?.nesting?.includes(spotToDelete.properties.id));
@@ -250,8 +229,8 @@ const useSpots = () => {
     }
   };
 
-  // Copy Spot to a new Spot omitting specific properties
-  const copySpot = async () => {
+  // Copy a Spot to a new Spot, omitting specific properties
+  const copySpot = async (spotToCopy) => {
     let copiedSpot = {'type': 'Feature'};
     let {
       name,
@@ -268,7 +247,7 @@ const useSpots = () => {
       orientation_data,
       spot_radius,
       ...properties
-    } = selectedSpot.properties;
+    } = spotToCopy.properties;
     copiedSpot.properties = properties;
     // Omit strat_section from copied properties
     if (copiedSpot.properties?.sed?.strat_section) {
@@ -316,7 +295,6 @@ const useSpots = () => {
       newSpots.push(newSpot);
     });
     console.log('Creating', numRandomSpots, 'new random Spots near current location.');
-    dispatch(updatedModifiedTimestampsBySpotsIds([newSpots[0].properties.id]));
     dispatch(addedNewSpotIdsToDataset({datasetId: targetDataset.id, spotIds: newSpots.map(s => s.properties.id)}));
     dispatch(editedOrCreatedSpots(newSpots));
     console.log('Finished creating new random Spot. All Spots: ', spots);
@@ -344,7 +322,7 @@ const useSpots = () => {
       if (!(preferences.restart_num_each_nested_spot && (isOnImageBasemap(newSpot) || isOnStratSection(newSpot)))) {
         updatedPreferences = {...preferences, starting_number_for_spot: spotNumber + 1};
       }
-      if (modalVisible === MODAL_KEYS.SHORTCUTS.SAMPLE) {
+      if (activeModal === MODAL_KEYS.SHORTCUTS.SAMPLE) {
         updatedPreferences = {
           ...(updatedPreferences || preferences),
           starting_sample_number: (Number(preferences.starting_sample_number) || 1) + 1,
@@ -375,17 +353,37 @@ const useSpots = () => {
       return;
     }
     console.log('Creating new Spot:', newSpot);
-    dispatch(updatedModifiedTimestampsBySpotsIds([newSpot.properties.id]));
     dispatch(addedNewSpotIdToDataset({datasetId: targetDataset.id, spotId: newSpot.properties.id}));
     dispatch(editedOrCreatedSpot(newSpot));
     console.log('Finished creating new Spot. All Spots: ', spots);
     return newSpot;
   };
 
+  // With a dataset deleted, does what deleting each of its Spots would to samples filed across its edge: their
+  // samples filed elsewhere are deleted with them, and parents in no dataset, which its samples had nowhere to move
+  // to, lose their stubs for them. So no sample is left without a parent, and no parent keeps a stub for a sample
+  // that is gone.
+  // Takes what getSamplesSplitByDataset found, which the caller has already worked out to check and to confirm.
+  const deleteSamplesSplitByDataset = ({parentsToUnlink, samplesToDelete}) => {
+    samplesToDelete.forEach(sampleSpot => dispatch(deletedSpot(sampleSpot.properties.id)));
+    parentsToUnlink.forEach(({parentSpot, sampleIds}) => {
+      const samples = getSamplesWithout(parentSpot, sampleIds);
+      dispatch(editedSpotProperties({field: PAGE_KEYS.SAMPLES, spotId: parentSpot.properties.id, value: samples}));
+    });
+  };
+
+  // Whether the Spot was deleted. The delete modal has already said why not, through checkIsSafeDelete, but nothing in a
+  // read only dataset may change whichever way the delete arrives.
   const deleteSpot = (spotToDelete) => {
+    const readOnlyDeleteMessage = getReadOnlyDeleteMessage(spotToDelete);
+    if (readOnlyDeleteMessage) {
+      toast.show(`Unable to delete ${spotToDelete.properties.name}. ${readOnlyDeleteMessage}`,
+        {placement: 'top', type: 'warning'});
+      return false;
+    }
     const spotId = spotToDelete.properties.id;
     console.log('Deleting Spot ID', spotId, '...');
-    const spotsToDelete = [spotToDelete, ...getRichSampleSpots(spotToDelete)];
+    const spotsToDelete = [spotToDelete, ...getRichSamples(spotToDelete, spots)];
 
     // Undo is native-only: web syncs deletes to the server immediately, so a local-only undo would be misleading.
     // Capture the pre-delete state BEFORE dispatching so the toast's undo can restore it verbatim.
@@ -396,15 +394,16 @@ const useSpots = () => {
       const parentSpots = getReferencingParentSpots(deletedSpotIds);
       undoSnapshot = {
         datasets: datasets,
-        reports: reports,
+        memos: memos,
         selectedSpotId: spotId,
         spots: [...parentSpots, ...spotsToDelete].reduce((acc, spot) => ({...acc, [spot.properties.id]: spot}), {}),
         tags: tags,
       };
     }
 
-    spotsToDelete.forEach(spot => removeSpotAndReferences(spot.properties.id));
-    dispatch(setModalVisible({modal: null}));
+    // One at a time, as on web each is sent to the server on its own. Its datasets, tags and memos let it go with it.
+    spotsToDelete.forEach(spot => dispatch(deletedSpot(spot.properties.id)));
+    dispatch(setActiveModal({modal: null}));
 
     if (undoSnapshot) {
       toast.show(`Deleted ${spotToDelete.properties.isSample ? 'Sample' : 'Spot'} "${spotToDelete.properties.name}"`, {
@@ -415,6 +414,7 @@ const useSpots = () => {
         type: 'undo',
       });
     }
+    return true;
   };
 
   // Takes back a Spot made ahead of content that never arrived. Unlike deleteSpot it says nothing and offers no
@@ -422,7 +422,7 @@ const useSpots = () => {
   // safe to hand back only because callers hold the screen meanwhile, so nothing else can have claimed it.
   const discardSpot = (spotToDiscard, spotNumberToRestore) => {
     console.log('Discarding unused Spot ID', spotToDiscard.properties.id, '...');
-    removeSpotAndReferences(spotToDiscard.properties.id);
+    dispatch(deletedSpot(spotToDiscard.properties.id));
     dispatch(updatedProjectPreference({key: 'starting_number_for_spot', value: spotNumberToRestore}));
     dispatch(clearedSelectedSpots());
   };
@@ -536,6 +536,22 @@ const useSpots = () => {
     return spotName;
   };
 
+  // Why a delete would change a read only Spot, or null if it wouldn't. A Spot's samples are deleted with it, and
+  // deleting a sample takes its stub off its parent, so any of them being read only blocks the delete - whether by its
+  // own dataset or by a Spot that locks it, such as the one holding the map it sits on.
+  const getReadOnlyDeleteMessage = (spotToDelete) => {
+    if (!isAnythingReadOnly) return null;
+    if (isSpotReadOnly(spotToDelete)) return 'It is read only.';
+    const readOnlySample = getRichSamples(spotToDelete, spots).find(isSpotReadOnly);
+    if (readOnlySample) return `Its Sample ${readOnlySample.properties.name} is read only.`;
+    const parentSpot = spotToDelete.properties.isSample && getSampleParent(spotToDelete, spots);
+    if (parentSpot && isSpotReadOnly(parentSpot)) {
+      return `The Spot it was taken from, ${parentSpot.properties.name}, is read only, and deleting the Sample would `
+        + 'change it.';
+    }
+    return null;
+  };
+
   // Why a Spot is read only, so the notebook can say more than which dataset to unlock. cause is:
   //   dataset      - the Spot sits in the read only dataset itself
   //   stratSection - another Spot on the same strat section does, which locks the section as a whole
@@ -564,9 +580,19 @@ const useSpots = () => {
 
   const getRecentSpots = () => {
     const activeSpotIds = Object.keys(getActiveSpotsObj());
-    return recentViews.reduce((acc, spotId) => {
+    return getRecentViewIds().reduce((acc, spotId) => {
       return activeSpotIds.includes(spotId.toString()) ? [...acc, spots[spotId.toString()]] : acc;
     }, []);
+  };
+
+  // The ids of the Spots viewed, most recent first. Users see a sample as part of its parent Spot, so opening a Sample
+  // Spot counts as viewing its parent too, placed right after it unless the parent itself was viewed more recently.
+  const getRecentViewIds = () => {
+    const parentsBySampleId = getParentsBySampleId(spots);
+    return [...new Set(recentViews.flatMap((spotId) => {
+      const parent = spots[spotId]?.properties.isSample && parentsBySampleId[spotId];
+      return parent ? [spotId, parent.properties.id] : [spotId];
+    }))];
   };
 
   // Find the rootSpot for a given image id.
@@ -635,25 +661,17 @@ const useSpots = () => {
     return Object.values(getActiveSpotsObj()).filter(spot => !isEmpty(spot.properties[key]));
   };
 
-  const getSpotsWithSamples = () => {
-    return Object.values(spots).filter(spot => !spot.properties?.isSample && !isEmpty(spot.properties.samples));
-  };
-
   // Get all active Spots that contain a strat section
   const getSpotsWithStratSection = () => {
     return Object.values(getActiveSpotsObj()).filter(spot => spot?.properties?.sed?.strat_section);
   };
 
-  const getSpotWithThisImageBasemap = (imageBasemapId) => {
+  // Any image, basemap or not
+  const getSpotWithThisImage = (imageId) => {
     return Object.values(getActiveSpotsObj()).find((spot) => {
-      const spotFound = spot.properties?.images?.find(image => image.id?.toString() === imageBasemapId?.toString());
+      const spotFound = spot.properties?.images?.find(image => image.id?.toString() === imageId?.toString());
       return spotFound ? spot : undefined;
     });
-  };
-
-  // Get the Spot that Contains a Specific Sample Given the ID of the Sample
-  const getSpotWithThisSample = (sampleId) => {
-    return getSpotsWithSamples().find(spot => spot?.properties?.samples?.find(sample => sample.id === sampleId));
   };
 
   // Get the Spot that Contains a Specific Strat Section Given the ID of the Strat Section
@@ -666,8 +684,12 @@ const useSpots = () => {
     return Object.values(getActiveSpotsObj()).filter(spot => !spot.properties?.isSample);
   };
 
+  // Select a Spot and open the map it is on, turning on its Dataset and that of the Spot holding the map if either is
+  // off (the Nesting page lists Spots from every Dataset). The map is read straight off the Spot holding it, found in
+  // every Dataset, because a Dataset turned on here is not active in the store until the next render.
   const handleSpotSelected = (spot) => {
     dispatch(setSelectedSpot(spot));
+    const spotsToShow = [spot];
 
     // Set correct map for type of selected Spot
     if (isOnGeoMap(spot)) {
@@ -682,7 +704,7 @@ const useSpots = () => {
       const spotWithImageBasemap = Object.values(spots).find(s => getImageBasemapsInSpot(s).some(isThisImageBasemap));
       if (stratSection) dispatch(clearedStratSection());
       if (spotWithImageBasemap) {
-        activateDatasetWithSpot(spotWithImageBasemap, 'image basemap');
+        spotsToShow.push(spotWithImageBasemap);
         dispatch(setCurrentImageBasemap(getImageBasemapsInSpot(spotWithImageBasemap).find(isThisImageBasemap)));
       }
       else dispatch(setCurrentImageBasemap(undefined));
@@ -693,10 +715,11 @@ const useSpots = () => {
         s => isSameId(s.properties?.sed?.strat_section?.strat_section_id, spot.properties.strat_section_id));
       if (currentImageBasemap) dispatch(setCurrentImageBasemap(undefined));
       if (spotWithStratSection) {
-        activateDatasetWithSpot(spotWithStratSection, 'strat section');
+        spotsToShow.push(spotWithStratSection);
         dispatch(setStratSection(spotWithStratSection.properties.sed.strat_section));
       }
     }
+    activateDatasetsWithSpots(spotsToShow);
   };
 
   // An image basemap or strat section is locked exactly when the Spot holding it is read only. Nothing new
@@ -724,7 +747,7 @@ const useSpots = () => {
   // in slice requires entire spots object to update in redux which breaks editing a feature on the map.
   const sortSpotsByRecentlyViewed = (spotsToSort) => {
     const spotsById = new Map(spotsToSort.map(spot => [spot.properties.id, spot]));
-    const recentIds = new Set(recentViews.filter(id => spotsById.has(id)));
+    const recentIds = new Set(getRecentViewIds().filter(id => spotsById.has(id)));
     return [...recentIds].map(id => spotsById.get(id)).concat(spotsToSort.filter(s => !recentIds.has(s.properties.id)));
   };
 
@@ -735,6 +758,7 @@ const useSpots = () => {
     copySpot,
     createRandomSpots,
     createSpot,
+    deleteSamplesSplitByDataset,
     deleteSpot,
     discardSpot,
     getActiveImageBasemaps,
@@ -746,6 +770,7 @@ const useSpots = () => {
     getAllSpotsOnStratSection,
     getMappableSpots,
     getNewSpotName,
+    getReadOnlyDeleteMessage,
     getReadOnlyReason,
     getRecentSpots,
     getRootSpot,
@@ -757,10 +782,8 @@ const useSpots = () => {
     getSpotsByIds,
     getSpotsInMapExtent,
     getSpotsWithKey,
-    getSpotsWithSamples,
     getSpotsWithStratSection,
-    getSpotWithThisImageBasemap,
-    getSpotWithThisSample,
+    getSpotWithThisImage,
     getSpotWithThisStratSection,
     getVisibleSpots,
     handleSpotSelected,

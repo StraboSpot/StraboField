@@ -22,14 +22,12 @@ bundle exec pod install
 # 1. env.json at project root (app runtime keys — bundled into the app, public keys only):
 {
   "mapbox_access_token": "Your Mapbox public access token",
-  "orcid_client_id": "Your ORCID public client id",
   "Error_reporting_DSN": "Optional Sentry DSN"
 }
 
 # 2. secrets.json at project root (build-time secrets — gitignored, read only by scripts/, never bundled):
 {
   "sentry_organization_auth_token": "Sentry org auth token (used by setup-sentry / upload-sourcemaps)",
-  "orcid_client_secret": "ORCID client secret",
   "android_keystore": "Android keystore password",
   "rockd_access_token": "Rockd access token"
 }
@@ -200,7 +198,7 @@ Hooks keep components presentational and logic reusable.
   - Directory structure managed by `src/services/files/directories.constants.js`
 
 **Data Model:**
-- **Projects** contain datasets, templates, tags, reports
+- **Projects** contain datasets, templates, tags, memos (stored as `project.reports`)
 - **Datasets** are collections of spots with feature types
 - **Spots** are observations with:
   - Geometry (Point, LineString, Polygon, GeometryCollection)
@@ -270,7 +268,7 @@ Form rendering in `/src/modules/form/` with custom field components.
 
 ## Code Style
 
-### ESLint Configuration (`.eslintrc.js`)
+### ESLint Configuration (`eslint.config.js`)
 
 **Key rules enforced:**
 - Single quotes for strings and JSX
@@ -389,13 +387,13 @@ Minimal test coverage currently. Tests in `__tests__/`:
 - React 19.2.3 + React Native 0.84.1
 - Redux Toolkit 2.12.0 + Redux Persist 6.0.0
 - React Navigation 7.x
-- Mapbox Maps (@rnmapbox/maps 10.3.1 for native, mapbox-gl 2.x for web)
+- Mapbox Maps (@rnmapbox/maps 10.3.1 for native, mapbox-gl 3.x for web)
 - Formik 2.4.9 - Form management
 - Turf.js 7.x - Geospatial calculations
 - RNFS - File system access
 - Sentry - Error tracking
 
-**Node version:** >=18 (specified in `package.json`)
+**Node version:** >=26.0.0 (specified in `package.json`)
 
 **Package manager:** Yarn 4.13.0
 

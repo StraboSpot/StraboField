@@ -1,14 +1,14 @@
 import {useDispatch} from 'react-redux';
 
 import alert from '../../../shared/ui/alert';
-import {setModalVisible} from '../../home/home.slice';
+import {setActiveModal} from '../../home/home.slice';
 import {MODAL_KEYS} from '../../page/pageKeys.constants';
 import {setIntersectedSpotsForTagging} from '../../spots/spots.slice';
 import useSpots from '../../spots/useSpots';
 import useMapFeaturesCalculated from '../features/useMapFeaturesCalculated';
 import useStereonet from '../useStereonet';
 
-// In a "selecting" mode, a finished draw lassos existing Spots for a report/stereonet/inspect/tag action
+// In a "selecting" mode, a finished draw lassos existing Spots for a memo/stereonet/inspect/tag action
 // instead of creating a new Spot.
 const useMapSelectionModes = ({mapRef, spotsNotSelected}) => {
   /* Data Hooks */
@@ -27,11 +27,11 @@ const useMapSelectionModes = ({mapRef, spotsNotSelected}) => {
     await getStereonet(selectedSpots);
   };
 
-  const selectReports = (feature) => {
+  const selectMemos = (feature) => {
     const selectedSpots = getLassoedSpots(spotsNotSelected, feature);
     if (selectedSpots.length > 0) {
       dispatch(setIntersectedSpotsForTagging(selectedSpots));
-      dispatch(setModalVisible({modal: MODAL_KEYS.OTHER.ADD_SPOTS_TO_REPORTS}));
+      dispatch(setActiveModal({modal: MODAL_KEYS.OTHER.ADD_SPOTS_TO_MEMOS}));
     }
     else {
       alert(
@@ -47,7 +47,7 @@ const useMapSelectionModes = ({mapRef, spotsNotSelected}) => {
     console.log('Selected Spots', selectedSpots);
     if (selectedSpots.length > 0) {
       dispatch(setIntersectedSpotsForTagging(selectedSpots));
-      dispatch(setModalVisible({modal: MODAL_KEYS.OTHER.INSPECT_SPOTS_RAW_DATA}));
+      dispatch(setActiveModal({modal: MODAL_KEYS.OTHER.INSPECT_SPOTS_RAW_DATA}));
     }
     else console.warn('No Spots selected.');
   };
@@ -62,7 +62,7 @@ const useMapSelectionModes = ({mapRef, spotsNotSelected}) => {
 
     if (selectedSpotsFiltered.length > 0) {
       dispatch(setIntersectedSpotsForTagging(selectedSpotsFiltered));
-      dispatch(setModalVisible({modal: MODAL_KEYS.OTHER.ADD_TAGS_TO_SPOTS}));
+      dispatch(setActiveModal({modal: MODAL_KEYS.OTHER.ADD_TAGS_TO_SPOTS}));
     }
     else if (selectedSpots.length > 0) {
       alert(
@@ -81,7 +81,7 @@ const useMapSelectionModes = ({mapRef, spotsNotSelected}) => {
   // Route a finished draw feature to the active selecting mode; returns true when a mode consumed it (false =
   // caller should create a Spot). Both draw paths are handled since web falls back to tap-to-place polygons.
   const applySelectingMode = async (feature, selectingMode) => {
-    if (selectingMode === 'report') selectReports(feature);
+    if (selectingMode === 'memo') selectMemos(feature);
     else if (selectingMode === 'stereonet') await getStereonetForFeature(feature);
     else if (selectingMode === 'selectSpots') selectSpotsForRawData(feature);
     else if (selectingMode === 'tag') selectSpotsForTagging(feature);

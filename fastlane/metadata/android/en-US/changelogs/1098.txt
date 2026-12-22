@@ -1,0 +1,6 @@
+StraboField 2.33.1
+
+• Fixed the app closing on launch on Android 11–14
+• Plus more fixes and improvements
+
+Thanks for using StraboSpot!

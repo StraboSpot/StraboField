@@ -24,6 +24,8 @@ const initialMapsState = {
   intervalDragSnapshot: null,
   intervalDragState: null,
   isDragIntervalMode: false,
+  // A Spot is being drawn or its geometry edited on the map; holds the OTA Update Ready prompt until it ends
+  isMapEditing: false,
   labelTypeOn: 'dipOrName',
   isMapExtentFilterActive: false,
   isScaleBarMetric: true,
@@ -31,6 +33,10 @@ const initialMapsState = {
   isShowSamplesOn: false,
   mapSymbols: [],
   selectedCustomMapToEdit: {},
+  snapping: {
+    isOn: false,
+    pixelTolerance: 15, // screen points within which a new or moved vertex snaps to a Spot
+  },
   spotsInMapExtentIds: [],
   stratSection: undefined,
   tagTypeForColor: undefined,
@@ -137,6 +143,9 @@ const mapsSlice = createSlice({
         }
       }
     },
+    setIsMapEditing(state, action) {
+      state.isMapEditing = action.payload;
+    },
     setIsMapExtentFilterActive(state, action) {
       state.isMapExtentFilterActive = action.payload;
     },
@@ -155,6 +164,9 @@ const mapsSlice = createSlice({
     setMapSymbols(state, action) {
       // console.log('Set Map Symbols', action.payload);
       state.mapSymbols = action.payload;
+    },
+    setSnapping(state, action) {
+      state.snapping = {...state.snapping, ...action.payload};
     },
     setSpotsInMapExtentIds(state, action) {
       state.spotsInMapExtentIds = action.payload;
@@ -214,12 +226,14 @@ export const {
   setGeometryTypesOff,
   setIntervalDragState,
   setIntervalDragTargetSlot,
+  setIsMapEditing,
   setIsMapExtentFilterActive,
   setIsScaleBarMetric,
   setIsShowOnly1stMeas,
   setIsShowSamplesOn,
   setLabelTypeOn,
   setMapSymbols,
+  setSnapping,
   setSpotsInMapExtentIds,
   setStratSection,
   setTagTypeForColor,

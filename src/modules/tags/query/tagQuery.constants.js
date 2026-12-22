@@ -1,3 +1,6 @@
+import {MAP_EXTENT_FILTER, MAP_EXTENT_FILTER_DEFINITION} from '../../../shared/ui/query/listQuery.constants';
+import {PAGE_KEYS} from '../../page/pageKeys.constants';
+
 // Groups of field names in priority order (most specific first).
 // When computing temporal age, the first group that has any selected values wins.
 export const TEMPORAL_FIELD_GROUPS = [
@@ -180,11 +183,25 @@ export const TAG_SORT_ORDER = {
   TEMPORAL: 'Temporal',
 };
 
-// Tag filters are multi-select and combine as an intersection; stored as an array of these keys (empty = all).
-export const TAG_FILTERS = {
-  MAP_EXTENT: 'MAP_EXTENT',
+// The one filter tags and geologic units offer
+const TAG_FILTERS = {
+  filterDefinitions: {[MAP_EXTENT_FILTER]: MAP_EXTENT_FILTER_DEFINITION},
+  filterGroups: [{filters: [MAP_EXTENT_FILTER]}],
 };
 
-export const TAG_FILTER_LABELS = {
-  [TAG_FILTERS.MAP_EXTENT]: 'In Current Map Extent',
+export const TAGS_QUERY = {
+  ...TAG_FILTERS,
+  defaultSort: TAG_SORT_ORDER.ALPHABETICAL,
+  filterTitle: 'Tag Filters',
+  pageKey: PAGE_KEYS.TAGS,
+  sortOptions: Object.values(TAG_SORT_ORDER).filter(order => order !== TAG_SORT_ORDER.TEMPORAL),
+};
+
+// Only geologic units can be put in temporal order, and that is how they are listed unless another order is chosen
+export const GEOLOGIC_UNITS_QUERY = {
+  ...TAG_FILTERS,
+  defaultSort: TAG_SORT_ORDER.TEMPORAL,
+  filterTitle: 'Geologic Unit Filters',
+  pageKey: PAGE_KEYS.GEOLOGIC_UNITS,
+  sortOptions: Object.values(TAG_SORT_ORDER),
 };

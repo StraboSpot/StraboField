@@ -12,6 +12,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
               let factory = appDelegate.reactNativeFactory else { return }
 
         window = UIWindow(windowScene: windowScene)
+        // expo-updates falls back to the app delegate's window when it swaps in the launched bundle's root view
+        appDelegate.window = window
 
         // Scenes don't receive launchOptions, so pass a cold-start URL through for Linking.getInitialURL()
         var launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
@@ -27,18 +29,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        guard let context = URLContexts.first else { return }
-
-        var options: [UIApplication.OpenURLOptionsKey: Any] = [
-            .openInPlace: context.options.openInPlace
-        ]
-        if let sourceApplication = context.options.sourceApplication {
-            options[.sourceApplication] = sourceApplication
-        }
-        if let annotation = context.options.annotation {
-            options[.annotation] = annotation
-        }
-
-        RCTLinkingManager.application(UIApplication.shared, open: context.url, options: options)
+        // RCTLinkingManager.application(_:open:options:) does nothing in a scene app
+        RCTLinkingManager.scene(scene, openURLContexts: URLContexts)
     }
 }

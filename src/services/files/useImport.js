@@ -2,7 +2,7 @@ import {subscribe, unzip} from 'react-native-zip-archive';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {APP_DIRECTORIES} from './directories.constants';
-import {clearLocalSaveNeeded} from '../../modules/connections/connections.slice';
+import {clearLocalSaveNeeded, setLocalSaveNeeded} from '../../modules/connections/connections.slice';
 import {
   addedStatusMessage,
   clearedStatusMessages,
@@ -12,11 +12,17 @@ import {
 } from '../../modules/home/home.slice';
 import {stripMapboxTokenFromCustomMaps} from '../../modules/maps/custom-maps/customMaps.helpers';
 import {addedCustomMapsFromBackup} from '../../modules/maps/maps.slice';
-import {addedMapsFromDevice} from '../../modules/maps/offline-maps/offlineMaps.slice';
-import {addedDatasets, addedProject, setActiveDatasets} from '../../modules/project/projects.slice';
+import {setOfflineMapsFromImport} from '../../modules/maps/offline-maps/offlineMaps.slice';
+import {mergePreparedPackage} from '../../modules/project/prepared/mergePreparedPackage';
+import {
+  addedDatasets,
+  addedProject,
+  addedProjectStateFromDevice,
+  setActiveDatasets,
+} from '../../modules/project/projects.slice';
 import {addedSpotsFromDevice} from '../../modules/spots/spots.slice';
 import {isEmpty} from '../../shared/helpers';
-import {persistor} from '../../store/ConfigureStore';
+import {persistor, store} from '../../store/ConfigureStore';
 import useResetState from '../../store/useResetState';
 import useDevice from '../device/useDevice';
 
@@ -49,7 +55,9 @@ const useImport = () => {
 
   /* Internal Functions */
 
-  const checkForMaps = async (dataFile, selectedProject, isExternal) => {
+  // Merging, the custom maps were merged with the rest of the project, and the offline maps are added to the ones
+  // on the device rather than replacing them
+  const checkForMaps = async (dataFile, selectedProject, isExternal, isMerge) => {
     let progress;
     fileCount = 0;
     neededTiles = 0;
@@ -60,14 +68,14 @@ const useImport = () => {
     dispatch(resetMapImportProgress());
     const {mapNamesDb, otherMapsDb} = dataFile;
     dispatch(addedStatusMessage('Checking for maps to import...'));
-    if (!isEmpty(otherMapsDb)) {
+    if (!isEmpty(otherMapsDb) && !isMerge) {
       dispatch(removedLastStatusMessage());
       dispatch(addedCustomMapsFromBackup(stripMapboxTokenFromCustomMaps(otherMapsDb)));
       dispatch(addedStatusMessage('Added custom maps.'));
     }
     else {
       dispatch(removedLastStatusMessage());
-      dispatch(addedStatusMessage('No custom maps to import.'));
+      if (!isMerge) dispatch(addedStatusMessage('No custom maps to import.'));
     }
     dispatch(addedStatusMessage('Checking for map tiles to import...'));
     if (!isEmpty(mapNamesDb)) {
@@ -78,7 +86,8 @@ const useImport = () => {
       dispatch(addedStatusMessage('Moving Maps...'));
       progress = await moveFiles(dataFile);
       console.log('fileCount', progress);
-      dispatch(addedMapsFromDevice({mapType: 'offlineMaps', maps: mapNamesDb}));
+      dispatch(setOfflineMapsFromImport(isMerge ? {...mapNamesDb, ...store.getState().offlineMap.offlineMaps}
+        : mapNamesDb));
       dispatch(removedLastStatusMessage());
       dispatch(addedStatusMessage('---------------------'));
       dispatch(addedStatusMessage(`Map tiles imported: ${progress?.fileCount || 0}`));
@@ -227,6 +236,8 @@ const useImport = () => {
     dispatch(addedSpotsFromDevice(spotsDb));
     dispatch(addedProject(projectDb.project || projectDb));
     dispatch(addedDatasets(projectDb.datasets));
+    // What still waits for an upload, and the dataset locks
+    dispatch(addedProjectStateFromDevice(projectDb));
     // Show the first dataset, but pick no target - the first one could be read only, and the target is
     // where new Spots are filed, so it stays the user's own choice from the Datasets page
     if (Object.values(projectDb.datasets).length > 0 && !isEmpty(Object.values(projectDb.datasets)[0])) {
@@ -270,6 +281,39 @@ const useImport = () => {
       dispatch(addedStatusMessage('Complete!'));
       return {project: loadedProject};
     }
+  };
+
+  // Adds a newer package of a prepared project, saved under Projects on Device, to the open copy of that project,
+  // keeping everything already in it (see mergePreparedPackage). Returns what was added.
+  const mergeProjectFromDevice = async (selectedProject) => {
+    dispatch(addedStatusMessage(`Adding ${selectedProject} to the open project...`));
+    const dataFile = await readDeviceJSONFile(selectedProject);
+    if (!dataFile) throw new Error('Project data file (data.json) not found in ' + selectedProject);
+    const {map, offlineMap, project: projectState, spot} = store.getState();
+    const packageProject = dataFile.projectDb?.project || dataFile.projectDb;
+    if (String(packageProject?.id) !== String(projectState.project?.id)) {
+      throw new Error('The package is for a different project than the one open, so it was not added to it.');
+    }
+    const merged = mergePreparedPackage({
+      customMaps: map.customMaps,
+      datasets: projectState.datasets,
+      offlineMaps: offlineMap.offlineMaps,
+      project: projectState.project,
+      spots: spot.spots,
+    }, {...dataFile, otherMapsDb: stripMapboxTokenFromCustomMaps(dataFile.otherMapsDb || {})});
+    dispatch(addedSpotsFromDevice(merged.spots));
+    dispatch(addedDatasets(merged.datasets));
+    dispatch(addedProject(merged.project));
+    dispatch(addedCustomMapsFromBackup(merged.customMaps));
+    // A load is not a local edit, but this is one the student has to save and upload
+    dispatch(setLocalSaveNeeded());
+    dispatch(removedLastStatusMessage());
+    dispatch(addedStatusMessage('Project data merged.'));
+    dispatch(addedStatusMessage('Importing image files...'));
+    await copyImages(selectedProject);
+    await checkForMaps(dataFile, selectedProject, false, true);
+    dispatch(addedStatusMessage('Complete!'));
+    return merged.counts;
   };
 
   const moveFiles = async (dataFile) => {
@@ -371,6 +415,7 @@ const useImport = () => {
   return {
     copyZipMapsToProject,
     loadProjectFromDevice,
+    mergeProjectFromDevice,
     moveFiles,
     unzipBackupFile,
     unzipFile,
