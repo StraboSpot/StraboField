@@ -26,6 +26,7 @@ const mockUpload = {
   classifyServerDatasets: jest.fn(),
   uploadDatasetDeletes: jest.fn(),
   uploadDatasetsByIds: jest.fn(),
+  uploadDeletions: jest.fn(),
   uploadProject: jest.fn(),
 };
 let mockStore;
@@ -125,6 +126,26 @@ describe('the project', () => {
     await sync(renderWithNothingToSend());
     expect(mockMergeServerProject).toHaveBeenCalled();
     expect(mockUpload.uploadProject).not.toHaveBeenCalled();
+  });
+
+  // A delete held by a conflict, or one that failed to go up, changes nothing that would send the project
+  it('sends the deletes waiting to be recorded, whether or not the project goes up', async () => {
+    await sync(renderWithNothingToSend());
+    expect(mockUpload.uploadDeletions).toHaveBeenCalled();
+  });
+
+  // The server keeps what an upload leaves out, so the project's reply would bring back what was deleted here. The
+  // datasets' uploads delete Spots, recorded once they are up.
+  it('records the deletes before the project goes up, and again once the datasets are up', async () => {
+    const calls = [];
+    mockUpload.uploadDeletions.mockImplementation(async () => calls.push('deletes'));
+    mockUpload.uploadProject.mockImplementation(async () => calls.push('project'));
+    mockUpload.uploadDatasetsByIds.mockImplementation(async () => {
+      calls.push('datasets');
+      return [];
+    });
+    await sync(renderHook());
+    expect(calls).toEqual(['deletes', 'project', 'datasets', 'deletes']);
   });
 
   // Never there, so there is nothing to merge with, and it goes up whole

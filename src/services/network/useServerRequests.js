@@ -13,6 +13,7 @@ import {
 } from './serverRequests.helpers';
 import {EXPERIMENTAL_PATHS, MACROSTRAT_PATHS, MICRO_PATHS, SAMPLES_PATHS, STRABO_APIS} from './urls.constants';
 import {userAgent} from './userAgent.constants';
+import {DELETION_TYPE} from '../../modules/project/projects.slice';
 import {MISSING_STRABO_USER_ID_MESSAGE} from '../../modules/samples/samples.constants';
 import {toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
@@ -58,7 +59,8 @@ const useServerRequests = () => {
   const deleteDataset = (datasetId, deletedTimestamp) => deleteRequest(
     `${baseUrl}/dataset/${datasetId}?modified_timestamp=${deletedTimestamp}`, basicAuth());
 
-  // Records no deletion, so a copy of the Spot sent later brings it back, however old (server sync test 14). Accepts a
+  // Records no deletion, so a copy of the Spot sent later brings it back, however old (server sync test 14), unless the
+  // delete is recorded through recordProjectDeletions too (test 32), which only /datasetspots honors so far. Accepts a
   // Spot the server never had, which DELETE /feature doesn't. Takes {spotId, project, datasets}, and sets the
   // project's and datasets' timestamps to the ones sent.
   const deleteDatasetSpot = body => postRequest(`${baseUrl}/projectdatasetdeletespot`, body, basicAuth());
@@ -166,6 +168,13 @@ const useServerRequests = () => {
 
   const getMyProjects = () => getRequest(`${baseUrl}/myProjects`, basicAuth());
 
+  // The kinds of delete the server records (DELETION_TYPE), which grew over time: a server answers 400 to one it
+  // doesn't know. One from before it named them records memos, tags and Spots taken out of tags.
+  const getProjectDeletionTypes = async (projectId) => {
+    const res = await getRequest(`${baseUrl}/projectDeletions/${projectId}`, basicAuth());
+    return res?.types ?? [DELETION_TYPE.MEMO, DELETION_TYPE.TAG, DELETION_TYPE.TAG_SPOT];
+  };
+
   const getProfile = encodedLogin => getRequest(`${baseUrl}/profile`, basicAuth(encodedLogin));
 
   const getProfileImage = async (encodedLogin) => {
@@ -208,6 +217,13 @@ const useServerRequests = () => {
   // Sets the Spot, both datasets and the project to the timestamp sent. A Spot the server never had is a 404.
   const moveSpotToDataset = (spotId, datasetId, modifiedTimestamp) => postRequest(`${baseUrl}/moveSpotToDataset`,
     {dataset_id: datasetId, modified_timestamp: modifiedTimestamp, spot_id: spotId}, basicAuth());
+
+  // Records the deletes sent, so a later upload carrying an older copy of one leaves it out, and forgets the restored
+  // ones' deletes, which it does first. Tags, memos and templates are taken out of the project at once. A Spot is not:
+  // it is deleted through deleteDatasetSpot. At most 1000 items. Answers {recorded, refused: [{id, reason, type}],
+  // removed, restored}. Takes {deletions: [{deleted_at, id, type}], restored: [{id, type}]}.
+  const recordProjectDeletions = (projectId, body) =>
+    postRequest(`${baseUrl}/projectDeletions/${projectId}`, body, basicAuth());
 
   const registerUser = (newAccountInfo) => {
     const registerUrl = baseUrl.slice(0, baseUrl.lastIndexOf('/'));
@@ -319,6 +335,7 @@ const useServerRequests = () => {
     getProfileImage,
     getProfileImageURL,
     getProject,
+    getProjectDeletionTypes,
     getProjectImages,
     getSignedInWebUrl,
     getStraboSample,
@@ -329,6 +346,7 @@ const useServerRequests = () => {
     postCheckinImageToRockd,
     postCheckinToRockd,
     postPreparedProjectInstalled,
+    recordProjectDeletions,
     registerUser,
     testCustomMapUrl,
     updateCheckinInRockd,

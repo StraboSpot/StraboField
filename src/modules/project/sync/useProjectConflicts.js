@@ -10,7 +10,7 @@ import {
 import {getNewUUID} from '../../../shared/helpers';
 import {store} from '../../../store/ConfigureStore';
 import {setConflictedProjectParts} from '../../connections/connections.slice';
-import {updatedProject} from '../projects.slice';
+import {recordedProjectFieldChange, updatedProject} from '../projects.slice';
 
 // Added to the name of this device's copy when both are kept
 const COPY_SUFFIX = ' (copy)';
@@ -37,11 +37,15 @@ const useProjectConflicts = () => {
   /* Internal Functions */
 
   // Saves the part's field as chooseValue leaves the project, and takes the part off the conflicts. The field is saved
-  // as a new copy, so it counts as a change even when its value is this device's already.
+  // as a new copy, so it counts as a change even when its value is this device's already. What the choice deletes or
+  // puts back is recorded from the server's value too, as the server deleted what it lacks and keeps it out until it
+  // forgets the delete.
   const saveChoice = (part, chooseValue) => {
     const {connections, project: {project}} = store.getState();
     const field = PROJECT_PART_FIELDS[part.type];
     const value = chooseValue(project)[field];
+    dispatch(recordedProjectFieldChange(
+      {field: field, valueAfter: value, valueBefore: setPartValue(project, part, part.server)[field]}));
     dispatch(updatedProject({field: field, value: Array.isArray(value) ? [...value] : {...value}}));
     dispatch(setConflictedProjectParts(connections.conflictedProjectParts.filter(other => !isSamePart(other, part))));
   };

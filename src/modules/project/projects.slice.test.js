@@ -15,6 +15,7 @@ import projectSliceReducer, {
   PROJECT_STATE_RESTORED_ON_OPEN,
   recordedNewSpots,
   removedDatasetDeleteUploaded,
+  removedDeletionsUploaded,
   removedExpectedServerSpotTimestamps,
   removedSpotChangeUploaded,
   restoredSpotReferences,
@@ -159,7 +160,7 @@ describe('Spot deletes and moves waiting to upload', () => {
 
   it('keeps a deleted Spot with the dataset it was in', () => {
     const {deletedSpotsToUpload} = reduce(getDatasetsState(), deletedSpot(spotId));
-    expect(deletedSpotsToUpload).toEqual([{datasetId: 12, spotId: spotId}]);
+    expect(deletedSpotsToUpload).toEqual([{datasetId: 12, deletedTimestamp: expect.any(Number), spotId: spotId}]);
   });
 
   it('drops the delete when the delete is undone', () => {
@@ -230,6 +231,129 @@ describe('Spot deletes and moves waiting to upload', () => {
     expect(deleteSent.expectedServerTimestamps.spots).toEqual({[otherSpotId]: 5});
     const spotSent = reduce(state, removedExpectedServerSpotTimestamps([otherSpotId]));
     expect(spotSent.expectedServerTimestamps.spots).toEqual({[spotId]: 5});
+  });
+});
+
+// The server keeps what an upload leaves out, so each delete made here is recorded for it, and each undone, forgotten
+describe('deletes for the server to record', () => {
+  const withSpotsReducer = propagateModifiedTimestamps(
+    combineReducers({project: projectSliceReducer, spot: spotSliceReducer}));
+  const spots = [spotId, otherSpotId].reduce(
+    (acc, id) => ({...acc, [id]: {properties: {id: id}, type: 'Feature'}}), {});
+  const reduce = (state, action) => withSpotsReducer(
+    {project: {...initialState, ...state}, spot: {recentViews: [], selectedSpot: {}, spots: spots}}, action).project;
+  const tag = {id: 't1', spots: [spotId, otherSpotId]};
+  const withTag = () => ({...getDatasetsState(), project: {modified_timestamp: 1, tags: [tag]}});
+
+  it.each([
+    ['memo', 'reports', [{id: 'm1'}], 'report'],
+    ['tag', 'tags', [{id: 't1'}], 'tag'],
+    ['template', 'templates', {planar: {templates: [{id: 'p1'}]}}, 'template'],
+  ])('records a %s deleted here', (_, field, value, type) => {
+    const state = {project: {[field]: value}};
+    const {deletionsToUpload} = projectReducer(state,
+      updatedProject({field: field, value: field === 'templates' ? {} : []}));
+    expect(deletionsToUpload).toEqual([{deleted_at: expect.any(Number), id: type === 'template' ? 'p1' : value[0].id,
+      type: type}]);
+  });
+
+  it('records a template deleted from its page', () => {
+    const state = {project: {templates: {planar: {templates: [{id: 'p1'}, {id: 'p2'}]}}}};
+    const {deletionsToUpload} = projectReducer(state, deletedTemplate({key: 'planar', template: {id: 'p1'}}));
+    expect(deletionsToUpload).toEqual([{deleted_at: expect.any(Number), id: 'p1', type: 'template'}]);
+  });
+
+  it('records a Spot taken out of a tag, and forgets it when the Spot is put back', () => {
+    const removed = projectReducer(withTag(), updatedProject({field: 'tags', value: [{...tag, spots: [spotId]}]}));
+    expect(removed.deletionsToUpload).toEqual(
+      [{deleted_at: expect.any(Number), id: `t1/${otherSpotId}`, type: 'tag_spot'}]);
+    const putBack = projectReducer(removed, addedSpotToTags({spotId: otherSpotId, tagIds: ['t1']}));
+    expect(putBack.deletionsToUpload).toEqual([]);
+    expect(putBack.restoredDeletionsToUpload).toEqual([{id: `t1/${otherSpotId}`, type: 'tag_spot'}]);
+  });
+
+  // Recorded for the server only once it has deleted the Spot, at the time it was deleted here
+  it('records a Spot deleted here once its delete is sent, and takes it out of its tags', () => {
+    const deleted = reduce(withTag(), deletedSpot(spotId));
+    const [deletedSpotChange] = deleted.deletedSpotsToUpload;
+    expect(deleted.deletionsToUpload).toEqual(
+      [{deleted_at: deletedSpotChange.deletedTimestamp, id: `t1/${spotId}`, type: 'tag_spot'}]);
+    const sent = reduce(deleted, removedSpotChangeUploaded({...deletedSpotChange, isDelete: true}));
+    expect(sent.deletionsToUpload).toEqual([...deleted.deletionsToUpload,
+      {deleted_at: deletedSpotChange.deletedTimestamp, id: spotId, type: 'spot'}]);
+  });
+
+  it('records nothing for the server when a Spot delete is undone before it is sent', () => {
+    const deleted = reduce(withTag(), deletedSpot(spotId));
+    const undone = reduce(deleted, restoredSpotReferences({datasets: withTag().datasets, tags: [tag]}));
+    expect(undone.deletionsToUpload).toEqual([]);
+    expect(undone.restoredDeletionsToUpload).toEqual([{id: `t1/${spotId}`, type: 'tag_spot'}]);
+  });
+
+  // The server deleted it, so it goes up again as a Spot the server doesn't have
+  it('has the server forget a Spot delete already sent when it is undone', () => {
+    const deleted = reduce(withTag(), deletedSpot(spotId));
+    const sent = reduce(deleted, removedSpotChangeUploaded({...deleted.deletedSpotsToUpload[0], isDelete: true}));
+    const undone = reduce(sent, restoredSpotReferences({datasets: withTag().datasets}));
+    expect(undone.deletionsToUpload).toEqual([{deleted_at: expect.any(Number), id: `t1/${spotId}`, type: 'tag_spot'}]);
+    expect(undone.restoredDeletionsToUpload).toEqual([{id: String(spotId), type: 'spot'}]);
+    expect(undone.expectedServerTimestamps.spots[spotId]).toBeNull();
+  });
+
+  // Undone while its delete was going up, the server has deleted it, and recording that would keep it out for good
+  it('sends a Spot again whose delete was undone while it went up, rather than recording the delete', () => {
+    const deleted = reduce(withTag(), deletedSpot(spotId));
+    const [deletedSpotChange] = deleted.deletedSpotsToUpload;
+    const undone = reduce(deleted, restoredSpotReferences({datasets: withTag().datasets}));
+    const sent = reduce(undone, removedSpotChangeUploaded({...deletedSpotChange, isDelete: true}));
+    expect(sent.deletionsToUpload.filter(deletion => deletion.type === 'spot')).toEqual([]);
+    expect(sent.restoredDeletionsToUpload).toContainEqual({id: spotId, type: 'spot'});
+    expect(sent.expectedServerTimestamps.spots[spotId]).toBeNull();
+  });
+
+  // Undoing a Spot's delete puts the tags back as they were then, a tag deleted since among them
+  it('has the server forget the delete of a tag an undone Spot delete brings back', () => {
+    const deleted = reduce(withTag(), deletedSpot(spotId));
+    const tagDeleted = reduce(deleted, updatedProject({field: 'tags', value: []}));
+    expect(tagDeleted.deletionsToUpload).toContainEqual({deleted_at: expect.any(Number), id: 't1', type: 'tag'});
+    const undone = reduce(tagDeleted, restoredSpotReferences({datasets: withTag().datasets, tags: [tag]}));
+    expect(undone.deletionsToUpload.filter(deletion => deletion.type === 'tag')).toEqual([]);
+    expect(undone.restoredDeletionsToUpload).toContainEqual({id: 't1', type: 'tag'});
+  });
+
+  // The server can't record a delete with no id, and refuses the whole request over one
+  it('records nothing for an older template with no id', () => {
+    const state = {project: {templates: {planar: {templates: [{name: 'Old'}, {id: 'p2'}]}}}};
+    const {deletionsToUpload} = projectReducer(state, deletedTemplate({key: 'planar', template: {name: 'Old'}}));
+    expect(deletionsToUpload).toEqual([]);
+  });
+
+  // A delete made again while the first went up has a later time, and still has to go up
+  it('drops only the deletes and restores sent', () => {
+    const deletion = {deleted_at: 5, id: 't1', type: 'tag'};
+    const state = {deletionsToUpload: [deletion, {deleted_at: 5, id: 'm1', type: 'report'}],
+      restoredDeletionsToUpload: [{id: 't2/1', type: 'tag_spot'}]};
+    const sent = projectReducer(state, removedDeletionsUploaded({deletions: [{...deletion, deleted_at: 4}],
+      restored: [{id: 't2/1', type: 'tag_spot'}]}));
+    expect(sent.deletionsToUpload).toEqual(state.deletionsToUpload);
+    expect(sent.restoredDeletionsToUpload).toEqual([]);
+    expect(projectReducer(state, removedDeletionsUploaded({deletions: [deletion]})).deletionsToUpload).toEqual(
+      [{deleted_at: 5, id: 'm1', type: 'report'}]);
+  });
+
+  // The server has nothing of the project to delete from
+  it('drops every delete and restore when the project goes up whole', () => {
+    const state = {deletionsToUpload: [{deleted_at: 5, id: 't1', type: 'tag'}],
+      restoredDeletionsToUpload: [{id: 't2/1', type: 'tag_spot'}]};
+    const {deletionsToUpload, restoredDeletionsToUpload} = projectReducer(state, preparedWholeProjectUpload());
+    expect(deletionsToUpload).toEqual([]);
+    expect(restoredDeletionsToUpload).toEqual([]);
+  });
+
+  // A copy from the server is no change made here
+  it('records nothing for a project from the server', () => {
+    const {deletionsToUpload} = projectReducer(withTag(), addedProjectFromServer({id: 1, tags: []}));
+    expect(deletionsToUpload).toEqual([]);
   });
 });
 

@@ -21,9 +21,11 @@ import projectReducer, {
   addedSampleSpotIdToUpload,
   addedProjectFromServer,
   deletedDataset,
+  deletedTemplate,
   mergedDatasetFromServer,
   movedSpotIdBetweenDatasets,
   recordedNewSpots,
+  removedDeletionsUploaded,
   setReadOnlyDatasetsIds,
   updatedProject,
 } from '../../modules/project/projects.slice';
@@ -42,7 +44,9 @@ const mockServer = {
   deleteDatasetSpot: jest.fn(),
   getDatasets: jest.fn(),
   getDatasetSpots: jest.fn(),
+  getProjectDeletionTypes: jest.fn(),
   moveSpotToDataset: jest.fn(),
+  recordProjectDeletions: jest.fn(),
   updateDataset: jest.fn(),
   updateProject: jest.fn(),
   updateProjectDatasetsSpots: jest.fn(),
@@ -115,6 +119,8 @@ beforeEach(() => {
   mockServer.moveSpotToDataset.mockResolvedValue({});
   mockServer.updateProjectDatasetsSpots.mockResolvedValue({});
   mockServer.updateProject.mockResolvedValue({});
+  mockServer.getProjectDeletionTypes.mockResolvedValue(['report', 'tag', 'tag_spot', 'spot', 'template']);
+  mockServer.recordProjectDeletions.mockResolvedValue({recorded: 1, refused: [], removed: 1, restored: 0});
   serverHas(SYNCED_TIMESTAMPS);
   serverSpotsAre([makeSpot(1, 9)]);
 });
@@ -759,6 +765,101 @@ describe('sending the project', () => {
   });
 });
 
+// The server keeps every tag, memo and template an upload leaves out, so the project's reply would bring them back
+describe('recording deletes', () => {
+  const tag = {id: 't1', name: 'Unit', spots: [1]};
+
+  // With the field given already synced, so nothing waits to be recorded
+  const renderWith = (field, value) => {
+    const rendered = renderHook();
+    rendered.store.dispatch(updatedProject({field: field, value: value}));
+    rendered.store.dispatch(removedDeletionsUploaded(
+      {restored: rendered.store.getState().project.restoredDeletionsToUpload}));
+    return rendered;
+  };
+  const renderWithTag = () => renderWith('tags', [tag]);
+  const renderWithTemplate = () => renderWith('templates', {planar: {templates: [{id: 'p1', name: 'Bedding'}]}});
+
+  // Resolves whatever happens, so the rest of the sync goes on
+  const uploadDeletions = async (getHook) => {
+    await ReactTestRenderer.act(async () => {
+      await getHook().uploadDeletions();
+    });
+  };
+
+  it('records a tag deleted here', async () => {
+    const {getHook, store} = renderWithTag();
+    store.dispatch(updatedProject({field: 'tags', value: []}));
+    await uploadDeletions(getHook);
+    expect(mockServer.recordProjectDeletions).toHaveBeenCalledWith(1,
+      {deletions: [{deleted_at: expect.any(Number), id: 't1', type: 'tag'}], restored: []});
+    expect(store.getState().project.deletionsToUpload).toEqual([]);
+  });
+
+  it('records a Spot taken out of a tag, and forgets the delete when it is put back', async () => {
+    const {getHook, store} = renderWithTag();
+    store.dispatch(updatedProject({field: 'tags', value: [{...tag, spots: []}]}));
+    expect(store.getState().project.deletionsToUpload).toEqual(
+      [{deleted_at: expect.any(Number), id: 't1/1', type: 'tag_spot'}]);
+    store.dispatch(updatedProject({field: 'tags', value: [tag]}));
+    await uploadDeletions(getHook);
+    expect(mockServer.recordProjectDeletions).toHaveBeenCalledWith(1,
+      {deletions: [], restored: [{id: 't1/1', type: 'tag_spot'}]});
+  });
+
+  // Until the user chooses, the tag goes up with the server's value, and choosing that puts it back here. With nothing
+  // else to send, the server isn't asked anything.
+  it('holds the delete of a tag in conflict', async () => {
+    const {getHook, store} = renderWithTag();
+    store.dispatch(updatedProject({field: 'tags', value: []}));
+    store.dispatch(setConflictedProjectParts([{id: 't1', server: tag, type: PROJECT_PART.TAG}]));
+    await uploadDeletions(getHook);
+    expect(mockServer.getProjectDeletionTypes).not.toHaveBeenCalled();
+    expect(mockServer.recordProjectDeletions).not.toHaveBeenCalled();
+    expect(store.getState().project.deletionsToUpload).toHaveLength(1);
+  });
+
+  // A server answers 400 to a kind it doesn't record. The reply brings the item back, and a delete kept for a server
+  // that records it later would take it from a user who has gone back to it since.
+  it('lets go of the kinds of delete the server doesn\'t record, sending the rest', async () => {
+    mockServer.getProjectDeletionTypes.mockResolvedValue(['report', 'tag', 'tag_spot']);
+    const {getHook, store} = renderWithTemplate();
+    store.dispatch(deletedTemplate({key: 'planar', template: {id: 'p1'}}));
+    store.dispatch(updatedProject({field: 'reports', value: [{id: 'm1'}]}));
+    await uploadDeletions(getHook);
+    expect(mockServer.recordProjectDeletions).toHaveBeenCalledWith(1,
+      {deletions: [], restored: [{id: 'm1', type: 'report'}]});
+    expect(store.getState().project.deletionsToUpload).toEqual([]);
+  });
+
+  // They go with the next sync, and the rest of this one goes on
+  it('keeps the deletes when recording them fails', async () => {
+    mockServer.recordProjectDeletions.mockRejectedValue(Error('Network timeout'));
+    const {getHook, store} = renderWithTag();
+    store.dispatch(updatedProject({field: 'tags', value: []}));
+    await uploadDeletions(getHook);
+    expect(store.getState().project.deletionsToUpload).toHaveLength(1);
+  });
+
+  // Sent again, it would only be refused again
+  it('lets go of a delete the server refuses', async () => {
+    mockServer.recordProjectDeletions.mockResolvedValue({recorded: 0, refused: [
+      {id: 'p1', reason: 'Only the project\'s owner can delete a template.', type: 'template'}], removed: 0});
+    const {getHook, store} = renderWithTemplate();
+    store.dispatch(deletedTemplate({key: 'planar', template: {id: 'p1'}}));
+    await uploadDeletions(getHook);
+    expect(store.getState().project.deletionsToUpload).toEqual([]);
+  });
+
+  it('keeps the deletes when the server answers with an error', async () => {
+    mockServer.recordProjectDeletions.mockResolvedValue({Error: 'No deletions sent.'});
+    const {getHook, store} = renderWithTag();
+    store.dispatch(updatedProject({field: 'tags', value: []}));
+    await uploadDeletions(getHook);
+    expect(store.getState().project.deletionsToUpload).toHaveLength(1);
+  });
+});
+
 const openOtherProject = store => (
   store.dispatch(addedProjectFromServer({description: {project_name: 'Other'}, id: 2, modified_timestamp: 1}))
 );
@@ -846,13 +947,31 @@ describe('sending Spots', () => {
   it('sends a Spot deleted here as a delete, once', async () => {
     const {getHook, store} = renderHook();
     store.dispatch(deletedSpot(1));
-    expect(store.getState().project.deletedSpotsToUpload).toEqual([{datasetId: 12, spotId: 1}]);
+    expect(store.getState().project.deletedSpotsToUpload).toEqual(
+      [{datasetId: 12, deletedTimestamp: expect.any(Number), spotId: 1}]);
     await uploadDataset12(getHook);
     const [sentDelete] = mockServer.deleteDatasetSpot.mock.calls[0];
     expect(sentDelete.spotId).toBe(1);
     expect(sentDelete.datasets.map(dataset => dataset.id)).toEqual([12]);
     expect(sentDelete.project.id).toBe(1);
     expect(store.getState().project.deletedSpotsToUpload).toEqual([]);
+  });
+
+  // The delete itself records nothing, so an older copy sent later would bring the Spot back
+  it('records the delete of a Spot once the Spot is deleted on the server, with when it was deleted here', async () => {
+    const {getHook, store} = renderHook();
+    store.dispatch(deletedSpot(1));
+    const [{deletedTimestamp}] = store.getState().project.deletedSpotsToUpload;
+    expect(store.getState().project.deletionsToUpload).toEqual([]);
+    await uploadDataset12(getHook);
+    expect(store.getState().project.deletionsToUpload).toEqual(
+      [{deleted_at: deletedTimestamp, id: 1, type: 'spot'}]);
+    await ReactTestRenderer.act(async () => {
+      await getHook().uploadDeletions();
+    });
+    expect(mockServer.recordProjectDeletions).toHaveBeenCalledWith(1,
+      {deletions: [{deleted_at: deletedTimestamp, id: 1, type: 'spot'}], restored: []});
+    expect(store.getState().project.deletionsToUpload).toEqual([]);
   });
 
   // Sent under its new dataset while the server has it in the old one, a Spot would end up in both

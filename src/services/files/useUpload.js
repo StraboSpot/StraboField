@@ -1,8 +1,9 @@
 import {useState} from 'react';
 
+import * as Sentry from '@sentry/react-native';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {getPartValue, setPartValues} from './projectMerge.helpers';
+import {getPartValue, PROJECT_PART, setPartValues} from './projectMerge.helpers';
 import {
   classifyDatasetChange,
   DATASET_STATUS,
@@ -28,10 +29,13 @@ import {closeMapsHeldBySpots, deleteDatasetWithSamples} from '../../modules/proj
 import {
   addedDataset,
   addedProjectFromServer,
+  DELETION_TYPE,
   deletedSpotIdFromDataset,
+  getTagIdOfTagSpotDeletionId,
   mergedDatasetFromServer,
   normalizeProject,
   removedDatasetDeleteUploaded,
+  removedDeletionsUploaded,
   removedExpectedServerSpotTimestamps,
   removedSampleSpotIdsToUpload,
   removedSpotChangeUploaded,
@@ -54,6 +58,25 @@ const isSpotNotFoundError = err => /^Spot \S+ not found/.test(toError(err).messa
 // A Spot in conflict waits for the user to choose which copy to keep, so neither its change nor its move nor its
 // delete goes up until then
 const isSpotChangeHeld = spotId => isSpotInConflict(store.getState().connections, spotId);
+
+// The most items the server takes in one request to record deletes
+const MAX_DELETIONS_PER_REQUEST = 1000;
+
+// The part of the project a delete is of (a PROJECT_PART), by DELETION_TYPE. A Spot taken out of a tag is part of the tag.
+const DELETION_PART_TYPES = {
+  [DELETION_TYPE.MEMO]: PROJECT_PART.MEMO,
+  [DELETION_TYPE.TAG]: PROJECT_PART.TAG,
+  [DELETION_TYPE.TAG_SPOT]: PROJECT_PART.TAG,
+  [DELETION_TYPE.TEMPLATE]: PROJECT_PART.TEMPLATE,
+};
+
+// A delete of a part of the project in conflict waits for the user to choose, as the part goes up with the server's
+// value until then, and choosing the server's copy puts the item back
+const isDeletionHeld = (deletion, conflictedProjectParts) => {
+  const partType = DELETION_PART_TYPES[deletion.type];
+  const itemId = deletion.type === DELETION_TYPE.TAG_SPOT ? getTagIdOfTagSpotDeletionId(deletion.id) : deletion.id;
+  return conflictedProjectParts.some(part => part.type === partType && isSameId(part.id, itemId));
+};
 
 // A dataset as the server takes it: its Spot ids go up as the Spots themselves. images is no longer written, but
 // datasets stored before then still carry it.
@@ -81,7 +104,9 @@ const useUpload = () => {
     deleteDatasetSpot,
     getDatasets,
     getDatasetSpots,
+    getProjectDeletionTypes,
     moveSpotToDataset,
+    recordProjectDeletions,
     updateDataset,
     updateProfile,
     updateProject,
@@ -489,6 +514,7 @@ const useUpload = () => {
           + ' Check that this device\'s date and time are right, then try again.');
       }
       dispatch(clearConflictedDatasetId(datasetId));
+      await uploadDeletions();
       await uploadProject();
     }
     finally {
@@ -524,6 +550,50 @@ const useUpload = () => {
   const uploadDatasetsByIds = (datasetIds, spotOptions) => {
     const liveDatasets = store.getState().project.datasets;
     return uploadDatasetsSequentially(datasetIds.map(id => liveDatasets[id]).filter(Boolean), spotOptions);
+  };
+
+  // The deletes made here and those undone, for the server to record. Called before the project goes up, as the server
+  // keeps what an upload leaves out, so the reply would bring back what was deleted here, and again once the datasets
+  // are up, for the Spots their uploads deleted. A delete of a part of the project in conflict waits. One of a kind the
+  // server doesn't record is let go: the project's reply brings the item back, and a delete kept for a server that
+  // records it later would take the item from a user who has since gone back to it. One the server refuses, as a
+  // template deleted by someone other than the project's owner, is let go too, as it would only be refused again. Any
+  // other failure leaves them all to go with the next sync, without holding up the rest of this one.
+  const uploadDeletions = async () => {
+    const {connections, project: {deletionsToUpload, project, restoredDeletionsToUpload}} = store.getState();
+    const projectId = project?.id;
+    const hasAnyToSend = !isEmpty(restoredDeletionsToUpload)
+      || deletionsToUpload.some(deletion => !isDeletionHeld(deletion, connections.conflictedProjectParts));
+    if (!projectId || !hasAnyToSend) return;
+    try {
+      const types = await getProjectDeletionTypes(projectId);
+      if (!isProjectStillOpen(projectId)) return;
+      const isNotRecordedType = item => !types.includes(item.type);
+      const live = store.getState().project;
+      dispatch(removedDeletionsUploaded({deletions: live.deletionsToUpload.filter(isNotRecordedType),
+        restored: live.restoredDeletionsToUpload.filter(isNotRecordedType)}));
+      while (isProjectStillOpen(projectId)) {
+        const {connections: {conflictedProjectParts}, project: projectState} = store.getState();
+        const restored = projectState.restoredDeletionsToUpload.slice(0, MAX_DELETIONS_PER_REQUEST);
+        const deletions = projectState.deletionsToUpload
+          .filter(deletion => !isDeletionHeld(deletion, conflictedProjectParts))
+          .slice(0, MAX_DELETIONS_PER_REQUEST - restored.length);
+        if (isEmpty(deletions) && isEmpty(restored)) return;
+        const res = await recordProjectDeletions(projectId, {deletions: deletions, restored: restored});
+        // A 400 answers with what was wrong rather than failing
+        if (res?.Error) {
+          Sentry.captureMessage(`ERROR recording deletes: ${res.Error}`);
+          return;
+        }
+        if (!isEmpty(res?.refused)) console.log('The server refused to record these deletes:', res.refused);
+        if (!isProjectStillOpen(projectId)) return;
+        dispatch(removedDeletionsUploaded({deletions: deletions, restored: restored}));
+      }
+    }
+    catch (err) {
+      // Not on the server yet, as when it goes up whole, a server that records no deletes, or a lost connection
+      console.log('The deletes made here were not recorded on the server, so they go with the next sync.', err);
+    }
   };
 
   const uploadFromWeb = async (imageId, imageFile) => {
@@ -606,6 +676,7 @@ const useUpload = () => {
     startManualSync,
     uploadDatasetDeletes,
     uploadDatasetsByIds,
+    uploadDeletions,
     uploadFromWeb,
     uploadProfile,
     uploadProject,

@@ -1,0 +1,41 @@
+{
+  "ranAt": "2026-12-22T16:24:30.330Z",
+  "testsRun": [
+    "32",
+    "34"
+  ],
+  "results": {
+    "32": {
+      "result": {
+        "record": {
+          "status": 200,
+          "body": "{\"recorded\":3,\"restored\":0,\"removed\":1,\"refused\":[],\"marked\":0}"
+        },
+        "tagGoneAfterRecord": true,
+        "olderCopyCameBack": {
+          "datasetspots": false,
+          "projectdatasetsspots": true,
+          "tagThroughProject": false
+        }
+      },
+      "title": "Deletes recorded through /projectDeletions, then older copies sent again"
+    },
+    "34": {
+      "result": {
+        "record": {
+          "status": 200,
+          "body": "{\"recorded\":2,\"restored\":0,\"removed\":2,\"refused\":[],\"marked\":0}"
+        },
+        "goneAfterRecord": {
+          "memo": true,
+          "template": true
+        },
+        "cameBackWhenSentAgain": {
+          "memo": false,
+          "template": false
+        }
+      },
+      "title": "A memo and a template recorded as deleted through /projectDeletions, then sent again"
+    }
+  }
+}

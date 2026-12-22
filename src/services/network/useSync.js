@@ -36,6 +36,7 @@ const useSync = () => {
     startManualSync,
     uploadDatasetDeletes,
     uploadDatasetsByIds,
+    uploadDeletions,
     uploadProject,
   } = useUpload();
   const {initializeImageUpload} = useUploadImages();
@@ -108,6 +109,9 @@ const useSync = () => {
     // project's timestamp. uploadProject records what the server then has as the new base.
     const shouldPushProject = store.getState().connections.isProjectSyncNeeded || isProjectSendNeeded
       || pushableIds.length > 0;
+    // Recorded before the project goes up, or its reply brings back what was deleted here. They go whether or not it
+    // does: one held by a conflict, or one that failed to go up, changes nothing that would send it.
+    await uploadDeletions();
     // Each upload records its base or clears its sync-needed flag on success. A failed project upload ends the sync.
     if (shouldPushProject) {
       await uploadProject();
@@ -115,6 +119,8 @@ const useSync = () => {
     }
     const spotChangeSentIds = pushableIds.length
       ? await uploadDatasetsByIds(pushableIds, {sampleSpotIds: unsentSamples.spotIds}) : [];
+    // The Spots the datasets' uploads deleted
+    if (pushableIds.length) await uploadDeletions();
     // Turned down, as the server's copy changed since it was checked, or edited again while it went up
     const unsentIds = selectPendingUploadDatasetIds(store.getState()).filter(id => pushableIds.includes(id));
     // A merge moves a dataset's timestamp past the server's, so it goes up even with nothing of its own changed here,

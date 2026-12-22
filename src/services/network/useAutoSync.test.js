@@ -26,6 +26,7 @@ const mockUpload = {
   classifyServerDatasets: jest.fn(),
   uploadDatasetDeletes: jest.fn(),
   uploadDatasetsByIds: jest.fn(),
+  uploadDeletions: jest.fn(),
   uploadProject: jest.fn(),
 };
 let mockIsManualSyncRunning;

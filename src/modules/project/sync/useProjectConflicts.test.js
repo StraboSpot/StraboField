@@ -10,7 +10,7 @@ import listenerMiddleware from '../../../store/listenerMiddleware';
 import propagateModifiedTimestamps from '../../../store/propagateModifiedTimestamps';
 import connectionsReducer from '../../connections/connections.slice';
 import spotReducer from '../../spots/spots.slice';
-import projectReducer from '../projects.slice';
+import projectReducer, {addedProjectFromServer} from '../projects.slice';
 
 let mockStore;
 
@@ -77,6 +77,32 @@ it('takes the server\'s value', () => {
   choose(() => keepServerPart(PARTS.projectName));
   expect(getProject().description.project_name).toBe('South');
   expectSentAsAChange();
+});
+
+// The server keeps out what was deleted there until it forgets the delete
+describe('keeping this device\'s copy of what the server deleted', () => {
+  const getRestores = () => mockStore.getState().project.restoredDeletionsToUpload;
+
+  it('has the server forget the delete of a memo', () => {
+    const {keepDevicePart} = renderHook();
+    choose(() => keepDevicePart({...PARTS.memo, server: undefined}));
+    expect(getProject().reports).toEqual([memo]);
+    expect(getRestores()).toEqual([{id: 'memo-1', type: 'report'}]);
+  });
+
+  it('has the server forget a Spot taken out of a tag there', () => {
+    const {keepDevicePart} = renderHook();
+    const tag = {id: 't1', name: 'Unit', spots: [1, 2]};
+    choose(() => mockStore.dispatch(addedProjectFromServer({...getProject(), tags: [tag]})));
+    choose(() => keepDevicePart({device: tag, id: 't1', server: {...tag, spots: [1]}, type: PROJECT_PART.TAG}));
+    expect(getRestores()).toEqual([{id: 't1/2', type: 'tag_spot'}]);
+  });
+
+  it('has the server forget nothing when it still has the item', () => {
+    const {keepDevicePart} = renderHook();
+    choose(() => keepDevicePart(PARTS.memo));
+    expect(getRestores()).toEqual([]);
+  });
 });
 
 it('deletes the part here too when it was deleted on the server', () => {
