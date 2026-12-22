@@ -2,7 +2,7 @@ import {useToast} from 'react-native-toast-notifications';
 import {useDispatch, useSelector} from 'react-redux';
 
 import {isEmpty, isSameId} from '../../../shared/helpers';
-import {setConflictedSpotsOfDataset} from '../../connections/connections.slice';
+import {setDatasetConflicts} from '../../connections/connections.slice';
 import {clearedStratSection, setCurrentImageBasemap} from '../../maps/maps.slice';
 import {PAGE_KEYS} from '../../page/pageKeys.constants';
 import {getSamplesSplitByDataset, getSamplesWithout} from '../../samples/samples.helpers';
@@ -52,7 +52,7 @@ export const deleteDatasetWithSamples = ({dataset, datasets, spots}, dispatch, o
   }
   dispatch(deletedDataset(dataset.id));
   // Its Spots in conflict are gone with it, so there is nothing left to choose between
-  dispatch(setConflictedSpotsOfDataset({conflicts: [], datasetId: dataset.id}));
+  dispatch(setDatasetConflicts({conflicts: [], datasetId: dataset.id}));
   samplesToDelete.forEach(sampleSpot => dispatch(deletedSpot(sampleSpot.properties.id)));
   parentsToUnlink.forEach(({parentSpot, sampleIds}) => dispatch(editedSpotProperties(
     {field: PAGE_KEYS.SAMPLES, spotId: parentSpot.properties.id, value: getSamplesWithout(parentSpot, sampleIds)})));

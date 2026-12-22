@@ -12,6 +12,7 @@ import connectionsReducer, {
   setAutoSyncing,
   setConflictedDatasetIds,
   setConflictedProjectParts,
+  setLastSyncedDatasets,
 } from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import projectReducer, {
@@ -27,6 +28,7 @@ import projectReducer, {
   recordedNewSpots,
   removedDeletionsUploaded,
   setReadOnlyDatasetsIds,
+  updatedDatasetProperties,
   updatedProject,
 } from '../../modules/project/projects.slice';
 import spotReducer, {
@@ -213,6 +215,57 @@ it('counts a merge that found only a conflict as bringing in nothing', async () 
   expect(mergedReceivedIds).toEqual([]);
 });
 
+// The dataset was last synced as Dataset, and Spot 1 has been edited here since
+describe('the name of a dataset changed on both sides', () => {
+  const syncWith = async ({deviceName = 'Dataset', serverName}) => {
+    mockServer.getDatasets.mockResolvedValue({datasets: [
+      {id: 12, modified_timestamp: 9, name: serverName}, {id: 13, modified_timestamp: 5, name: 'Second Dataset'}]});
+    serverSpotsAre([makeSpot(1, 1)]);
+    const {getHook, store} = renderHook();
+    ReactTestRenderer.act(() => {
+      store.dispatch(setLastSyncedDatasets([{id: 12, modified_timestamp: SYNCED_TIMESTAMPS[12], name: 'Dataset'}]));
+      if (deviceName !== 'Dataset') store.dispatch(updatedDatasetProperties({id: 12, name: deviceName}));
+    });
+    const checked = await checkThenUploadDatasets(getHook);
+    return {...checked, getHook, store};
+  };
+  const getNames = store => store.getState().connections.conflictedDatasetNames;
+  const getSentNames = () => [mockServer.updateDataset.mock.calls.at(-1)[0].name,
+    mockServer.updateProjectDatasetsSpots.mock.calls.at(-1)[0].project.datasets[0].name];
+
+  it('is taken from the side that renamed it, with nothing to ask', async () => {
+    const renamedThere = await syncWith({serverName: 'East Side'});
+    expect(getNames(renamedThere.store)).toEqual([]);
+    expect(renamedThere.store.getState().project.datasets[12].name).toBe('East Side');
+    expect(renamedThere.mergedReceivedIds).toEqual(['12']);
+    const renamedHere = await syncWith({deviceName: 'North Ridge', serverName: 'Dataset'});
+    expect(getNames(renamedHere.store)).toEqual([]);
+    expect(getSentNames()).toEqual(['North Ridge', 'North Ridge']);
+    expect(renamedHere.store.getState().connections.lastSyncedDatasetNames[12]).toBe('North Ridge');
+  });
+
+  it('is no conflict when both gave it the same name', async () => {
+    const {store} = await syncWith({deviceName: 'East Side', serverName: 'East Side'});
+    expect(getNames(store)).toEqual([]);
+  });
+
+  // The Spots still go up. This device's name would write over the server's before the user chooses.
+  it('is left to the user when each gave it another, the server keeping its own meanwhile', async () => {
+    const {conflictIds, getHook, store} = await syncWith({deviceName: 'North Ridge', serverName: 'East Side'});
+    expect(conflictIds).toEqual([]);
+    expect(getNames(store)).toEqual([{datasetId: 12, serverName: 'East Side'}]);
+    expect(store.getState().project.datasets[12].name).toBe('North Ridge');
+    expect(getSentNames()).toEqual(['East Side', 'East Side']);
+    expect(getPendingIds(store)).toEqual([]);
+    // Changed there again, it is still the user's to choose, neither pulled over this device's name nor lost
+    mockServer.getDatasets.mockResolvedValue({datasets: [
+      {id: 12, modified_timestamp: Date.now() + 1000, name: 'West Side'}, {id: 13, modified_timestamp: 5}]});
+    await checkServer(getHook);
+    expect(getNames(store)).toEqual([{datasetId: 12, serverName: 'West Side'}]);
+    expect(store.getState().project.datasets[12].name).toBe('North Ridge');
+  });
+});
+
 // Two devices changing different Spots of one dataset is the usual case, and nothing for the user to decide
 describe('a dataset changed here and on the server', () => {
   // Spot 1 was edited here (5) and is still on the server as last synced (1); the server added Spot 2 and Spot 3
@@ -268,11 +321,12 @@ describe('a dataset changed here and on the server', () => {
     expect(store.getState().project.expectedServerTimestamps.spots).toEqual({1: 1});
   });
 
-  // Nothing records which side renamed it
-  it('is a conflict when the dataset was renamed on the server', async () => {
+  // Nothing records which side renamed it, so only the name is asked about, and the Spots merge as always
+  it('has only its name in conflict when the names differ with no record of the last one', async () => {
     const {conflictIds, store} = await checkMerge({serverDatasetName: 'Renamed there'});
-    expect(conflictIds).toEqual(['12']);
-    expect(store.getState().project.datasets[12].spotIds).toEqual([1, 3]);
+    expect(conflictIds).toEqual([]);
+    expect(store.getState().connections.conflictedDatasetNames).toEqual([{datasetId: 12, serverName: 'Renamed there'}]);
+    expect(store.getState().project.datasets[12]).toMatchObject({name: 'Dataset', spotIds: [1, 2]});
   });
 });
 
@@ -685,17 +739,14 @@ describe('a dataset opened from the device and not yet checked', () => {
     expect(store.getState().connections.uncheckedDatasetTimestamps).toEqual({});
   });
 
-  // A name is the dataset's own, so a rename can only be chosen whole. Keeping a copy gives it a base, so the next sync
-  // goes by that rather than calling it a conflict again.
-  it('is a conflict whole when renamed on the server, and checked once a copy is kept', async () => {
+  // With no last sync to go by, nothing tells which side renamed it
+  it('has its name in conflict when the server has another', async () => {
     mockServer.getDatasets.mockResolvedValue({datasets: [
       {id: 12, modified_timestamp: 5}, {id: 13, modified_timestamp: 9, name: 'Renamed there'}]});
-    const {conflictIds, getHook, store} = await checkOpened();
-    expect(conflictIds).toEqual(['13']);
-    expect(mockServer.getDatasetSpots).not.toHaveBeenCalled();  // Not fetched again each sync while it waits
-    await ReactTestRenderer.act(async () => {
-      await getHook().keepDeviceConflict(13);
-    });
+    serverSpotsAre([]);
+    const {conflictIds, store} = await checkOpened();
+    expect(conflictIds).toEqual([]);
+    expect(store.getState().connections.conflictedDatasetNames).toEqual([{datasetId: 13, serverName: 'Renamed there'}]);
     expect(store.getState().connections.uncheckedDatasetTimestamps).toEqual({});
   });
 

@@ -424,14 +424,14 @@ const projectSlice = createSlice({
         state.movedSpotsToUpload = state.movedSpotsToUpload.filter(change => !isSameId(change.spotId, spotId));
       });
     },
-    // The server's copy of a dataset merged into this one Spot by Spot (mergeDatasetSpots): its Spots after the merge,
-    // and a timestamp later than the server's, so the changes made here still go up. Unlike addedDatasetFromServer,
+    // The server's copy of a dataset merged into this one Spot by Spot (mergeDatasetSpots): its Spots and name after
+    // the merge, and a timestamp later than the server's, so the changes made here still go up. Unlike addedDatasetFromServer,
     // those changes and their records stay, joined by records for the Spots changed here that had none, or that took
     // the server's changes too (changedSpots, [{serverSpot, spotId}]). A load, so the timestamp given is kept. A Spot it
     // gains was moved into it on the server, which this device has yet to bring down for the dataset it left, so it
     // leaves that one here and now, as a Spot is in only one dataset.
     mergedDatasetFromServer(state, action) {
-      const {changedSpots = [], id, modified_timestamp, spotIds} = action.payload;
+      const {changedSpots = [], id, modified_timestamp, name, spotIds} = action.payload;
       const previousSpotIds = new Set((state.datasets[id]?.spotIds || []).map(String));
       const gainedSpotIds = new Set(spotIds.map(String).filter(spotId => !previousSpotIds.has(spotId)));
       const isGained = spotId => gainedSpotIds.has(String(spotId));
@@ -440,7 +440,12 @@ const projectSlice = createSlice({
           dataset.spotIds = dataset.spotIds.filter(spotId => !isGained(spotId));
         }
       });
-      state.datasets[id] = {...state.datasets[id], modified_timestamp: modified_timestamp, spotIds: spotIds};
+      state.datasets[id] = {
+        ...state.datasets[id],
+        modified_timestamp: modified_timestamp,
+        ...(name !== undefined && {name: name}),
+        spotIds: spotIds,
+      };
       changedSpots.forEach(({serverSpot, spotId}) => recordServerSpot(state, spotId, serverSpot));
     },
     movedSpotIdBetweenDatasets(state, action) {

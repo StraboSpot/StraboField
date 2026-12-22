@@ -23,7 +23,7 @@ const getDatasetList = (datasetIds, datasets) => {
     const namedCount = MAX_NAMED_DATASETS - 1;
     return `${names.slice(0, namedCount).join(', ')} and ${pluralize(names.length - namedCount, 'other dataset')}`;
   }
-  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  return joinWithAnd(names);
 };
 
 // What a record in a list is called: its label or name, else its place in the list
@@ -186,3 +186,7 @@ export const isPlainObject = value => !!value && typeof value === 'object' && !A
 // Lists of records, such as measurements or features, each with an id to match it on the other side by
 export const isRecordList = (...lists) => lists.every(Array.isArray)
   && lists.flat().every(item => isPlainObject(item) && item.id !== undefined && item.id !== null);
+
+// Texts as a list: "Bedding", "Bedding and Faults", "Bedding, Faults and Folds"
+export const joinWithAnd = texts => (texts.length > 1 ? `${texts.slice(0, -1).join(', ')} and ${texts.at(-1)}`
+  : texts.join(''));

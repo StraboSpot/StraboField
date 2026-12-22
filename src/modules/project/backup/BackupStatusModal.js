@@ -35,6 +35,7 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
   const dispatch = useDispatch();
   const conflictCount = useSelector(selectConflictCount);
   const conflictedDatasetIds = useSelector(state => state.connections.conflictedDatasetIds);
+  const conflictedDatasetNames = useSelector(state => state.connections.conflictedDatasetNames);
   const conflictedProjectPartCount = useSelector(state => state.connections.conflictedProjectParts.length);
   const conflictedSpots = useSelector(selectConflictedSpots);
   const datasets = useSelector(state => state.project.datasets);
@@ -65,6 +66,9 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
     ...(isProjectMissingOnServer ? ['Project: no longer on the server'] : []),
     ...(conflictedProjectPartCount ? ['Project: ' + pluralize(conflictedProjectPartCount, 'change')] : []),
     ...conflictedDatasetIds.map(id => datasets[id]?.name).filter(Boolean).map(name => 'Dataset: ' + name),
+    ...conflictedDatasetNames.filter(({datasetId}) => datasets[datasetId]
+      && !isDatasetInConflict(conflictedDatasetIds, datasetId))
+      .map(({datasetId}) => `Dataset: ${datasets[datasetId].name}, name`),
     ...Object.entries(spotConflictCounts).filter(([id]) => datasets[id])
       .map(([id, count]) => `Dataset: ${datasets[id].name}, ${pluralize(count, 'Spot')}`),
   ];

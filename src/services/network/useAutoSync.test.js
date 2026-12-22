@@ -19,6 +19,7 @@ import {MapEditContext} from '../../modules/maps/MapEditContext';
 import mapReducer from '../../modules/maps/maps.slice';
 import {LeavePageContext} from '../../modules/notebook-panel/LeavePageContext';
 import projectReducer, {addedDataset, addedProjectFromServer} from '../../modules/project/projects.slice';
+import spotReducer from '../../modules/spots/spots.slice';
 import userReducer, {setUserData} from '../../modules/user/userProfile.slice';
 
 const mockDownload = {applyServerDownloads: jest.fn(), mergeServerProject: jest.fn()};
@@ -88,6 +89,7 @@ const renderHook = ({
       home: homeReducer,
       map: mapReducer,
       project: projectReducer,
+      spot: spotReducer,
       user: userReducer,
     }),
   });

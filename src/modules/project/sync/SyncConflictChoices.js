@@ -6,10 +6,12 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import syncConflictStyles from './syncConflict.styles';
 import SyncConflictComparison, {
+  DatasetNameComparison,
   getProjectPartTitle,
   ProjectPartComparison,
   SpotConflictComparison,
 } from './SyncConflictComparison';
+import useDatasetNameConflicts from './useDatasetNameConflicts';
 import useProjectConflicts from './useProjectConflicts';
 import useSpotConflicts from './useSpotConflicts';
 import {getPartValue, KEEP_BOTH_PART_TYPES} from '../../../services/files/projectMerge.helpers';
@@ -22,6 +24,7 @@ import {
 import useDownload from '../../../services/files/useDownload';
 import useUpload from '../../../services/files/useUpload';
 import commonStyles from '../../../shared/common.styles';
+import {isSameId} from '../../../shared/helpers';
 import {
   PRIMARY_ACCENT_COLOR,
   SECONDARY_TEXT_COLOR,
@@ -45,18 +48,19 @@ import useProject from '../useProject';
 
 // A project the server no longer has, with Upload It Again and Keep on This Device, or Leave It Deleted on the web,
 // then each part of the project in conflict, with Keep Both too for the items both copies of can be kept, then each
-// dataset in conflict, kept whole, and each Spot in conflict, under its dataset, with Keep Device and Keep Server, for
-// each of its features in conflict when there are several. Shown by Resolve Conflicts and by a sync that found conflicts
-// before sending anything. A choice for the project or Spots, or to upload the project again, changes only this device,
-// so it still has to go up. onLastResolved(isSyncNeeded) runs once there are none left, saying whether one did, for the
-// caller to send it. Closed before then, the choices made are sent with a sync of their own, but for a Spot with
-// features left to choose for, which stays in conflict.
+// dataset in conflict, kept whole, then the name and Spots in conflict of each other dataset, with Keep Device and Keep
+// Server, for each of a Spot's features in conflict when there are several. Shown by Resolve Conflicts and by a sync
+// that found conflicts before sending anything. A choice for the project or Spots, or to upload the project again,
+// changes only this device, so it still has to go up. onLastResolved(isSyncNeeded) runs once there are none left,
+// saying whether one did, for the caller to send it. Closed before then, the choices made are sent with a sync of their
+// own, but for a Spot with features left to choose for, which stays in conflict.
 const SyncConflictChoices = ({onLastResolved}) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
   const baseSpots = useSelector(state => state.project.baseSpots);
   const conflictedDatasetIds = useSelector(state => state.connections.conflictedDatasetIds);
+  const conflictedDatasetNames = useSelector(state => state.connections.conflictedDatasetNames);
   const conflictedProjectParts = useSelector(state => state.connections.conflictedProjectParts);
   const conflictedSpots = useSelector(selectConflictedSpots);
   const datasets = useSelector(state => state.project.datasets);
@@ -67,6 +71,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
   const project = useSelector(state => state.project.project);
   const spots = useSelector(state => state.spot.spots);
 
+  const {keepDeviceName, keepServerName} = useDatasetNameConflicts();
   const {deleteDataset, getDatasetDeleteCheck} = useDeleteDataset();
   const {keepServerConflict} = useDownload();
   const isConnectionAvailable = useIsConnectionAvailable();
@@ -90,10 +95,13 @@ const SyncConflictChoices = ({onLastResolved}) => {
 
   /* Derived Variables */
 
-  // A dataset kept whole, one side or the other, takes its Spots in conflict with it, so they aren't asked about apart
-  const shownSpotConflicts = conflictedSpots
-    .filter(conflict => !isDatasetInConflict(conflictedDatasetIds, conflict.datasetId));
-  const changeConflictCount = conflictedProjectParts.length + conflictedDatasetIds.length + shownSpotConflicts.length;
+  // A dataset kept whole, one side or the other, takes its name and Spots in conflict with it, so they aren't asked
+  // about apart
+  const isShown = conflict => !isDatasetInConflict(conflictedDatasetIds, conflict.datasetId);
+  const shownNameConflicts = conflictedDatasetNames.filter(isShown);
+  const shownSpotConflicts = conflictedSpots.filter(isShown);
+  const changeConflictCount = conflictedProjectParts.length + conflictedDatasetIds.length + shownNameConflicts.length
+    + shownSpotConflicts.length;
   // Every choice left, so we know when the last one is made
   const conflictCount = changeConflictCount + (isProjectMissingOnServer ? 1 : 0);
   const projectName = project?.description?.project_name;
@@ -101,13 +109,14 @@ const SyncConflictChoices = ({onLastResolved}) => {
   // what a dataset's choice would send
   const isChoiceBlocked = !!resolvingId || isAutoSyncing;
   const isWeb = Platform.OS === 'web';
-  // The Spots in conflict by the dataset they are in, in the order found
-  const spotConflictsByDataset = shownSpotConflicts.reduce((groups, conflict) => {
-    const group = groups.find(({datasetId}) => String(datasetId) === String(conflict.datasetId));
-    if (group) group.conflicts.push(conflict);
-    else groups.push({conflicts: [conflict], datasetId: conflict.datasetId});
-    return groups;
-  }, []);
+  // The name and Spots in conflict of each dataset, those with a name in conflict first, then in the order found
+  const datasetIdsWithConflicts = [
+    ...new Set([...shownNameConflicts, ...shownSpotConflicts].map(({datasetId}) => String(datasetId)))];
+  const conflictsByDataset = datasetIdsWithConflicts.map(datasetId => ({
+    datasetId: datasetId,
+    nameConflict: shownNameConflicts.find(conflict => isSameId(conflict.datasetId, datasetId)),
+    spotConflicts: shownSpotConflicts.filter(conflict => isSameId(conflict.datasetId, datasetId)),
+  }));
 
   // The features in conflict of each Spot that can be merged, by Spot id, worked out as the Spot is now, as it can have
   // been edited since the conflict was found
@@ -135,7 +144,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
       return;
     }
     keepChosenFeatures(conflict, choices);
-    finishSpotChoices([conflict]);
+    finishDatasetChoices({spotConflicts: [conflict]});
   };
 
   // Web only, where the project is the server's: deleted there, it is deleted here too, and anything else in conflict
@@ -189,10 +198,11 @@ const SyncConflictChoices = ({onLastResolved}) => {
   };
 
   // Changes only this device, with the server's copy the merge kept, so it needs no connection and nothing to wait for
-  const handleResolveSpots = (conflicts, keep) => {
-    if (keep === 'device') keepDeviceSpots(conflicts);
-    else keepServerSpots(conflicts);
-    finishSpotChoices(conflicts);
+  const handleResolveInDataset = ({nameConflict, spotConflicts = []}, keep) => {
+    const isKeepingDevice = keep === 'device';
+    if (nameConflict) (isKeepingDevice ? keepDeviceName : keepServerName)(nameConflict);
+    if (spotConflicts.length) (isKeepingDevice ? keepDeviceSpots : keepServerSpots)(spotConflicts);
+    finishDatasetChoices({nameConflict, spotConflicts});
   };
 
   /* Logic Helpers */
@@ -205,16 +215,16 @@ const SyncConflictChoices = ({onLastResolved}) => {
   };
 
   // What was chosen for a Spot's features says nothing of a later conflict in it
-  const finishSpotChoices = (conflicts) => {
-    const settledSpotIds = conflicts.map(({spotId}) => String(spotId));
+  const finishDatasetChoices = ({nameConflict, spotConflicts}) => {
+    const settledSpotIds = spotConflicts.map(({spotId}) => String(spotId));
     setFeatureChoices(Object.fromEntries(
       Object.entries(featureChoices).filter(([spotId]) => !settledSpotIds.includes(spotId))));
     isSyncNeededRef.current = true;
-    if (conflictCount <= conflicts.length) finishChoices();
+    if (conflictCount <= spotConflicts.length + (nameConflict ? 1 : 0)) finishChoices();
   };
 
-  // The server's copy the user chose to keep has since been deleted there, so they choose again: delete the dataset
-  // here too, or upload this copy to put it back. Returns whether the conflict was resolved.
+  // The server has deleted the dataset, so there is no copy there to keep, and the user chooses again: delete the
+  // dataset here too, or upload this copy to put it back. Returns whether the conflict was resolved.
   const resolveDeletedOnServer = async (datasetId) => {
     const dataset = datasets[datasetId];
     if (!dataset) {  // Deleted here too, so nothing is left to choose between
@@ -365,17 +375,27 @@ const SyncConflictChoices = ({onLastResolved}) => {
     );
   };
 
-  // With several Spots, one pair settles all of the dataset's at once
-  const renderSpotConflicts = ({conflicts, datasetId}) => (
-    <View key={'spots-' + datasetId}>
+  // With several to choose for, its name among them, one pair settles all of the dataset's at once
+  const renderConflictsInDataset = ({datasetId, nameConflict, spotConflicts}) => (
+    <View key={'inside-' + datasetId}>
       {renderDatasetDivider(datasetId)}
-      {conflicts.length > 1 && renderChoiceButtons({
+      {spotConflicts.length + (nameConflict ? 1 : 0) > 1 && renderChoiceButtons({
         isDisabled: isChoiceBlocked,
-        onKeepDevice: () => handleResolveSpots(conflicts, 'device'),
-        onKeepServer: () => handleResolveSpots(conflicts, 'server'),
+        onKeepDevice: () => handleResolveInDataset({nameConflict, spotConflicts}, 'device'),
+        onKeepServer: () => handleResolveInDataset({nameConflict, spotConflicts}, 'server'),
         titleEnd: ' for Dataset',
       })}
-      {conflicts.map(conflict => (
+      {nameConflict && (
+        <>
+          <DatasetNameComparison deviceName={datasets[datasetId]?.name} serverName={nameConflict.serverName}/>
+          {renderChoiceButtons({
+            isDisabled: isChoiceBlocked,
+            onKeepDevice: () => handleResolveInDataset({nameConflict}, 'device'),
+            onKeepServer: () => handleResolveInDataset({nameConflict}, 'server'),
+          })}
+        </>
+      )}
+      {spotConflicts.map(conflict => (
         <View key={conflict.spotId}>
           <SpotConflictComparison
             conflict={conflict}
@@ -394,8 +414,8 @@ const SyncConflictChoices = ({onLastResolved}) => {
           )}
           {renderChoiceButtons({
             isDisabled: isChoiceBlocked,
-            onKeepDevice: () => handleResolveSpots([conflict], 'device'),
-            onKeepServer: () => handleResolveSpots([conflict], 'server'),
+            onKeepDevice: () => handleResolveInDataset({spotConflicts: [conflict]}, 'device'),
+            onKeepServer: () => handleResolveInDataset({spotConflicts: [conflict]}, 'server'),
             titleEnd: getChoiceKeys(featureConflicts[conflict.spotId]).length > 1 ? ' for All' : '',
           })}
         </View>
@@ -423,7 +443,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
       )}
       {conflictedProjectParts.map(renderProjectPartConflict)}
       {conflictedDatasetIds.map(renderDatasetConflict)}
-      {spotConflictsByDataset.map(renderSpotConflicts)}
+      {conflictsByDataset.map(renderConflictsInDataset)}
       {conflictCount === 0 && (
         <Text style={commonStyles.noValueText}>No sync conflicts to resolve.</Text>
       )}

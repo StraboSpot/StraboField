@@ -5,7 +5,7 @@ import {Button} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
 import ImageUploadProgress from './ImageUploadProgress';
-import {getSyncSummaryItems} from './sync.helpers';
+import {getSyncSummaryItems, joinWithAnd} from './sync.helpers';
 import syncConflictStyles from './syncConflict.styles';
 import SyncConflictChoices from './SyncConflictChoices';
 import syncModalStyles from './syncModal.styles';
@@ -64,6 +64,7 @@ const SyncModal = ({
 
   const dispatch = useDispatch();
   const datasetConflictCount = useSelector(state => state.connections.conflictedDatasetIds.length);
+  const datasetNameConflictCount = useSelector(state => state.connections.conflictedDatasetNames.length);
   const endpoint = useSelector(state => state.connections.databaseEndpoint);
   const isAfterSyncActionSpotUnsent = useSelector(
     state => state.project.sampleSpotIdsToUpload.includes(afterSyncActionSpotId));
@@ -250,12 +251,14 @@ const SyncModal = ({
     </View>
   );
 
-  // Spots and parts of the project changed here and on the server wait for the user whatever the sync, so they are
-  // chosen between here rather than in another modal: "2 Spots and 1 part of the project changed here and on the server."
+  // Spots, dataset names and parts of the project changed here and on the server wait for the user whatever the sync,
+  // so they are chosen between here rather than in another modal: "2 Spots and 1 part of the project changed here and on
+  // the server."
   const renderChangeConflicts = () => {
-    if (!isEnded || spotConflictCount + projectPartConflictCount === 0) return;
+    if (!isEnded || spotConflictCount + datasetNameConflictCount + projectPartConflictCount === 0) return;
     const conflictTexts = [
       spotConflictCount && pluralize(spotConflictCount, 'Spot'),
+      datasetNameConflictCount && pluralize(datasetNameConflictCount, 'dataset name'),
       projectPartConflictCount && `${projectPartConflictCount} ${projectPartConflictCount === 1 ? 'part' : 'parts'} of`
         + ' the project',
     ].filter(Boolean);
@@ -264,7 +267,7 @@ const SyncModal = ({
         <IconRow
           // As the status bar marks a conflict
           icon={{color: WARNING_COLOR, name: BACKUP_ICON_NAMES.CONFLICT, type: ICON_TYPE}}
-          text={`${conflictTexts.join(' and ')} changed here and on the server.`}
+          text={`${joinWithAnd(conflictTexts)} changed here and on the server.`}
         />
         <Button
           buttonStyle={[syncConflictStyles.resolveConflictsButton, {marginTop: 8}]}

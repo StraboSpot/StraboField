@@ -13,7 +13,7 @@ import connectionsReducer, {
   openedProjectFromDevice,
   setAutoSyncing,
   setConflictedDatasetIds,
-  setLastSyncedDatasetTimestamp,
+  setLastSyncedDatasets,
   setProjectMissingOnServer,
 } from '../../modules/connections/connections.slice';
 import projectReducer, {addedDataset, addedSampleSpotIdToUpload} from '../../modules/project/projects.slice';
@@ -102,7 +102,7 @@ describe('the project', () => {
     const getApi = renderHook();
     ReactTestRenderer.act(() => {
       mockStore.dispatch(clearProjectSyncNeeded());
-      mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '12', timestamp: 1}));
+      mockStore.dispatch(setLastSyncedDatasets([{id: '12', modified_timestamp: 1}]));
     });
     return getApi;
   };
@@ -191,7 +191,7 @@ it('reports the datasets sent and brought in', async () => {
   // The server takes 15, which records it as synced, and turns down 12, which stays to send
   const datasetTimestamp = id => mockStore.getState().project.datasets[id].modified_timestamp;
   mockUpload.uploadDatasetsByIds.mockImplementation(() => {
-    mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '15', timestamp: datasetTimestamp(15)}));
+    mockStore.dispatch(setLastSyncedDatasets([{id: '15', modified_timestamp: datasetTimestamp(15)}]));
   });
   let result;
   await ReactTestRenderer.act(async () => {
@@ -229,7 +229,7 @@ it.each([
     mockStore.dispatch(clearProjectSyncNeeded());
   });
   mockUpload.uploadDatasetsByIds.mockImplementation(async () => {
-    mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '12', timestamp: 1}));
+    mockStore.dispatch(setLastSyncedDatasets([{id: '12', modified_timestamp: 1}]));
     return spotChangeSentIds;
   });
   let result;
@@ -281,7 +281,7 @@ describe('a sample not on strabospot.org yet, in a dataset with nothing else to 
     const getApi = renderHook();
     ReactTestRenderer.act(() => {
       mockStore.dispatch(addedDataset({id: 13, modified_timestamp: 3, name: 'Samples', spotIds: [7]}));
-      mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '13', timestamp: 3}));
+      mockStore.dispatch(setLastSyncedDatasets([{id: '13', modified_timestamp: 3}]));
       mockStore.dispatch(addedSampleSpotIdToUpload(7));
     });
     await ReactTestRenderer.act(async () => {
@@ -310,7 +310,7 @@ describe('a project the server doesn\'t have', () => {
     const getApi = renderHook();
     ReactTestRenderer.act(() => {
       mockStore.dispatch(addedDataset({id: 13, modified_timestamp: 3, name: 'Unchanged'}));
-      if (wasSynced) mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '13', timestamp: 3}));
+      if (wasSynced) mockStore.dispatch(setLastSyncedDatasets([{id: '13', modified_timestamp: 3}]));
     });
     let result;
     await ReactTestRenderer.act(async () => {
@@ -394,7 +394,7 @@ describe('a project the server doesn\'t have', () => {
     serverCheckFinds({isProjectOnServer: false});
     const getApi = renderHook();
     ReactTestRenderer.act(() => {
-      mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '12', timestamp: 1}));
+      mockStore.dispatch(setLastSyncedDatasets([{id: '12', modified_timestamp: 1}]));
       mockStore.dispatch(setConflictedDatasetIds(['12']));
     });
     await ReactTestRenderer.act(async () => {
@@ -454,7 +454,7 @@ describe('the check for changes on the server to bring in', () => {
   const renderSynced = () => {
     const getApi = renderHook();
     ReactTestRenderer.act(() => {
-      mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '12', timestamp: 1}));
+      mockStore.dispatch(setLastSyncedDatasets([{id: '12', modified_timestamp: 1}]));
     });
     mockUpload.getServerDatasets.mockResolvedValue([{id: 12, modified_timestamp: 2, name: 'Default'}]);
     mockServer.getMyProjects.mockResolvedValue({projects: [{id: 9, modified_timestamp: 9}, {id: 1, modified_timestamp: 2}]});

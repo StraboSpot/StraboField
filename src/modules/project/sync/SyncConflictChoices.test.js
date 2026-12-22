@@ -43,6 +43,7 @@ jest.mock('./SyncConflictComparison', () => ({
   default: () => null,
   getProjectPartTitle: () => 'Part',
   ProjectPartComparison: () => null,
+  DatasetNameComparison: jest.requireActual('./SyncConflictComparison').DatasetNameComparison,
   SpotConflictComparison: jest.requireActual('./SyncConflictComparison').SpotConflictComparison,
 }));
 
@@ -57,9 +58,9 @@ const DEVICE_SPOTS = {
   6: {properties: {id: 6, modified_timestamp: 7}, type: 'Feature'},
 };
 
-// By default dataset 12 changed here and on the server, so it can only be kept whole
+// By default dataset 12 changed here and was deleted on the server, so it can only be kept whole
 const renderChoices = (onLastResolved, {
-  conflictedDatasetIds = ['12'], conflictedProjectParts = [], conflictedSpots = [], isAutoSyncing = false,
+  conflictedDatasetIds = ['12'], conflictedDatasetNames = [], conflictedProjectParts = [], conflictedSpots = [], isAutoSyncing = false,
   isOnline = true, missingProjectStatus = null, projectState = {}, spots = DEVICE_SPOTS,
 } = {}) => {
   const store = configureStore({
@@ -67,6 +68,7 @@ const renderChoices = (onLastResolved, {
       connections: {
         ...connectionsReducer(undefined, {type: 'init'}),
         conflictedDatasetIds: conflictedDatasetIds,
+        conflictedDatasetNames: conflictedDatasetNames,
         conflictedProjectParts: conflictedProjectParts,
         conflictedSpots: conflictedSpots,
         isAutoSyncing: isAutoSyncing,
@@ -479,5 +481,49 @@ describe('a Spot with several features in conflict', () => {
     const {renderer} = renderSeveral(jest.fn(), {name: 'Here', notes: 'Brown'});
     expect(findButtons(renderer, 'Keep Device')).toHaveLength(1);
     expect(findButtons(renderer, 'Keep Device for All')).toEqual([]);
+  });
+});
+
+// Dataset 13 is Second Dataset here and was given another name on the server
+describe('a dataset name changed on both sides', () => {
+  const nameConflict = {datasetId: 13, serverName: 'East Side'};
+  const renderName = (onLastResolved = jest.fn(), options = {}) => renderChoices(onLastResolved,
+    {conflictedDatasetIds: [], conflictedDatasetNames: [nameConflict], ...options});
+
+  it('shows both names', () => {
+    const texts = renderName().renderer.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
+    expect(texts).toEqual(expect.arrayContaining(['Name', 'Second Dataset', 'East Side']));
+  });
+
+  // Neither choice touches a Spot, and either is still to go up
+  it.each([['Keep Device', 'Second Dataset'], ['Keep Server', 'East Side']])(
+    'settles only the name with %s', async (title, name) => {
+      const onLastResolved = jest.fn();
+      const {renderer, store} = renderName(onLastResolved);
+      const datasetBefore = store.getState().project.datasets[13];
+      await press(renderer, title);
+      const {connections, project} = store.getState();
+      expect(project.datasets[13]).toMatchObject({name: name, spotIds: datasetBefore.spotIds});
+      expect(project.datasets[13]).not.toBe(datasetBefore);
+      expect(connections.conflictedDatasetNames).toEqual([]);
+      expect(mockKeepDeviceSpots).not.toHaveBeenCalled();
+      expect(mockKeepServerSpots).not.toHaveBeenCalled();
+      expect(onLastResolved).toHaveBeenCalledWith(true);
+    });
+
+  it('is settled with the Spots of its dataset by the pair for the dataset', async () => {
+    const onLastResolved = jest.fn();
+    const {renderer, store} = renderName(onLastResolved, {conflictedSpots: [SPOT_CONFLICTS[0]]});
+    await press(renderer, 'Keep Server for Dataset');
+    expect(store.getState().project.datasets[13].name).toBe('East Side');
+    expect(mockKeepServerSpots).toHaveBeenCalledWith([SPOT_CONFLICTS[0]]);
+    expect(onLastResolved).toHaveBeenCalledWith(true);
+  });
+
+  it('counts as a choice of its own beside a Spot', async () => {
+    const onLastResolved = jest.fn();
+    const {renderer} = renderName(onLastResolved, {conflictedSpots: [SPOT_CONFLICTS[0]]});
+    await press(renderer, 'Keep Device');
+    expect(onLastResolved).not.toHaveBeenCalled();
   });
 });

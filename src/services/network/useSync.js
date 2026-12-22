@@ -18,6 +18,7 @@ import {store} from '../../store/ConfigureStore';
 import {
   getIncomingChanges,
   isSpotInConflict,
+  selectConflictCount,
   selectIsProjectKeptOnDevice,
   selectIsProjectMissingOnServer,
   selectPendingUploadDatasetIds,
@@ -34,8 +35,8 @@ let syncStartCount = 0;
 const isSyncOrDownloadRunning = () => store.getState().connections.isAutoSyncing || isManualSyncRunning()
   || isDownloadRunning();
 
-// One sync with the server, the same whether auto sync, Sync Now or the Sync button starts it. The progress of its image
-// upload is in the connections slice (imageUploadProgress), so any page can show it whichever started the sync.
+// One sync with the server, the same whether auto sync, Sync Now or the Sync button starts it. The progress of its
+// image upload is in the connections slice (imageUploadProgress), so any page can show it whichever started the sync.
 const useSync = () => {
   /* Data Hooks */
 
@@ -106,14 +107,15 @@ const useSync = () => {
   // Datasets are checked against the server before anything goes up, so nothing changed on both sides is written over:
   // one changed on both is merged Spot by Spot, a Spot changed on both feature by feature, a feature changed on both
   // waits for the user with its Spot, and the rest are brought down. The project is merged field by field the same way
-  // before it goes up, as the server takes whatever copy it is sent whole. A project synced before that the server no longer has sends nothing until the user chooses what
-  // to do with it, and one the user kept on this device only isn't synced at all (missingProjectStatus). isUserStarted,
-  // for the Sync button and QA/QC, stops before sending anything while a dataset is in conflict whole, so the user
-  // chooses first, and sends and gets images whatever the Wi-Fi only setting, since the user asked for this sync now.
-  // onProjectSent is called once the project is up, and onStepDone with each of its steps (a SYNC_STEP) as it ends.
-  // Returns how it ended (a SYNC_STATUS) and, once it ran to its end, whether a dataset was turned down as changed on
-  // the server meanwhile, how the image upload went, what of the changes made here was sent and what was brought in,
-  // the names of the Spots merged from both sides, and how many Spots and parts of the project it left in conflict for the user.
+  // before it goes up, as the server takes whatever copy it is sent whole. A project synced before that the server no
+  // longer has sends nothing until the user chooses what to do with it, and one the user kept on this device only isn't
+  // synced at all (missingProjectStatus). isUserStarted, for the Sync button and QA/QC, stops before sending anything
+  // while a dataset is in conflict whole, so the user chooses first, and sends and gets images whatever the Wi-Fi only
+  // setting, since the user asked for this sync now. onProjectSent is called once the project is up, and onStepDone
+  // with each of its steps (a SYNC_STEP) as it ends. Returns how it ended (a SYNC_STATUS) and, once it ran to its end,
+  // whether a dataset was turned down as changed on the server meanwhile, how the image upload went, what of the
+  // changes made here was sent and what was brought in, the names of the Spots merged from both sides, and how many
+  // choices it left the user (selectConflictCount).
   const syncProject = async ({isUserStarted = false, onProjectSent, onStepDone} = {}) => {
     syncStartCount += 1;
     const projectId = store.getState().project.project?.id;
@@ -143,7 +145,8 @@ const useSync = () => {
     // One deleted here since has no copy to keep, so it could never be resolved
     const hasLiveConflicts = conflictIds.some(id => store.getState().project.datasets[id]);
     if (isUserStarted && hasLiveConflicts) return {status: SYNC_STATUS.CONFLICTS};
-    // Merged before anything goes up, so what goes up has the server's changes in it. Not on the server, it goes up whole.
+    // Merged before anything goes up, so what goes up has the server's changes in it. Not on the server, it goes up
+    // whole.
     const {isSendNeeded: isProjectSendNeeded} = isProjectOnServer ? await mergeServerProject() : {isSendNeeded: true};
     if (!isSameProjectOpen()) return {status: SYNC_STATUS.PROJECT_CHANGED};
 
@@ -221,8 +224,7 @@ const useSync = () => {
       // Merged ones count only if they took something from the server, not when they found only Spots in conflict
       receivedDatasetIds: [...toPull.map(serverDataset => String(serverDataset.id)), ...mergedReceivedIds],
       sentDatasetIds: sentIds,
-      conflictCount: store.getState().connections.conflictedSpots.length
-        + store.getState().connections.conflictedProjectParts.length,
+      conflictCount: selectConflictCount(store.getState()),
       status: isSameProjectOpen() ? SYNC_STATUS.DONE : SYNC_STATUS.PROJECT_CHANGED,
     };
   };

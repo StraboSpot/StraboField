@@ -386,6 +386,14 @@ export const ProjectPartComparison = ({part}) => {
   );
 };
 
+// A dataset's name changed on both this device and the server, laid out as the choice is
+export const DatasetNameComparison = ({deviceName, serverName}) => (
+  <View style={styles.container}>
+    {renderColumnTitles()}
+    {renderRow({deviceText: deviceName, label: 'Name', serverText: serverName})}
+  </View>
+);
+
 // One Spot changed on both this device and the server (a conflict as connections.conflictedSpots holds it), laid out as
 // the choice is: this device on the left, the server on the right. One that can be merged shows only the features
 // changed on both sides (conflicts, from getSpotMerge), each with its own choice when there are several

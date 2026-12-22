@@ -54,7 +54,8 @@ export const compareDatasetsWithServer = (state, serverDatasets, {isDatasetListR
     movedSpotsToUpload} = projectState;
   const pendingIds = selectPendingUploadDatasetIds(state);
   const baseTimestamps = connections.lastSyncedDatasetTimestamps;
-  const hasSpotInConflict = id => connections.conflictedSpots.some(conflict => isSameId(conflict.datasetId, id));
+  const idsWithConflictInside = new Set([...connections.conflictedSpots, ...connections.conflictedDatasetNames]
+    .map(conflict => String(conflict.datasetId)));
   // Whether the project's record holds a Spot of the dataset changed here that the server may not have. A copy opened
   // from the device can have one while the dataset's own timestamp is the server's, as when the Spot was left in
   // conflict while the dataset's other Spots synced.
@@ -66,7 +67,7 @@ export const compareDatasetsWithServer = (state, serverDatasets, {isDatasetListR
   const serverIds = new Set(serverDatasets.map(serverDataset => String(serverDataset.id)));
   const comparison = {
     changedThere: [],
-    checkedBaseTimestamps: {},
+    checkedDatasets: [],
     goneConflictIds: [],
     goneDeleteIds: [],
     // A dataset deleted here that the server doesn't have, never uploaded or deleted there too, has no delete to send
@@ -85,12 +86,12 @@ export const compareDatasetsWithServer = (state, serverDatasets, {isDatasetListR
     // any other copy there is a conflict rather than pulled over it.
     const isUnchecked = !!localDataset && baseTimestamps[id] == null;
     const base = getDatasetBase(connections, id);
-    // A Spot still in conflict is this device's copy until the user chooses, so the dataset holding it is merged
+    // A Spot or name still in conflict is this device's until the user chooses, so the dataset holding it is merged
     // rather than pulled over it, even with nothing else to upload
     const status = classifyDatasetChange({
       serverTimestamp: serverDataset.modified_timestamp,
       base: isUnchecked ? base ?? localDataset.modified_timestamp : base,
-      isPendingLocalEdit: isUnchecked || hasSpotInConflict(id) || pendingIds.includes(id),
+      isPendingLocalEdit: isUnchecked || idsWithConflictInside.has(id) || pendingIds.includes(id),
     });
     if (status !== DATASET_STATUS.IN_SYNC) comparison.changedThere.push(serverDataset);
     // Merged Spot by Spot. One not yet checked has no base to tell what changed on which side, so each Spot that
@@ -100,7 +101,7 @@ export const compareDatasetsWithServer = (state, serverDatasets, {isDatasetListR
     const isMergeNeeded = status === DATASET_STATUS.CONFLICT || (isUnchecked && hasRecordedSpotChange(localDataset));
     if (isMergeNeeded) comparison.toMerge.push(serverDataset);
     else if (status === DATASET_STATUS.PULL) comparison.toPull.push(serverDataset);
-    else if (isUnchecked) comparison.checkedBaseTimestamps[id] = serverDataset.modified_timestamp;
+    else if (isUnchecked) comparison.checkedDatasets.push(serverDataset);
   });
   // Synced before and no longer on the server, so deleted there, on another device or left out of a version restored
   // on the website. Edited here, it is a conflict, or uploading the edit would put it back without asking. Unchanged
@@ -111,7 +112,7 @@ export const compareDatasetsWithServer = (state, serverDatasets, {isDatasetListR
   if (!isDatasetListReceived) return comparison;
   const goneIds = Object.keys(localDatasets).filter(id => !serverIds.has(id) && baseTimestamps[id] != null);
   const isChangedHere = id => pendingIds.includes(id) || hasRecordedSpotChange(localDatasets[id])
-    || hasSpotInConflict(id);
+    || idsWithConflictInside.has(id);
   // Whether deleting it would delete or change something outside it, which the server didn't delete: a sample of one
   // of its Spots filed in another dataset, a parent in no dataset with a sample in it, or a Spot another dataset holds
   // too. Only an old bug leaves any of these.
@@ -255,11 +256,11 @@ export const mergeDatasetSpots = ({
   };
 };
 
-// How many choices the user has to make: whole datasets, single Spots, parts of the project, and a project the server
-// no longer has
+// How many choices the user has to make: whole datasets, dataset names, single Spots, parts of the project, and a
+// project the server no longer has
 export const selectConflictCount = state => state.connections.conflictedDatasetIds.length
-  + selectConflictedSpots(state).length + state.connections.conflictedProjectParts.length
-  + (selectIsProjectMissingOnServer(state) ? 1 : 0);
+  + state.connections.conflictedDatasetNames.length + selectConflictedSpots(state).length
+  + state.connections.conflictedProjectParts.length + (selectIsProjectMissingOnServer(state) ? 1 : 0);
 
 // The Spots in conflict there is something to choose for. One deleted on the server and since deleted here too has no
 // copy left to keep, though it stays in connections.conflictedSpots until a sync settles it, as undoing the delete here

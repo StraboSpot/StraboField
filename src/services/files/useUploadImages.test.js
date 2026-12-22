@@ -6,7 +6,7 @@ import ReactTestRenderer from 'react-test-renderer';
 
 import useUploadImages from './useUploadImages';
 import connectionsReducer, {
-  setConflictedSpotsOfDataset,
+  setDatasetConflicts,
   updatedImageFileVersions,
 } from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
@@ -124,7 +124,7 @@ it('does not send the image of a Spot in conflict', async () => {
   const getHook = renderHook();
   mockStore.dispatch(addedSpotsFromServer([{geometry: {coordinates: [0, 0], type: 'Point'},
     properties: {id: 5, images: [SKETCH], modified_timestamp: 1}, type: 'Feature'}]));
-  mockStore.dispatch(setConflictedSpotsOfDataset({conflicts: [{serverSpot: null, spotId: 5}], datasetId: 12}));
+  mockStore.dispatch(setDatasetConflicts({conflicts: [{serverSpot: null, spotId: 5}], datasetId: 12}));
   await uploadImages(getHook);
   expect(getUploadedIds()).toEqual([]);
 });

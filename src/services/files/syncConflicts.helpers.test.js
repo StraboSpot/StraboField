@@ -17,7 +17,7 @@ const makeState = ({
   readOnlyDatasetsIds = [],
   uncheckedDatasetTimestamps = {},
 } = {}) => ({
-  connections: {conflictedDatasetIds, conflictedSpots, lastSyncedDatasetTimestamps, lastSyncedProjectTimestamp,
+  connections: {conflictedDatasetNames: [], conflictedDatasetIds, conflictedSpots, lastSyncedDatasetTimestamps, lastSyncedProjectTimestamp,
     uncheckedDatasetTimestamps},
   project: {datasets, deletedDatasetsToUpload, deletedSpotsToUpload: [], expectedServerTimestamps: {spots: {}},
     movedSpotsToUpload: [], project: {id: 1, modified_timestamp: 9}, readOnlyDatasetsIds},
@@ -51,9 +51,9 @@ describe('comparing the datasets with the server\'s', () => {
 
   // Opened from the device, the copy opened stands in for the base, and is now known to be the server's
   it('records the base of a dataset opened from the device that is still the server\'s copy', () => {
-    const {checkedBaseTimestamps, toMerge, toPull} = compare(
+    const {checkedDatasets, toMerge, toPull} = compare(
       {lastSyncedDatasetTimestamps: {}, uncheckedDatasetTimestamps: {12: 4}}, [{id: 12, modified_timestamp: 4}]);
-    expect(checkedBaseTimestamps).toEqual({12: 4});
+    expect(checkedDatasets).toEqual([{id: 12, modified_timestamp: 4}]);
     expect([toMerge, toPull]).toEqual([[], []]);
   });
 

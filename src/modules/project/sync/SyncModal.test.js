@@ -10,7 +10,7 @@ import {SYNC_STATUS, SYNC_STEP} from '../../connections/connections.constants';
 import connectionsReducer, {
   finishedImageUpload,
   setConflictedProjectParts,
-  setConflictedSpotsOfDataset,
+  setDatasetConflicts,
   startedImageUpload,
   updatedImageUploadPercent,
 } from '../../connections/connections.slice';
@@ -101,7 +101,7 @@ describe('a sync that leaves Spots in conflict', () => {
     const sync = holdSync();
     const renderer = await renderModal();
     await act(async () => {
-      mockStore.dispatch(setConflictedSpotsOfDataset({conflicts: [{serverSpot: {properties: {id: 1}}, spotId: 1}], datasetId: 12}));
+      mockStore.dispatch(setDatasetConflicts({conflicts: [{serverSpot: {properties: {id: 1}}, spotId: 1}], datasetId: 12}));
       sync.finish({conflictCount: 1, imageStatus: {success: 0}, receivedDatasetIds: [], sentDatasetIds: [],
         status: SYNC_STATUS.DONE});
     });
@@ -124,7 +124,7 @@ describe('a sync that leaves Spots in conflict', () => {
     const sync = holdSync();
     const renderer = await renderModal();
     await act(async () => {
-      mockStore.dispatch(setConflictedSpotsOfDataset({conflicts: [{serverSpot: {properties: {id: 1}}, spotId: 1}], datasetId: 12}));
+      mockStore.dispatch(setDatasetConflicts({conflicts: [{serverSpot: {properties: {id: 1}}, spotId: 1}], datasetId: 12}));
       mockStore.dispatch(setConflictedProjectParts([{key: 'project_name', type: 'description'}]));
       sync.finish({conflictCount: 2, status: SYNC_STATUS.DONE});
     });

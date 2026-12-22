@@ -5,16 +5,16 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import {APP_DIRECTORIES} from './directories.constants';
 import {getPartValue, isSamePart, mergeProject, setPartValues} from './projectMerge.helpers';
-import {getDatasetTimestamps, selectPendingUploadDatasetIds} from './syncConflicts.helpers';
+import {selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
 import {DOWNLOAD_STEP} from '../../modules/connections/connections.constants';
 import {
   clearConflictedDatasetId,
   resetSyncState,
   setConflictedProjectParts,
-  setConflictedSpotsOfDataset,
+  setDatasetConflicts,
   setLocalSaveNeeded,
-  setLastSyncedDatasetTimestamps,
+  setLastSyncedDatasets,
   setLastSyncedProject,
   setTransferringImages,
   updatedImageFileVersions,
@@ -413,26 +413,20 @@ const useDownload = () => {
       if (!isSameProjectOpen()) return;
       // Re-read live: a local edit may have changed one of these since it was found safe, and its Spots stay too
       const livePendingIds = overwriteLocalEdits ? [] : selectPendingUploadDatasetIds(store.getState());
-      const datasetsToApply = serverDatasetsToPull.filter(
-        serverDataset => !livePendingIds.includes(String(serverDataset.id)));
+      const datasetsToApply = serverDatasetsToPull
+        .filter(serverDataset => !livePendingIds.includes(String(serverDataset.id)))
+        .map(serverDataset => (
+          {...serverDataset, modified_timestamp: serverDataset.modified_timestamp || Date.now()}));
       const spotIdsToApply = datasetsToApply.flatMap(serverDataset => buffer.datasets[serverDataset.id]?.spotIds ?? []);
       const spotsToApply = buffer.spots.filter(spot => spotIdsToApply.includes(spot.properties.id));
       // Kept over this device's copy, so its image files go for the server's too
       if (overwriteLocalEdits) discardImageFilesOf(spotsToApply);
       dispatch(addedSpotsFromServer(spotsToApply));
-      const appliedBaseTimestamps = {};
-      datasetsToApply.forEach((serverDataset) => {
-        const timestamp = serverDataset.modified_timestamp || Date.now();
-        // FromServer variant so the merge doesn't re-flag the dataset for sync.
-        dispatch(addedDatasetFromServer({
-          ...serverDataset,
-          modified_timestamp: timestamp,
-          ...(buffer.datasets[serverDataset.id] || {}),
-        }));
-        // Local now matches the server for this dataset - record it as the new base.
-        appliedBaseTimestamps[serverDataset.id] = timestamp;
-      });
-      if (!isEmpty(appliedBaseTimestamps)) dispatch(setLastSyncedDatasetTimestamps(appliedBaseTimestamps));
+      // FromServer variant so the merge doesn't re-flag the dataset for sync.
+      datasetsToApply.forEach(serverDataset => dispatch(
+        addedDatasetFromServer({...serverDataset, ...(buffer.datasets[serverDataset.id] || {})})));
+      // Local now matches the server for these datasets - record them as the new base.
+      if (!isEmpty(datasetsToApply)) dispatch(setLastSyncedDatasets(datasetsToApply));
       // Loads don't flag a device save (listenerMiddleware), but a pull lands in the open project, so save it too
       dispatch(setLocalSaveNeeded());
     }
@@ -528,7 +522,7 @@ const useDownload = () => {
     await applyServerDownloads([serverDataset], {overwriteLocalEdits: true});
     dispatch(clearConflictedDatasetId(datasetId));
     // The server's copy of each of its Spots is now this device's too
-    dispatch(setConflictedSpotsOfDataset({conflicts: [], datasetId: datasetId}));
+    dispatch(setDatasetConflicts({conflicts: [], datasetId: datasetId}));
     return true;
   };
 
@@ -608,7 +602,7 @@ const useDownload = () => {
       dispatch(addedProjectFromServer(projectResponse));
       // Seed the base for every downloaded dataset and the project: local now matches the server exactly.
       dispatch(setLastSyncedProject(store.getState().project.project));
-      dispatch(setLastSyncedDatasetTimestamps(getDatasetTimestamps(datasetsObjToSave)));
+      dispatch(setLastSyncedDatasets(Object.values(datasetsObjToSave).filter(dataset => !isEmpty(dataset))));
       dispatch(addedSpotsFromServer(spotsToSave));
       if (Platform.OS !== 'web') {
         const discarded = getDiscardedFileVersions(imagesBefore, getImagesOf(spotsToSave, projectResponse.reports),
