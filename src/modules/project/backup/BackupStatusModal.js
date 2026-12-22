@@ -7,6 +7,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import AutoSaveCountdown from './AutoSaveCountdown';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from './backup.constants';
 import {
+  isDatasetInConflict,
   selectConflictCount,
   selectIsProjectKeptOnDevice,
   selectIsProjectMissingOnServer,
@@ -56,8 +57,8 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
   const isConflictPending = conflictCount > 0;
   // Each dataset in conflict whole, then each with Spots in conflict and how many. A dataset in conflict whole is kept
   // whole, its Spots with it, so it is listed once.
-  const isDatasetInConflict = datasetId => conflictedDatasetIds.some(id => String(id) === String(datasetId));
-  const spotConflictCounts = conflictedSpots.filter(({datasetId}) => !isDatasetInConflict(datasetId))
+  const spotConflictCounts = conflictedSpots
+    .filter(({datasetId}) => !isDatasetInConflict(conflictedDatasetIds, datasetId))
     .reduce((counts, {datasetId}) => ({...counts, [datasetId]: (counts[datasetId] || 0) + 1}), {});
   const conflictDescriptions = [
     ...(isProjectMissingOnServer ? ['Project: no longer on the server'] : []),

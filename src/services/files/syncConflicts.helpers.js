@@ -38,17 +38,18 @@ export const selectIsProjectKeptOnDevice = state => (
 // Whether the project has changes still to go up that a sync can send: not those of a dataset in conflict, which wait
 // for the user, nor any of a project kept on this device only, which nothing sends
 export const hasChangesToSend = (state) => {
-  const {connections} = state;
+  const {conflictedDatasetIds, isProjectSyncNeeded} = state.connections;
   if (selectIsProjectKeptOnDevice(state)) return false;
-  return connections.isProjectSyncNeeded || state.project.deletedDatasetsToUpload.length > 0
-    || selectPendingUploadDatasetIds(state).some(id => !isDatasetInConflict(connections, id));
+  return isProjectSyncNeeded || state.project.deletedDatasetsToUpload.length > 0
+    || selectPendingUploadDatasetIds(state).some(id => !isDatasetInConflict(conflictedDatasetIds, id));
 };
 
 // Whether anything here is not on the server yet: changes to send, or ones in conflict waiting for the user
 export const hasUnsentChanges = state => hasChangesToSend(state) || selectConflictCount(state) > 0;
 
-// Whether a dataset can only be kept whole, one side or the other, and waits for the user to choose
-export const isDatasetInConflict = (connections, datasetId) => connections.conflictedDatasetIds
+// Whether a dataset can only be kept whole, one side or the other, and waits for the user to choose. Takes the
+// connections slice's conflictedDatasetIds.
+export const isDatasetInConflict = (conflictedDatasetIds, datasetId) => conflictedDatasetIds
   .some(conflictedId => isSameId(conflictedId, datasetId));
 
 // Whether a dataset was deleted here and its delete is still to go up. Takes the project slice's
@@ -92,7 +93,8 @@ export const classifyDatasetChange = ({serverTimestamp, base, isPendingLocalEdit
 // there with no dataset named had only its own record changed.
 export const getIncomingChanges = (state, {serverDatasets, serverProjectTimestamp}) => {
   const {connections, project: {datasets: localDatasets, deletedDatasetsToUpload, project}} = state;
-  const isCounted = id => !isDatasetInConflict(connections, id) && !isDatasetDeletedHere(deletedDatasetsToUpload, id);
+  const isCounted = id => !isDatasetInConflict(connections.conflictedDatasetIds, id)
+    && !isDatasetDeletedHere(deletedDatasetsToUpload, id);
   // With no base, as from a build that kept none, the copy here stands in for it, as in the sync's own check
   const isChangedThere = serverDataset => classifyDatasetChange({
     base: getDatasetBase(connections, serverDataset.id) ?? localDatasets[serverDataset.id]?.modified_timestamp,

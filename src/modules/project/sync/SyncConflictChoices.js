@@ -13,7 +13,7 @@ import SyncConflictComparison, {
 import useProjectConflicts from './useProjectConflicts';
 import useSpotConflicts from './useSpotConflicts';
 import {getPartValue, KEEP_BOTH_PART_TYPES} from '../../../services/files/projectMerge.helpers';
-import {selectIsProjectMissingOnServer} from '../../../services/files/syncConflicts.helpers';
+import {isDatasetInConflict, selectIsProjectMissingOnServer} from '../../../services/files/syncConflicts.helpers';
 import useDownload from '../../../services/files/useDownload';
 import useUpload from '../../../services/files/useUpload';
 import commonStyles from '../../../shared/common.styles';
@@ -73,8 +73,8 @@ const SyncConflictChoices = ({onLastResolved}) => {
   /* Derived Variables */
 
   // A dataset kept whole, one side or the other, takes its Spots in conflict with it, so they aren't asked about apart
-  const isDatasetInConflict = datasetId => conflictedDatasetIds.some(id => String(id) === String(datasetId));
-  const shownSpotConflicts = conflictedSpots.filter(conflict => !isDatasetInConflict(conflict.datasetId));
+  const shownSpotConflicts = conflictedSpots
+    .filter(conflict => !isDatasetInConflict(conflictedDatasetIds, conflict.datasetId));
   const changeConflictCount = conflictedProjectParts.length + conflictedDatasetIds.length + shownSpotConflicts.length;
   // Every choice left, so we know when the last one is made
   const conflictCount = changeConflictCount + (isProjectMissingOnServer ? 1 : 0);
