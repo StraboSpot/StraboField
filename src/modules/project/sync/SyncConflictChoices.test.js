@@ -15,9 +15,9 @@ import projectReducer from '../projects.slice';
 const mockAlert = jest.fn();
 const mockDeleteDataset = jest.fn();
 const mockKeepChosenFeatures = jest.fn();
-const mockKeepDeviceConflict = jest.fn();
+const mockUploadDatasetAgain = jest.fn();
 const mockKeepDeviceSpots = jest.fn();
-const mockKeepServerConflict = jest.fn();
+const mockSettleIfBackOnServer = jest.fn();
 const mockKeepServerSpots = jest.fn();
 const mockKeepBothParts = jest.fn();
 const mockKeepDevicePart = jest.fn();
@@ -25,7 +25,7 @@ let mockIsReadOnly;
 
 jest.mock('../../../shared/ui/alert', () => (...args) => mockAlert(...args));
 jest.mock('../../../services/files/useUpload', () => () => (
-  {keepDeviceConflict: mockKeepDeviceConflict, keepServerConflict: mockKeepServerConflict}));
+  {settleIfBackOnServer: mockSettleIfBackOnServer, uploadDatasetAgain: mockUploadDatasetAgain}));
 jest.mock('../datasets/useDeleteDataset', () => () => ({
   deleteDataset: mockDeleteDataset,
   getDatasetDeleteCheck: () => ({readOnlyMessage: null}),
@@ -105,16 +105,16 @@ const press = async (renderer, title, index = 0) => {
   });
 };
 
-// Answers the deleted-on-the-server question with the button given
+// Answers the question asked before a delete with the button given
 const answerWith = text => mockAlert.mockImplementation((title, message, buttons) => (
-  buttons.find(button => button.text === text).onPress()
+  buttons.find(button => button.text === text).onPress?.()
 ));
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockIsReadOnly = false;
   mockDeleteDataset.mockResolvedValue(true);
-  mockKeepServerConflict.mockResolvedValue(false);
+  mockSettleIfBackOnServer.mockResolvedValue(false);
 });
 
 describe('parts of the project', () => {
@@ -154,67 +154,86 @@ describe('parts of the project', () => {
   });
 });
 
-it('keeps the server\'s copy without asking when the server still has it', async () => {
-  mockKeepServerConflict.mockResolvedValue(true);
-  const onLastResolved = jest.fn();
-  const {renderer} = renderChoices(onLastResolved);
-  await press(renderer, 'Keep Server');
-  expect(mockAlert).not.toHaveBeenCalled();
-  expect(onLastResolved).toHaveBeenCalled();
-});
+// Dataset 12
+describe('a dataset the server no longer has', () => {
+  const getTexts = renderer => renderer.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
 
-// Nothing is left on either side to come back as a conflict
-it('deletes the dataset here too when the server\'s copy was deleted and the user chooses so', async () => {
-  answerWith('Delete Here');
-  const onLastResolved = jest.fn();
-  const {renderer, store} = renderChoices(onLastResolved);
-  await press(renderer, 'Keep Server');
-  expect(mockDeleteDataset).toHaveBeenCalledWith(expect.objectContaining({id: 12}));
-  expect(store.getState().connections.conflictedDatasetIds).toEqual([]);
-  expect(onLastResolved).toHaveBeenCalled();
-});
+  it('is uploaded again when the user chooses so', async () => {
+    const onLastResolved = jest.fn();
+    const {renderer} = renderChoices(onLastResolved);
+    await press(renderer, 'Upload It Again');
+    expect(mockUploadDatasetAgain).toHaveBeenCalledWith('12');
+    expect(mockDeleteDataset).not.toHaveBeenCalled();
+    expect(onLastResolved).toHaveBeenCalled();
+  });
 
-it('uploads this device\'s copy when the server\'s was deleted and the user chooses so', async () => {
-  answerWith('Upload This Copy');
-  const onLastResolved = jest.fn();
-  const {renderer} = renderChoices(onLastResolved);
-  await press(renderer, 'Keep Server');
-  expect(mockKeepDeviceConflict).toHaveBeenCalledWith('12');
-  expect(mockDeleteDataset).not.toHaveBeenCalled();
-  expect(onLastResolved).toHaveBeenCalled();
-});
+  // Nothing is left on either side to come back as a conflict
+  it('is deleted here too once the user confirms it', async () => {
+    answerWith('Delete');
+    const onLastResolved = jest.fn();
+    const {renderer, store} = renderChoices(onLastResolved);
+    await press(renderer, 'Delete Here Too');
+    expect(mockAlert.mock.calls[0][1]).toContain('Dataset and its 0 Spots will be deleted from this device');
+    expect(mockDeleteDataset).toHaveBeenCalledWith(expect.objectContaining({id: 12}));
+    expect(store.getState().connections.conflictedDatasetIds).toEqual([]);
+    expect(onLastResolved).toHaveBeenCalled();
+  });
 
-it('leaves the conflict as it was when the user cancels', async () => {
-  answerWith('Cancel');
-  const onLastResolved = jest.fn();
-  const {renderer, store} = renderChoices(onLastResolved);
-  await press(renderer, 'Keep Server');
-  expect(mockDeleteDataset).not.toHaveBeenCalled();
-  expect(mockKeepDeviceConflict).not.toHaveBeenCalled();
-  expect(store.getState().connections.conflictedDatasetIds).toEqual(['12']);
-  expect(onLastResolved).not.toHaveBeenCalled();
-});
+  // Deleting it here would then delete it there too with the next sync
+  it('is not deleted here when it has been put back on the server meanwhile', async () => {
+    mockSettleIfBackOnServer.mockResolvedValue(true);
+    answerWith('Delete');
+    const onLastResolved = jest.fn();
+    const {renderer} = renderChoices(onLastResolved);
+    await press(renderer, 'Delete Here Too');
+    expect(mockDeleteDataset).not.toHaveBeenCalled();
+    expect(onLastResolved).toHaveBeenCalled();
+  });
 
-// Delete would be refused, and the toast saying so would be hidden behind the modal
-it('does not offer to delete a read only dataset', async () => {
-  mockIsReadOnly = true;
-  answerWith('Cancel');
-  const {renderer} = renderChoices(jest.fn());
-  await press(renderer, 'Keep Server');
-  const buttons = mockAlert.mock.calls[0][2].map(button => button.text);
-  expect(buttons).toEqual(['Cancel', 'Upload This Copy']);
-  expect(mockAlert.mock.calls[0][1]).toContain('Dataset is read only.');
-});
+  it('stays in conflict when the user cancels', async () => {
+    answerWith('Cancel');
+    const onLastResolved = jest.fn();
+    const {renderer, store} = renderChoices(onLastResolved);
+    await press(renderer, 'Delete Here Too');
+    expect(mockDeleteDataset).not.toHaveBeenCalled();
+    expect(store.getState().connections.conflictedDatasetIds).toEqual(['12']);
+    expect(onLastResolved).not.toHaveBeenCalled();
+  });
 
-// Either choice needs the server, and offline it would end on a bare network error
-it('asks for a connection before either choice can be made', () => {
-  const {renderer} = renderChoices(jest.fn(), {isOnline: false});
-  const buttons = renderer.root.findAll(node => ['Keep Device', 'Keep Server'].includes(node.props.title)
-    && typeof node.props.onPress === 'function');
-  expect(buttons.length).toBeGreaterThan(0);
-  buttons.forEach(button => expect(button.props.disabled).toBe(true));
-  const texts = renderer.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
-  expect(texts.some(text => text.includes('to resolve conflicts.'))).toBe(true);
+  it('stays in conflict when the delete is refused', async () => {
+    answerWith('Delete');
+    mockDeleteDataset.mockResolvedValue(false);
+    const onLastResolved = jest.fn();
+    const {renderer, store} = renderChoices(onLastResolved);
+    await press(renderer, 'Delete Here Too');
+    expect(store.getState().connections.conflictedDatasetIds).toEqual(['12']);
+    expect(onLastResolved).not.toHaveBeenCalled();
+  });
+
+  // Delete would be refused, and the toast saying so would be hidden behind the modal
+  it('says why it can\'t be deleted when read only, offering only the upload', () => {
+    mockIsReadOnly = true;
+    const {renderer} = renderChoices(jest.fn());
+    expect(findButtons(renderer, 'Upload It Again')).not.toHaveLength(0);
+    expect(findButtons(renderer, 'Delete Here Too')).toEqual([]);
+    expect(getTexts(renderer).some(text => text.includes('can\'t be deleted here: Dataset is read only.'))).toBe(true);
+  });
+
+  // The server changed nothing of it but its delete
+  it('is not said to have changed on both sides, as a Spot beside it is', () => {
+    const isIntroShown = renderer => getTexts(renderer).some(text => text.includes('changed on both this device'));
+    expect(isIntroShown(renderChoices(jest.fn()).renderer)).toBe(false);
+    expect(isIntroShown(renderChoices(jest.fn(), {conflictedSpots: SPOT_CONFLICTS}).renderer)).toBe(true);
+  });
+
+  // Either choice needs the server, and offline it would end on a bare network error
+  it('asks for a connection before either choice can be made', () => {
+    const {renderer} = renderChoices(jest.fn(), {isOnline: false});
+    const buttons = ['Upload It Again', 'Delete Here Too'].flatMap(title => findButtons(renderer, title));
+    expect(buttons).not.toHaveLength(0);
+    buttons.forEach(button => expect(button.props.disabled).toBe(true));
+    expect(getTexts(renderer).some(text => text.includes('to resolve conflicts.'))).toBe(true);
+  });
 });
 
 describe('Spots changed on both sides', () => {
@@ -229,14 +248,15 @@ describe('Spots changed on both sides', () => {
     expect(onLastResolved).not.toHaveBeenCalled();  // Spot 5 is still to choose
   });
 
-  // Kept whole, one side or the other, the dataset takes its Spots with it
+  // Uploaded or deleted whole, the dataset takes its Spots with it
   it('leaves out the Spots of a dataset in conflict whole, asking about it once', () => {
     const {renderer} = renderChoices(jest.fn(), {conflictedDatasetIds: ['13'], conflictedSpots: SPOT_CONFLICTS});
     const dividers = renderer.root.findAll(node => node.props.dividerText === 'Dataset: Second Dataset'
       && typeof node.type === 'function');
     expect(dividers).toHaveLength(1);
     expect(findButtons(renderer, 'Keep Device for Dataset')).toEqual([]);
-    expect(findButtons(renderer, 'Keep Device')).toHaveLength(1);
+    expect(findButtons(renderer, 'Keep Device')).toEqual([]);
+    expect(findButtons(renderer, 'Upload It Again')).toHaveLength(1);
   });
 
   // The choice changes only this device, so closing before the last one still sends it
@@ -368,21 +388,11 @@ describe('a project the server no longer has', () => {
 it('waits for a running sync to finish before any choice can be made', () => {
   const {renderer} = renderChoices(jest.fn(), {conflictedSpots: SPOT_CONFLICTS, isAutoSyncing: true});
   const buttons = renderer.root.findAll(node => typeof node.props.title === 'string'
-    && node.props.title.startsWith('Keep') && typeof node.props.onPress === 'function');
+    && /^(Delete|Keep|Upload)/.test(node.props.title) && typeof node.props.onPress === 'function');
   expect(buttons.length).toBeGreaterThan(0);
   buttons.forEach(button => expect(button.props.disabled).toBe(true));
   const texts = renderer.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
   expect(texts).toContain('Waiting for the sync to finish…');
-});
-
-it('stays unresolved when the delete is refused', async () => {
-  answerWith('Delete Here');
-  mockDeleteDataset.mockResolvedValue(false);
-  const onLastResolved = jest.fn();
-  const {renderer, store} = renderChoices(onLastResolved);
-  await press(renderer, 'Keep Server');
-  expect(store.getState().connections.conflictedDatasetIds).toEqual(['12']);
-  expect(onLastResolved).not.toHaveBeenCalled();
 });
 
 // Spot 6 was deleted on the server, then here too before the user chose, so neither side has a copy left to keep

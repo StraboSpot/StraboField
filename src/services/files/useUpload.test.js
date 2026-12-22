@@ -813,7 +813,7 @@ it('sends the device copy with a newer timestamp when keeping it over a conflict
   const {getHook, store} = renderHook();
   store.dispatch(setConflictedDatasetIds(['12']));
   await ReactTestRenderer.act(async () => {
-    await getHook().keepDeviceConflict(12);
+    await getHook().uploadDatasetAgain(12);
   });
   const sentDataset = mockServer.updateDataset.mock.calls.at(-1)[0];
   expect(sentDataset.id).toBe(12);
@@ -826,7 +826,7 @@ describe('keeping this device\'s copy over a conflict', () => {
   const keepDevice = async (store, getHook) => {
     store.dispatch(setConflictedDatasetIds(['12']));
     await ReactTestRenderer.act(async () => {
-      await getHook().keepDeviceConflict(12);
+      await getHook().uploadDatasetAgain(12);
     });
   };
   const getSentSpotIds = () => mockServer.updateProjectDatasetsSpots.mock.calls.at(-1)[0].project.datasets[0].spots
@@ -856,31 +856,30 @@ describe('keeping this device\'s copy over a conflict', () => {
   });
 });
 
-describe('keeping the server\'s side over a dataset deleted there', () => {
-  const keepServer = async () => {
+describe('checking whether a dataset in conflict is back on the server', () => {
+  const checkIfBack = async () => {
     const {getHook, store} = renderHook();
     store.dispatch(setConflictedDatasetIds(['12']));
     const datasetBefore = store.getState().project.datasets[12];
     let isSettled;
     await ReactTestRenderer.act(async () => {
-      isSettled = await getHook().keepServerConflict(12);
+      isSettled = await getHook().settleIfBackOnServer(12);
     });
     expect(store.getState().project.datasets[12]).toBe(datasetBefore);
     return {conflictedIds: store.getState().connections.conflictedDatasetIds, isSettled};
   };
 
-  // Doing nothing would look like the conflict was resolved
   it.each([
     ['the dataset', () => serverHas({13: 5})],
     ['the whole project', () => mockServer.getDatasets.mockRejectedValue('Project not found')],
-  ])('says there is none to keep when the server no longer has %s, leaving the conflict', async (_, setServer) => {
+  ])('leaves the conflict when the server no longer has %s', async (_, setServer) => {
     setServer();
-    expect(await keepServer()).toEqual({conflictedIds: ['12'], isSettled: false});
+    expect(await checkIfBack()).toEqual({conflictedIds: ['12'], isSettled: false});
   });
 
   // Neither side is thrown away, as the next sync merges the two
   it('settles the conflict when the dataset has been put back there', async () => {
-    expect(await keepServer()).toEqual({conflictedIds: [], isSettled: true});
+    expect(await checkIfBack()).toEqual({conflictedIds: [], isSettled: true});
   });
 });
 
@@ -891,7 +890,7 @@ it('leaves the conflict when the server turns down the device copy kept over it'
   const {getHook, store} = renderHook();
   store.dispatch(setConflictedDatasetIds(['12']));
   await ReactTestRenderer.act(async () => {
-    await expect(getHook().keepDeviceConflict(12)).rejects.toThrow('The server still has a newer copy of Dataset');
+    await expect(getHook().uploadDatasetAgain(12)).rejects.toThrow('The server still has a newer copy of Dataset');
   });
   expect(store.getState().connections.conflictedDatasetIds.map(String)).toEqual(['12']);
   expect(isManualSyncRunning()).toBe(false);

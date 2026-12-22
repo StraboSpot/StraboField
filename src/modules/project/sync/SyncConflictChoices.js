@@ -23,7 +23,7 @@ import {
 } from '../../../services/files/syncConflicts.helpers';
 import useUpload from '../../../services/files/useUpload';
 import commonStyles from '../../../shared/common.styles';
-import {isSameId} from '../../../shared/helpers';
+import {isSameId, pluralize} from '../../../shared/helpers';
 import {
   PRIMARY_ACCENT_COLOR,
   SECONDARY_TEXT_COLOR,
@@ -41,18 +41,13 @@ import {
   requestedSyncNow,
 } from '../../connections/connections.slice';
 import useIsConnectionAvailable from '../../connections/useConnectionStatus';
+import {getSpotsCount} from '../../spots/spots.helpers';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from '../backup/backup.constants';
 import useDeleteDataset from '../datasets/useDeleteDataset';
 import useProject from '../useProject';
 
-// A project the server no longer has, with Upload It Again and Keep on This Device, or Leave It Deleted on the web,
-// then each part of the project in conflict, with Keep Both too for the items both copies of can be kept, then each
-// dataset in conflict, kept whole, then the name and Spots in conflict of each other dataset, with Keep Device and Keep
-// Server, for each of a Spot's features in conflict when there are several. Shown by Resolve Conflicts and by a sync
-// that found conflicts before sending anything. A choice for the project or Spots, or to upload the project again,
-// changes only this device, so it still has to go up. onLastResolved(isSyncNeeded) runs once there are none left,
-// saying whether one did, for the caller to send it. Closed before then, the choices made are sent with a sync of their
-// own, but for a Spot with features left to choose for, which stays in conflict.
+// Every choice a sync leaves the user. onLastResolved(isSyncNeeded) runs once the last is made, saying whether any still
+// has to go up, for the caller to send. Closed before then, those made are sent with a sync of their own.
 const SyncConflictChoices = ({onLastResolved}) => {
   /* Data Hooks */
 
@@ -77,7 +72,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
   const {keepBothParts, keepDevicePart, keepServerPart} = useProjectConflicts();
   const {clearProject} = useResetState();
   const {keepChosenFeatures, keepDeviceSpots, keepServerSpots} = useSpotConflicts();
-  const {keepDeviceConflict, keepServerConflict} = useUpload();
+  const {settleIfBackOnServer, uploadDatasetAgain} = useUpload();
 
   /* Local State */
 
@@ -98,10 +93,9 @@ const SyncConflictChoices = ({onLastResolved}) => {
   const isShown = conflict => !isDatasetInConflict(conflictedDatasetIds, conflict.datasetId);
   const shownNameConflicts = conflictedDatasetNames.filter(isShown);
   const shownSpotConflicts = conflictedSpots.filter(isShown);
-  const changeConflictCount = conflictedProjectParts.length + conflictedDatasetIds.length + shownNameConflicts.length
-    + shownSpotConflicts.length;
+  const changeConflictCount = conflictedProjectParts.length + shownNameConflicts.length + shownSpotConflicts.length;
   // Every choice left, so we know when the last one is made
-  const conflictCount = changeConflictCount + (isProjectMissingOnServer ? 1 : 0);
+  const conflictCount = changeConflictCount + conflictedDatasetIds.length + (isProjectMissingOnServer ? 1 : 0);
   const projectName = project?.description?.project_name;
   // Each choice waits for one being made, and for a running sync, which can still find more conflicts and is sending
   // what a dataset's choice would send
@@ -145,6 +139,22 @@ const SyncConflictChoices = ({onLastResolved}) => {
     finishDatasetChoices({spotConflicts: [conflict]});
   };
 
+  // Asked first, as nothing of it is left anywhere after. One since deleted here too has nothing left to delete.
+  const handleDeleteDatasetPressed = (datasetId) => {
+    const dataset = datasets[datasetId];
+    if (!dataset) {
+      settleDataset(datasetId, () => dispatch(clearConflictedDatasetId(datasetId)));
+      return;
+    }
+    const spotsText = pluralize(getSpotsCount(dataset.spotIds, spots), 'Spot');
+    alert('Delete It Here Too?',
+      `${dataset.name} and its ${spotsText} will be deleted from this device, with any changes made here.`
+      + ' This can\'t be undone.',
+      [{text: 'Cancel', style: 'cancel'}, {
+        text: 'Delete', style: 'destructive', onPress: () => settleDataset(datasetId, () => deleteDatasetHere(dataset)),
+      }]);
+  };
+
   // Web only, where the project is the server's: deleted there, it is deleted here too, and anything else in conflict
   // goes with it. Asked first, as nothing of it is left anywhere after.
   const handleLeaveDeletedPressed = () => {
@@ -158,22 +168,6 @@ const SyncConflictChoices = ({onLastResolved}) => {
           finishChoices();
         },
       }]);
-  };
-
-  const handleResolve = async (datasetId, keep) => {
-    setResolvingId(datasetId);
-    try {
-      if (keep === 'device') await keepDeviceConflict(datasetId);
-      else if (!await keepServerConflict(datasetId) && !await resolveDeletedOnServer(datasetId)) return;
-      if (conflictCount <= 1) finishChoices();
-    }
-    catch (err) {
-      console.error('Error resolving sync conflict:', err);
-      alert('Conflict Not Resolved', err.message);
-    }
-    finally {
-      setResolvingId(null);
-    }
   };
 
   // Uploading it again changes nothing until a sync sends it all; keeping it on this device stops syncing it
@@ -205,6 +199,15 @@ const SyncConflictChoices = ({onLastResolved}) => {
 
   /* Logic Helpers */
 
+  // Checked with the server first: put back there meanwhile, it isn't deleted, and the next sync merges the two. Returns
+  // whether that settled it.
+  const deleteDatasetHere = async (dataset) => {
+    if (await settleIfBackOnServer(dataset.id)) return true;
+    if (!await deleteDataset(dataset)) return false;
+    dispatch(clearConflictedDatasetId(dataset.id));
+    return true;
+  };
+
   // The last choice is made, so the caller goes on, told whether one still has to go up, which is then its to send
   const finishChoices = () => {
     const isSyncNeeded = isSyncNeededRef.current;
@@ -221,35 +224,20 @@ const SyncConflictChoices = ({onLastResolved}) => {
     if (conflictCount <= spotConflicts.length + (nameConflict ? 1 : 0)) finishChoices();
   };
 
-  // The server has deleted the dataset, so there is no copy there to keep, and the user chooses again: delete the
-  // dataset here too, or upload this copy to put it back. Returns whether the conflict was resolved.
-  const resolveDeletedOnServer = async (datasetId) => {
-    const dataset = datasets[datasetId];
-    if (!dataset) {  // Deleted here too, so nothing is left to choose between
-      dispatch(clearConflictedDatasetId(datasetId));
-      return true;
+  // Runs the user's choice for a dataset the server no longer has. One returning false leaves it in conflict.
+  const settleDataset = async (datasetId, choose) => {
+    setResolvingId(datasetId);
+    try {
+      if (await choose() === false) return;
+      if (conflictCount <= 1) finishChoices();
     }
-    // A dataset that can't be deleted says why in a toast, which a modal would hide, so it is said here instead
-    const {readOnlyMessage} = getDatasetDeleteCheck(dataset);
-    const cantDeleteReason = isReadOnlyDataset(datasetId) ? `${dataset.name} is read only.` : readOnlyMessage;
-    const choice = await new Promise((resolve) => {
-      alert('Deleted on the Server',
-        `${dataset.name} has been deleted on the server, so there is no server copy to keep.`
-        + (cantDeleteReason ? ` It can't be deleted on this device: ${cantDeleteReason} Upload this device's copy to`
-            + ' put it back on the server?'
-          : ' Delete it on this device too, or upload this device\'s copy to put it back on the server?'),
-        [
-          {onPress: () => resolve('cancel'), style: 'cancel', text: 'Cancel'},
-          {onPress: () => resolve('upload'), text: 'Upload This Copy'},
-          ...(cantDeleteReason ? [] : [{onPress: () => resolve('delete'), style: 'destructive', text: 'Delete Here'}]),
-        ]);
-    });
-    if (choice === 'upload') await keepDeviceConflict(datasetId);
-    else if (choice === 'delete') {
-      if (!await deleteDataset(dataset)) return false;
-      dispatch(clearConflictedDatasetId(datasetId));
+    catch (err) {
+      console.error('Error resolving sync conflict:', err);
+      alert('Conflict Not Resolved', err.message);
     }
-    return choice !== 'cancel';
+    finally {
+      setResolvingId(null);
+    }
   };
 
   /* Render Functions */
@@ -289,31 +277,53 @@ const SyncConflictChoices = ({onLastResolved}) => {
     />
   );
 
-  const renderDatasetConflict = (id) => {
-    const isResolving = String(resolvingId) === String(id);
+  const renderDatasetDivider = datasetId => (
+    renderConflictDivider('Dataset: ' + (datasets[datasetId]?.name || datasetId)));
+
+  // One that can't be deleted says why in a toast, which a modal would hide, so it is said here instead, with only the
+  // upload offered
+  const renderMissingDataset = (id) => {
+    const dataset = datasets[id];
+    const cantDeleteReason = dataset && (isReadOnlyDataset(id) ? `${dataset.name} is read only.`
+      : getDatasetDeleteCheck(dataset).readOnlyMessage);
+    const isDisabled = isChoiceBlocked || !isConnectionAvailable;
     return (
       <View key={id}>
         {renderDatasetDivider(id)}
         <Text style={[commonStyles.listItemTitle, styles.intro]}>
-          This dataset has been deleted on the server but is still on this device.
+          {'This dataset is no longer on the server. It may have been deleted there. Upload it again to put it back'
+            + (cantDeleteReason ? `. It can't be deleted here: ${cantDeleteReason}` : ', or delete it here too.')}
         </Text>
-        {isResolving ? (
+        {String(resolvingId) === String(id) ? (
           <View style={styles.resolvingRow}>
             <ActivityIndicator color={PRIMARY_ACCENT_COLOR} size={'small'}/>
             <Text style={[commonStyles.listItemTitle, {paddingLeft: 8}]}>Resolving…</Text>
           </View>
-        )
-          : renderChoiceButtons({
-            isDisabled: isChoiceBlocked || !isConnectionAvailable,
-            onKeepDevice: () => handleResolve(id, 'device'),
-            onKeepServer: () => handleResolve(id, 'server'),
-          })}
+        ) : (
+          <View style={styles.missingButtonRow}>
+            <Button
+              buttonStyle={styles.button}
+              disabled={isDisabled}
+              onPress={() => settleDataset(id, () => uploadDatasetAgain(id))}
+              title={'Upload It Again'}
+              titleStyle={styles.buttonTitle}
+              type={'outline'}
+            />
+            {!cantDeleteReason && (
+              <Button
+                buttonStyle={styles.button}
+                disabled={isDisabled}
+                onPress={() => handleDeleteDatasetPressed(id)}
+                title={'Delete Here Too'}
+                titleStyle={styles.buttonTitle}
+                type={'outline'}
+              />
+            )}
+          </View>
+        )}
       </View>
     );
   };
-
-  const renderDatasetDivider = datasetId => (
-    renderConflictDivider('Dataset: ' + (datasets[datasetId]?.name || datasetId)));
 
   // The web works on the server's copy, so it can't keep the project apart from the server: it puts it back there or
   // deletes it here too
@@ -325,7 +335,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
           + (isWeb ? ', or leave it deleted to delete it here too.'
             : ', or keep it on this device only and stop syncing it.')}
       </Text>
-      <View style={styles.missingProjectButtonRow}>
+      <View style={styles.missingButtonRow}>
         <Button
           buttonStyle={styles.button}
           disabled={isChoiceBlocked}
@@ -428,21 +438,21 @@ const SyncConflictChoices = ({onLastResolved}) => {
   return (
     <>
       {isProjectMissingOnServer && renderMissingProject()}
+      {/* A dataset's choices need the server; the rest change only this device, and sync after */}
+      {!isConnectionAvailable && conflictedDatasetIds.length > 0 && (
+        <ConnectionRequiredMessage actionText={'resolve conflicts'}/>
+      )}
+      {conflictedDatasetIds.map(renderMissingDataset)}
       {changeConflictCount > 0 && (
         <Text style={[commonStyles.listItemTitle, styles.intro]}>
           These items were changed on both this device and the server. Choose which copy to keep for each.
           What you don't keep of the items shown will be overwritten.
         </Text>
       )}
-      {/* Keeping either copy of a whole dataset goes to the server; a Spot's changes this device, and syncs after */}
-      {!isConnectionAvailable && conflictedDatasetIds.length > 0 && (
-        <ConnectionRequiredMessage actionText={'resolve conflicts'}/>
-      )}
       {isAutoSyncing && conflictCount > 0 && (
         <Text style={[commonStyles.listItemTitle, styles.intro]}>Waiting for the sync to finish…</Text>
       )}
       {conflictedProjectParts.map(renderProjectPartConflict)}
-      {conflictedDatasetIds.map(renderDatasetConflict)}
       {conflictsByDataset.map(renderConflictsInDataset)}
       {conflictCount === 0 && (
         <Text style={commonStyles.noValueText}>No sync conflicts to resolve.</Text>
@@ -480,7 +490,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingBottom: 10,
   },
-  missingProjectButtonRow: {
+  missingButtonRow: {
     flexDirection: 'row',
     justifyContent: 'space-evenly',
     paddingVertical: 10,
