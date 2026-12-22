@@ -14,7 +14,7 @@ import {
   setProjectMissingOnServer,
 } from '../../modules/connections/connections.slice';
 import {setIsImageTransferring} from '../../modules/project/projects.slice';
-import {toError} from '../../shared/helpers';
+import {isSameId, toError} from '../../shared/helpers';
 import {store} from '../../store/ConfigureStore';
 import {
   getIncomingChanges,
@@ -53,7 +53,7 @@ const useSync = () => {
     uploadProject,
   } = useUpload();
   const {initializeImageUpload} = useUploadImages();
-  const {getDatasets, getProject} = useServerRequests();
+  const {getDatasets, getMyProjects} = useServerRequests();
 
   /* Internal Functions */
 
@@ -75,8 +75,9 @@ const useSync = () => {
 
   // Between syncs, finds what the server has that this device hasn't brought in, from the timestamps of its datasets
   // and its project, and records it for the status bar (connections.incomingChanges). It only reads: nothing is merged,
-  // brought in or sent. A sync or a download brings it in, so it doesn't start during one, and drops what it found if
-  // one ran while it asked.
+  // brought in or sent. The project's timestamp comes from the list of the user's projects, a row each, rather than the
+  // whole project with its tags, memos and notes; the two give the same value. A sync or a download brings it in, so
+  // it doesn't start during one, and drops what it found if one ran while it asked.
   const checkForIncomingChanges = async () => {
     const state = store.getState();
     const projectId = state.project.project?.id;
@@ -85,8 +86,8 @@ const useSync = () => {
     const isNotSynced = selectIsProjectKeptOnDevice(state) || selectIsProjectMissingOnServer(state);
     if (!encodedLogin || !projectId || isNotSynced || isSyncOrDownloadRunning()) return;
     const startCount = syncStartCount;
-    const [datasetsResult, projectResult] = await Promise.allSettled(
-      [getDatasets(projectId, encodedLogin), getProject(projectId, encodedLogin)]);
+    const [datasetsResult, projectsResult] = await Promise.allSettled(
+      [getDatasets(projectId, encodedLogin), getMyProjects()]);
     if (syncStartCount !== startCount || isSyncOrDownloadRunning() || store.getState().project.project?.id !== projectId) {
       return;
     }
@@ -96,10 +97,11 @@ const useSync = () => {
       dispatch(setIncomingChanges(null));
       return;
     }
-    if (projectResult.status === 'rejected') throw projectResult.reason;
+    if (projectsResult.status === 'rejected') throw projectsResult.reason;
+    const serverProject = projectsResult.value?.projects?.find(project => isSameId(project.id, projectId));
     dispatch(setIncomingChanges(getIncomingChanges(store.getState(), {
       serverDatasets: datasetsResult.value?.datasets || [],
-      serverProjectTimestamp: projectResult.value?.modified_timestamp,
+      serverProjectTimestamp: serverProject?.modified_timestamp,
     })));
   };
 

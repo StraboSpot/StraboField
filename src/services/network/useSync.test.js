@@ -20,7 +20,7 @@ import projectReducer, {addedDataset, addedSampleSpotIdToUpload} from '../../mod
 import userReducer from '../../modules/user/userProfile.slice';
 import {selectConflictCount} from '../files/syncConflicts.helpers';
 
-const mockServer = {getDatasets: jest.fn(), getProject: jest.fn()};
+const mockServer = {getDatasets: jest.fn(), getMyProjects: jest.fn()};
 const mockApplyServerDownloads = jest.fn();
 const mockInitializeImageUpload = jest.fn();
 const mockMergeServerProject = jest.fn();
@@ -453,7 +453,7 @@ describe('the check for changes on the server to bring in', () => {
       mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '12', timestamp: 1}));
     });
     mockServer.getDatasets.mockResolvedValue({datasets: [{id: 12, modified_timestamp: 2, name: 'Default'}]});
-    mockServer.getProject.mockResolvedValue({id: 1, modified_timestamp: 2});
+    mockServer.getMyProjects.mockResolvedValue({projects: [{id: 9, modified_timestamp: 9}, {id: 1, modified_timestamp: 2}]});
     return getApi;
   };
 
@@ -493,12 +493,24 @@ describe('the check for changes on the server to bring in', () => {
   // What it found would be out of date, as the sync brought it in
   it('drops what it found when a sync ran while it asked', async () => {
     const getApi = renderSynced();
-    mockServer.getProject.mockImplementation(async () => {
+    mockServer.getMyProjects.mockImplementation(async () => {
       await getApi().syncProject();
-      return {id: 1, modified_timestamp: 2};
+      return {projects: [{id: 1, modified_timestamp: 2}]};
     });
     await check(getApi);
     expect(getIncoming()).toBeNull();
+  });
+
+  // The list holds every project of the user's, and only this one's timestamp counts
+  it('goes by this project\'s row in the list of projects', async () => {
+    const getApi = renderSynced();
+    mockServer.getDatasets.mockResolvedValue({datasets: [{id: 12, modified_timestamp: 1, name: 'Default'}]});
+    mockServer.getMyProjects.mockResolvedValue({projects: [{id: 9, modified_timestamp: 9}, {id: 1, modified_timestamp: 1}]});
+    await check(getApi);
+    expect(getIncoming()).toBeNull();
+    mockServer.getMyProjects.mockResolvedValue({projects: [{id: 1, modified_timestamp: 2}]});
+    await check(getApi);
+    expect(getIncoming()).toEqual({datasetNames: []});
   });
 
   it('is cleared by a sync that runs to its end', async () => {
