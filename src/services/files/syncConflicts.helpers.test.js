@@ -1,26 +1,96 @@
 import {
+  compareDatasetsWithServer,
   getDatasetTimestamps,
   getIncomingChanges,
   mergeDatasetSpots,
   selectPendingUploadDatasetIds,
 } from './syncConflicts.helpers';
 
+// Project 1 synced at 5 with dataset 12 at 4, holding Spot 1, unless a test says otherwise
+const makeState = ({
+  conflictedDatasetIds = [],
+  conflictedSpots = [],
+  datasets = {12: {id: 12, modified_timestamp: 4, name: 'Default', spotIds: [1]}},
+  deletedDatasetsToUpload = [],
+  lastSyncedDatasetTimestamps = {12: 4},
+  lastSyncedProjectTimestamp = 5,
+  readOnlyDatasetsIds = [],
+  uncheckedDatasetTimestamps = {},
+} = {}) => ({
+  connections: {conflictedDatasetIds, conflictedSpots, lastSyncedDatasetTimestamps, lastSyncedProjectTimestamp,
+    uncheckedDatasetTimestamps},
+  project: {datasets, deletedDatasetsToUpload, deletedSpotsToUpload: [], expectedServerTimestamps: {spots: {}},
+    movedSpotsToUpload: [], project: {id: 1, modified_timestamp: 9}, readOnlyDatasetsIds},
+  spot: {spots: {1: {properties: {id: 1}}}},
+});
+
+describe('comparing the datasets with the server\'s', () => {
+  const compare = (state, serverDatasets, isDatasetListReceived = true) => compareDatasetsWithServer(
+    makeState(state), serverDatasets, {isDatasetListReceived, projectId: 1});
+  const getIds = serverDatasets => serverDatasets.map(serverDataset => serverDataset.id);
+
+  it('leaves alone a dataset unchanged on both sides', () => {
+    const {changedThere, toMerge, toPull} = compare({}, [{id: 12, modified_timestamp: 4}]);
+    expect([changedThere, toMerge, toPull]).toEqual([[], [], []]);
+  });
+
+  it('pulls a dataset changed only there, and one new there', () => {
+    const {changedThere, toMerge, toPull} = compare({}, [{id: 12, modified_timestamp: 6}, {id: 13, modified_timestamp: 6}]);
+    expect(getIds(toPull)).toEqual([12, 13]);
+    expect(getIds(changedThere)).toEqual([12, 13]);
+    expect(toMerge).toEqual([]);
+  });
+
+  it('merges a dataset changed on both sides', () => {
+    const {changedThere, toMerge, toPull} = compare({datasets: {12: {id: 12, modified_timestamp: 8, spotIds: [1]}}},
+      [{id: 12, modified_timestamp: 6}]);
+    expect(getIds(toMerge)).toEqual([12]);
+    expect(getIds(changedThere)).toEqual([12]);
+    expect(toPull).toEqual([]);
+  });
+
+  // Opened from the device, the copy opened stands in for the base, and is now known to be the server's
+  it('records the base of a dataset opened from the device that is still the server\'s copy', () => {
+    const {checkedBaseTimestamps, toMerge, toPull} = compare(
+      {lastSyncedDatasetTimestamps: {}, uncheckedDatasetTimestamps: {12: 4}}, [{id: 12, modified_timestamp: 4}]);
+    expect(checkedBaseTimestamps).toEqual({12: 4});
+    expect([toMerge, toPull]).toEqual([[], []]);
+  });
+
+  it('settles the delete of a dataset deleted here that the server doesn\'t have', () => {
+    const deletedDatasetsToUpload = [{datasetId: 13, deletedTimestamp: 7}, {datasetId: 14, deletedTimestamp: 7}];
+    const {changedThere, settledDeleteIds} = compare({deletedDatasetsToUpload},
+      [{id: 12, modified_timestamp: 4}, {id: 14, modified_timestamp: 6}]);
+    expect(settledDeleteIds).toEqual([13]);
+    expect(changedThere).toEqual([]);  // 14's delete goes up, so nothing of it comes down
+  });
+
+  it('deletes here a dataset gone from the server and unchanged here', () => {
+    expect(compare({}, [])).toEqual(expect.objectContaining({goneConflictIds: [], goneDeleteIds: ['12']}));
+  });
+
+  it('leaves to the user a dataset gone from the server and edited here', () => {
+    const {goneConflictIds, goneDeleteIds} = compare({datasets: {12: {id: 12, modified_timestamp: 8, spotIds: [1]}}}, []);
+    expect([goneConflictIds, goneDeleteIds]).toEqual([['12'], []]);
+  });
+
+  it('leaves to the user a dataset gone from the server while a dataset is read only', () => {
+    expect(compare({readOnlyDatasetsIds: [12]}, []).goneConflictIds).toEqual(['12']);
+  });
+
+  // An empty reply says nothing of which datasets the server has
+  it('finds no dataset gone from an empty reply', () => {
+    expect(compare({}, [], false)).toEqual(expect.objectContaining({goneConflictIds: [], goneDeleteIds: []}));
+  });
+});
+
 describe('the changes on the server to bring in', () => {
   // Synced at 5 with dataset 12 at 4, unless a test says otherwise
   const getIncoming = ({
-    conflictedDatasetIds = [],
-    datasets = {12: {id: 12, modified_timestamp: 4, name: 'Default'}},
-    deletedDatasetsToUpload = [],
-    lastSyncedDatasetTimestamps = {12: 4},
-    lastSyncedProjectTimestamp = 5,
     serverDatasets = [{id: 12, modified_timestamp: 4, name: 'Default'}],
     serverProjectTimestamp = 5,
-    uncheckedDatasetTimestamps = {},
-  } = {}) => getIncomingChanges({
-    connections: {conflictedDatasetIds, lastSyncedDatasetTimestamps, lastSyncedProjectTimestamp,
-      uncheckedDatasetTimestamps},
-    project: {datasets, deletedDatasetsToUpload, project: {id: 1, modified_timestamp: 9}},
-  }, {serverDatasets, serverProjectTimestamp});
+    ...state
+  } = {}) => getIncomingChanges(makeState(state), {serverDatasets, serverProjectTimestamp});
 
   it('are none when nothing changed there since the last sync', () => {
     expect(getIncoming()).toBeNull();

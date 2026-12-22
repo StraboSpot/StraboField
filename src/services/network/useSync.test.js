@@ -17,6 +17,7 @@ import connectionsReducer, {
   setProjectMissingOnServer,
 } from '../../modules/connections/connections.slice';
 import projectReducer, {addedDataset, addedSampleSpotIdToUpload} from '../../modules/project/projects.slice';
+import spotReducer from '../../modules/spots/spots.slice';
 import userReducer from '../../modules/user/userProfile.slice';
 import {selectConflictCount} from '../files/syncConflicts.helpers';
 
@@ -59,9 +60,11 @@ const renderHook = () => {
         datasets: {12: {id: 12, modified_timestamp: 1, name: 'Default'}},
         project: {id: 1, modified_timestamp: 1},
       },
+      spot: spotReducer(undefined, {type: 'init'}),
       user: {...userReducer(undefined, {type: 'init'}), encoded_login: 'login'},
     },
-    reducer: combineReducers({connections: connectionsReducer, project: projectReducer, user: userReducer}),
+    reducer: combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer,
+      user: userReducer}),
   });
   let api;
   const Probe = () => {
