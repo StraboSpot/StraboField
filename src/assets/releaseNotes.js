@@ -60,6 +60,16 @@ const RELEASE_NOTES = [
           },
         ],
       },
+      {
+        title: 'From the 2.34.0 beta',
+        items: [
+          {
+            text: 'Caught up with 2.34.0 build 1106: try the reload project button in the Main Menu header, StraboExperimental links and PDFs on samples, the new cards for linked Micro and Experimental data, uploads, sending Rockd images, and the Add Rock, Measurement, Fabric and 3D Structure modals',
+            build: 10020,
+            commit: 'e9aecebad',
+          },
+        ],
+      },
     ],
   },
   {
