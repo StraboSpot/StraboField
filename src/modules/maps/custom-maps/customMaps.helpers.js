@@ -1,6 +1,17 @@
 import {CUSTOM_MAP_SOURCES, MAP_TYPE_NAMES} from './customMaps.constants';
-import {isEmpty} from '../../../shared/helpers';
+import {isEmpty, isEqual} from '../../../shared/helpers';
+import {MAP_PROVIDERS} from '../maps.constants';
 import {getTileFolderName} from '../offline-maps/offlineMaps.helpers';
+
+// One of a project's other_maps as state.map.customMaps holds it: under its normalized id, with where its tiles come
+// from. Only My Maps are served by a custom database endpoint.
+export const buildCustomMap = (map, {endpoint, isSelected}) => ({
+  ...map,
+  ...MAP_PROVIDERS[map.source],
+  ...(map.source === CUSTOM_MAP_SOURCES.STRABO_MY_MAPS && !isEmpty(endpoint) && isSelected
+    && {url: [endpoint.replace('/db', '/geotiff/tiles/')]}),
+  id: normalizeCustomMapId(map.id, map.source),
+});
 
 // Whether a map's tiles can be loaded: a custom server's over the network it is on, every other map's only over
 // the internet. Which database is selected does not matter here, since a Mapbox style is on the internet either way.
@@ -46,6 +57,23 @@ export const getVisibleCustomOverlays = (customMaps, offlineMaps) => {
 export const isCustomServerMap = map => map.source === CUSTOM_MAP_SOURCES.STRABO_MY_MAPS && !!map.url?.[0]
   && !map.url[0].includes('strabospot.org');
 
+// state.map.customMaps after a sync or a conflict choice changed the project's other_maps. Only the maps changed are
+// touched, as one can be left out of the maps shown on purpose, when a custom endpoint doesn't have it.
+export const getCustomMapsAfterChange = (customMaps, {databaseEndpoint, mapsAfter, mapsBefore}) => {
+  const byId = maps => new Map((maps || []).filter(map => map.id)
+    .map(map => [normalizeCustomMapId(map.id, map.source), map]));
+  const before = byId(mapsBefore);
+  const after = byId(mapsAfter);
+  const updatedCustomMaps = {...customMaps};
+  before.forEach((map, id) => {
+    if (!after.has(id)) delete updatedCustomMaps[id];
+  });
+  after.forEach((map, id) => {
+    if (!isEqual(map, before.get(id))) updatedCustomMaps[id] = buildCustomMap(stripMapboxToken(map), databaseEndpoint);
+  });
+  return updatedCustomMaps;
+};
+
 // Whether a downloaded map is switched on as an overlay. For one of the project's own maps the switch is kept on
 // the project's map, so the download's own `overlay` flag is only read for a map from another project.
 export const isOfflineMapOverlayOn = (customMaps, offlineMaps, offlineMap) => getVisibleCustomOverlays(
@@ -60,6 +88,14 @@ export const isLiveCustomMapSource = source => source === CUSTOM_MAP_SOURCES.MAP
 export const normalizeCustomMapId = (id, source) =>
   source === CUSTOM_MAP_SOURCES.MAPBOX_STYLES && id.includes('mapbox://styles/')
     ? id.trim().split('/').slice(3).join('/') : id.trim();
+
+// The project's other_maps with one map saved in its place, or at the end if new. Never built from the maps shown, which
+// can lack some of the project's, or saving one map would delete those.
+export const saveInOtherMaps = (otherMaps, map) => {
+  const isMap = otherMap => !!otherMap.id && normalizeCustomMapId(otherMap.id, otherMap.source) === map.id;
+  if (!otherMaps?.some(isMap)) return [...(otherMaps || []), map];
+  return otherMaps.map(otherMap => (isMap(otherMap) ? map : otherMap));
+};
 
 // Custom maps used to carry the creating user's personal Mapbox token (`key`, or `accessToken` in older backups).
 // Nothing reads it — tile URLs are always built from the current user's profile token — so strip it instead of

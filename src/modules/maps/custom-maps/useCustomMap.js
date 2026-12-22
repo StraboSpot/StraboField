@@ -1,9 +1,9 @@
 import {Platform} from 'react-native';
 
-import {useDispatch, useSelector} from 'react-redux';
+import {useDispatch, useSelector, useStore} from 'react-redux';
 
 import {CUSTOM_MAP_SOURCES} from './customMaps.constants';
-import {canReachMapTiles, findCustomMap, normalizeCustomMapId} from './customMaps.helpers';
+import {canReachMapTiles, findCustomMap, normalizeCustomMapId, saveInOtherMaps} from './customMaps.helpers';
 import {STRABO_APIS} from '../../../services/network/urls.constants';
 import useServerRequests from '../../../services/network/useServerRequests';
 import {isEmpty} from '../../../shared/helpers';
@@ -37,7 +37,7 @@ const useCustomMap = () => {
   const customMaps = useSelector(state => state.map.customMaps);
   const isOnline = useSelector(state => state.connections.isOnline);
   const offlineMaps = useSelector(state => state.offlineMap.offlineMaps);
-  const project = useSelector(state => state.project.project);
+  const store = useStore();
 
   const {setBasemap} = useMap();
   const {getMyMapsBboxCoords} = useMapCoords();
@@ -77,11 +77,11 @@ const useCustomMap = () => {
       await deleteThumbnail(customMaps[mapId]).catch(
         err => console.warn('Error deleting the saved thumbnail for map', mapId, err));
     }
-    const projectCopy = {...project};
-    const customMapsCopy = {...customMaps};
+    const {map: {customMaps: latestCustomMaps}, project: {project}} = store.getState();
+    const customMapsCopy = {...latestCustomMaps};
     delete customMapsCopy[mapId];
-    if (projectCopy.other_maps) {
-      const filteredCustomMaps = projectCopy.other_maps.filter(map => map.id !== mapId);
+    if (project.other_maps) {
+      const filteredCustomMaps = project.other_maps.filter(map => map.id !== mapId);
       dispatch(updatedProject({field: 'other_maps', value: filteredCustomMaps})); // Deletes map from project
     }
     dispatch(deletedCustomMap(customMapsCopy)); // replaces customMaps with updated object
@@ -136,6 +136,8 @@ const useCustomMap = () => {
         console.log('Setting Basemap to a default basemap...');
         await setDefaultBasemap();
       }
+      // Read once the map has been checked, so one a sync brought in meanwhile isn't written away
+      const {map: {customMaps: latestCustomMaps}, project: {project}} = store.getState();
       if (project.other_maps) {
         const otherMapsInProject = project.other_maps;
         const otherMapsInProjectFiltered = otherMapsInProject.filter(
@@ -147,7 +149,7 @@ const useCustomMap = () => {
       // Drop the old key first — addedCustomMap merges, so it would otherwise leave the map listed under both ids.
       if (isIdChanged) {
         console.log('Custom Map id changed:', previousId, '->', savedCustomMap.id);
-        const customMapsCopy = {...customMaps};
+        const customMapsCopy = {...latestCustomMaps};
         delete customMapsCopy[previousId];
         dispatch(deletedCustomMap(customMapsCopy));
       }
@@ -213,11 +215,11 @@ const useCustomMap = () => {
   const updateMap = (map) => {
     // Merged onto the stored map so a caller holding only part of it leaves the rest in place - the edit form does
     // not carry the overlay display settings, which are switched from the map layers menu.
-    const updatedCustomMap = {...customMaps[map.id], ...map};
-    const customMapsCopy = {...customMaps, [updatedCustomMap.id]: updatedCustomMap};
-    console.log('Updated Custom Maps:', customMapsCopy);
+    const {map: {customMaps: latestCustomMaps}, project: {project}} = store.getState();
+    const updatedCustomMap = {...latestCustomMaps[map.id], ...map};
+    console.log('Updated Custom Map:', updatedCustomMap);
     dispatch(updateCustomMap(updatedCustomMap));
-    dispatch(updatedProject({field: 'other_maps', value: Object.values(customMapsCopy)}));
+    dispatch(updatedProject({field: 'other_maps', value: saveInOtherMaps(project.other_maps, updatedCustomMap)}));
   };
 
   return {

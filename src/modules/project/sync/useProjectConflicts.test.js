@@ -9,6 +9,8 @@ import {PROJECT_PART} from '../../../services/files/projectMerge.helpers';
 import listenerMiddleware from '../../../store/listenerMiddleware';
 import propagateModifiedTimestamps from '../../../store/propagateModifiedTimestamps';
 import connectionsReducer from '../../connections/connections.slice';
+import {CUSTOM_MAP_SOURCES} from '../../maps/custom-maps/customMaps.constants';
+import mapReducer, {addedCustomMap} from '../../maps/maps.slice';
 import spotReducer from '../../spots/spots.slice';
 import projectReducer, {addedProjectFromServer} from '../projects.slice';
 
@@ -37,8 +39,8 @@ const renderHook = () => {
           reports: [memo]},
       },
     },
-    reducer: propagateModifiedTimestamps(
-      combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer})),
+    reducer: propagateModifiedTimestamps(combineReducers(
+      {connections: connectionsReducer, map: mapReducer, project: projectReducer, spot: spotReducer})),
   });
   let hookApi;
   const Probe = () => {
@@ -109,6 +111,18 @@ it('deletes the part here too when it was deleted on the server', () => {
   const {keepServerPart} = renderHook();
   choose(() => keepServerPart({...PARTS.memo, server: undefined}));
   expect(getProject().reports).toEqual([]);
+});
+
+it('shows the server\'s copy of a custom map once it is chosen', () => {
+  const {keepServerPart} = renderHook();
+  const map = {id: 'user/style', source: CUSTOM_MAP_SOURCES.MAPBOX_STYLES, title: 'Here'};
+  choose(() => {
+    mockStore.dispatch(addedProjectFromServer({...getProject(), other_maps: [map]}));
+    mockStore.dispatch(addedCustomMap(map));
+  });
+  choose(() => keepServerPart(
+    {device: map, id: map.id, server: {...map, title: 'There'}, type: PROJECT_PART.CUSTOM_MAP}));
+  expect(mockStore.getState().map.customMaps[map.id].title).toBe('There');
 });
 
 describe('keeping both', () => {

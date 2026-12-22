@@ -45,8 +45,11 @@ import {
 } from '../../modules/images/imageFileVersions.helpers';
 import useImages from '../../modules/images/useImages';
 import {CUSTOM_MAP_SOURCES} from '../../modules/maps/custom-maps/customMaps.constants';
-import {normalizeCustomMapId, stripMapboxToken} from '../../modules/maps/custom-maps/customMaps.helpers';
-import {MAP_PROVIDERS} from '../../modules/maps/maps.constants';
+import {
+  buildCustomMap,
+  getCustomMapsAfterChange,
+  stripMapboxToken,
+} from '../../modules/maps/custom-maps/customMaps.helpers';
 import {addedCustomMapsFromBackup} from '../../modules/maps/maps.slice';
 import {
   addedDataset,
@@ -370,8 +373,6 @@ const useDownload = () => {
         console.warn('Skipping custom map with no id', map);
         return;
       }
-      const mapId = normalizeCustomMapId(map.id, map.source);
-      let providerInfo = MAP_PROVIDERS[map.source];
       if (map.source === CUSTOM_MAP_SOURCES.STRABO_MY_MAPS && !isEmpty(endpoint) && isSelected) {
         if (!await testCustomMapUrl(endpoint.replace('/db', '/strabo_mymaps_check/') + map.id)) {
           console.warn(map.id + ': My Maps map not found on the custom endpoint', map);
@@ -379,14 +380,8 @@ const useDownload = () => {
             `The custom map ${map.title || map.id} isn't on the custom endpoint, so it wasn't loaded.`));
           return;
         }
-        providerInfo = {...providerInfo, url: [endpoint.replace('/db', '/geotiff/tiles/')]};
       }
-      const customMap = {
-        ...map,
-        ...providerInfo,
-        id: mapId,
-        source: map.source,
-      };
+      const customMap = buildCustomMap(map, {endpoint, isSelected});
       console.log(customMap.id + ': Loaded Custom Map', customMap);
       customMapsToSave = {...customMapsToSave, [customMap.id]: customMap};
     }));
@@ -498,6 +493,14 @@ const useDownload = () => {
     };
     if (!isEqual(mergedProject, liveProject)) {
       dispatch(addedProjectFromServer(mergedProject));
+      // The maps shown are a copy of the project's
+      if (!isEqual(mergedProject.other_maps, liveProject.other_maps)) {
+        dispatch(addedCustomMapsFromBackup(getCustomMapsAfterChange(store.getState().map.customMaps, {
+          databaseEndpoint: connections.databaseEndpoint,
+          mapsAfter: mergedProject.other_maps,
+          mapsBefore: liveProject.other_maps,
+        })));
+      }
       // Loads don't flag a device save (listenerMiddleware), but this one brought the server's changes
       dispatch(setLocalSaveNeeded());
     }

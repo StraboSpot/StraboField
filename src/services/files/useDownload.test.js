@@ -15,7 +15,7 @@ import connectionsReducer, {
 } from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import {CUSTOM_MAP_SOURCES} from '../../modules/maps/custom-maps/customMaps.constants';
-import mapReducer from '../../modules/maps/maps.slice';
+import mapReducer, {addedCustomMapsFromBackup} from '../../modules/maps/maps.slice';
 import projectReducer, {addedProjectFromServer, updatedProject} from '../../modules/project/projects.slice';
 import spotReducer, {editedSpotProperties} from '../../modules/spots/spots.slice';
 import listenerMiddleware from '../../store/listenerMiddleware';
@@ -466,6 +466,39 @@ describe('merging the server\'s project', () => {
       mockServer.getProject.mockResolvedValue(serverRenamed({}, 9));
       await mergeServer(getHook);
       expect(getConflicts(store)).toEqual([]);
+    });
+  });
+
+  // The maps shown are a copy of the project's, so a merge has to reach both
+  describe('the custom maps shown', () => {
+    const map = {id: 'user/style', source: CUSTOM_MAP_SOURCES.MAPBOX_STYLES, title: 'Geology'};
+    const otherMap = {...map, id: 'user/other', title: 'Other'};
+
+    const mergeMaps = async (mapsBefore, serverMaps) => {
+      const {getHook, store} = renderHook();
+      store.dispatch(addedProjectFromServer({...syncedProject, other_maps: mapsBefore}));
+      store.dispatch(setLastSyncedProject(store.getState().project.project));
+      store.dispatch(addedCustomMapsFromBackup(
+        Object.fromEntries(mapsBefore.map(mapBefore => [mapBefore.id, mapBefore]))));
+      mockServer.getProject.mockResolvedValue({...syncedProject, modified_timestamp: 7, other_maps: serverMaps});
+      await mergeServer(getHook);
+      return store.getState().map.customMaps;
+    };
+
+    it('gain one added on another device, ready to draw', async () => {
+      const customMaps = await mergeMaps([map], [map, otherMap]);
+      expect(customMaps[map.id]).toEqual(map);
+      expect(customMaps[otherMap.id]).toEqual(expect.objectContaining(
+        {title: 'Other', url: ['https://api.mapbox.com/styles/v1/']}));
+    });
+
+    it('take a change made on another device', async () => {
+      const customMaps = await mergeMaps([map], [{...map, title: 'Renamed'}]);
+      expect(customMaps[map.id].title).toBe('Renamed');
+    });
+
+    it('lose one deleted on another device', async () => {
+      expect(Object.keys(await mergeMaps([map, otherMap], [map]))).toEqual([map.id]);
     });
   });
 

@@ -1,5 +1,6 @@
 import {useDispatch, useSelector, useStore} from 'react-redux';
 
+import {saveInOtherMaps} from './custom-maps/customMaps.helpers';
 import {BASEMAPS, DEFAULT_BASEMAP_ID} from './maps.constants';
 import {setCurrentBasemap, updateCustomMap} from './maps.slice';
 import useMapURL from './useMapURL';
@@ -30,14 +31,13 @@ const useMap = () => {
   // map layers list stores the extents of several maps at once and each would otherwise write the project's maps
   // back without the ones stored just before it.
   const storeCustomMapBbox = (mapId, bbox) => {
-    const latestCustomMaps = store.getState().map.customMaps;
+    const {map: {customMaps: latestCustomMaps}, project: {project}} = store.getState();
     const customMap = latestCustomMaps[mapId];
     if (!customMap || customMap.bbox === bbox) return;
     console.log('Storing bbox for custom map', mapId, bbox);
     const updatedCustomMap = {...customMap, bbox: bbox};
     dispatch(updateCustomMap(updatedCustomMap));
-    dispatch(updatedProject(
-      {field: 'other_maps', value: Object.values({...latestCustomMaps, [mapId]: updatedCustomMap})}));
+    dispatch(updatedProject({field: 'other_maps', value: saveInOtherMaps(project.other_maps, updatedCustomMap)}));
   };
 
   /* Exported Functions */
@@ -77,7 +77,7 @@ const useMap = () => {
             message: `Map ${mapId} not found. Setting basemap to Mapbox Topo.`,
             title: 'Error!',
           }));
-          await setBasemap(null);
+          return await setBasemap(null);
         }
       }
       dispatch(setCurrentBasemap(newBasemap));

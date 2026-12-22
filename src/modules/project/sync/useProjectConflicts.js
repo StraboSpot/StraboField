@@ -10,6 +10,8 @@ import {
 import {getNewUUID} from '../../../shared/helpers';
 import {store} from '../../../store/ConfigureStore';
 import {setConflictedProjectParts} from '../../connections/connections.slice';
+import {getCustomMapsAfterChange} from '../../maps/custom-maps/customMaps.helpers';
+import {addedCustomMapsFromBackup} from '../../maps/maps.slice';
 import {recordedProjectFieldChange, updatedProject} from '../projects.slice';
 
 // Added to the name of this device's copy when both are kept
@@ -41,9 +43,14 @@ const useProjectConflicts = () => {
   // puts back is recorded from the server's value too, as the server deleted what it lacks and keeps it out until it
   // forgets the delete.
   const saveChoice = (part, chooseValue) => {
-    const {connections, project: {project}} = store.getState();
+    const {connections, map, project: {project}} = store.getState();
     const field = PROJECT_PART_FIELDS[part.type];
     const value = chooseValue(project)[field];
+    // The maps shown are a copy of the project's
+    if (part.type === PROJECT_PART.CUSTOM_MAP) {
+      dispatch(addedCustomMapsFromBackup(getCustomMapsAfterChange(map.customMaps,
+        {databaseEndpoint: connections.databaseEndpoint, mapsAfter: value, mapsBefore: project.other_maps})));
+    }
     dispatch(recordedProjectFieldChange(
       {field: field, valueAfter: value, valueBefore: setPartValue(project, part, part.server)[field]}));
     dispatch(updatedProject({field: field, value: Array.isArray(value) ? [...value] : {...value}}));
