@@ -6,26 +6,37 @@ tags: [server, sync]
 ---
 - evalScript: ${output.name = 'E2E-' + new Date().toISOString().replace(/[-:T]/g, '').slice(4, 12) + '-s5'}
 - runFlow: { file: ../subflows/start-signed-in-project.yaml, env: { PROJECT_NAME: "${output.name}" } }
+# The app remembers which menu sections were collapsed, so expand the two this uses
+- runFlow: ../subflows/open-main-menu.yaml
+- runFlow:
+    when:
+      notVisible: "Templates"
+    commands:
+      - tapOn: "CUSTOMIZE AND PRESET"
+- runFlow:
+    when:
+      notVisible: "Tags"
+    commands:
+      - tapOn: "PROJECT DATA"
+- assertVisible: "Templates"
+- assertVisible: "Tags"
 # One of each, sent to the server
 - runFlow: ../subflows/add-point-spot.yaml
-- runFlow: ../subflows/open-main-menu.yaml
-- tapOn: "Tags"
+- runFlow: { file: ../subflows/open-menu-page.yaml, env: { PAGE: "Tags", ADD: "Create New Tag" } }
 - tapOn: "Create New Tag"
 - tapOn: { id: "name" }
 - inputText: "Tag A"
 - tapOn: "Dismiss"   # the keyboard covers Save
 - tapOn: "Save"
 - extendedWaitUntil: { visible: ".*Tag A.*", timeout: 15000 }
-- runFlow: ../subflows/open-main-menu.yaml
-- tapOn: "Memos"
+- runFlow: { file: ../subflows/open-menu-page.yaml, env: { PAGE: "Memos", ADD: "Create New Memo" } }
 - tapOn: "Create New Memo"
 - tapOn: { id: "subject" }
 - inputText: "Memo A"
 - tapOn: "Dismiss"
 - tapOn: "Save"
 - extendedWaitUntil: { visible: ".*Memo A.*", timeout: 15000 }
-- runFlow: ../subflows/open-main-menu.yaml
-- tapOn: "Templates"
+- runFlow: { file: ../subflows/open-menu-page.yaml, env: { PAGE: "Templates", ADD: "Create New Template" } }
 - tapOn: "Create New Template"
 - tapOn: "Note"
 - tapOn: { id: "template_name" }
@@ -37,22 +48,19 @@ tags: [server, sync]
 - runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Sent changes in Default\\." } }
 - tapOn: "OK"
 # Delete all four, then sync
-- runFlow: ../subflows/open-main-menu.yaml
-- tapOn: "Tags"
+- runFlow: { file: ../subflows/open-menu-page.yaml, env: { PAGE: "Tags", ADD: "Create New Tag" } }
 - tapOn: "Tag A"
 - tapOn: "View/Edit"
 - tapOn: { id: "modal-delete-button" }
 - tapOn: "OK"
 - runFlow: { file: ../subflows/assert-not-listed.yaml, env: { PAGE: "Tags", ADD: "Create New Tag", GONE: "Tag A" } }
-- runFlow: ../subflows/open-main-menu.yaml
-- tapOn: "Memos"
+- runFlow: { file: ../subflows/open-menu-page.yaml, env: { PAGE: "Memos", ADD: "Create New Memo" } }
 - tapOn: ".*Memo A.*"
 - tapOn: { id: "modal-delete-button" }
 - assertVisible: "Are you sure you want to delete this memo\\?"
 - tapOn: "Ok"
 - runFlow: { file: ../subflows/assert-not-listed.yaml, env: { PAGE: "Memos", ADD: "Create New Memo", GONE: "Memo A" } }
-- runFlow: ../subflows/open-main-menu.yaml
-- tapOn: "Templates"
+- runFlow: { file: ../subflows/open-menu-page.yaml, env: { PAGE: "Templates", ADD: "Create New Template" } }
 - tapOn: "Template A"
 - tapOn: "Delete Template"
 - assertVisible: "Are you sure you want to delete Template.*"

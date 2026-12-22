@@ -1,10 +1,6 @@
 # Main menu -> ${PAGE} (Tags, Memos or Templates): check the page is open (its "${ADD}" button) and doesn't list ${GONE}.
 appId: org.StraboSpot2
 ---
-- runFlow: open-main-menu.yaml
-- tapOn: "${PAGE}"
-- extendedWaitUntil:
-    visible: "${ADD}"
-    timeout: 15000
+- runFlow: open-menu-page.yaml   # gets PAGE and ADD from here
 - waitForAnimationToEnd
 - assertNotVisible: ".*${GONE}.*"

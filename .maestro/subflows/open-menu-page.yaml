@@ -1,0 +1,20 @@
+# Main menu -> ${PAGE} (Tags, Memos or Templates), open once its "${ADD}" button shows. The menu has been seen closed right
+# after the page was tapped (cause not known), so take a screenshot of that and open it again.
+appId: org.StraboSpot2
+---
+- runFlow: open-main-menu.yaml
+- tapOn: "${PAGE}"
+- extendedWaitUntil:
+    visible: "${ADD}"
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible: "${ADD}"
+    commands:
+      - takeScreenshot: "menu-closed-${PAGE}"
+      - runFlow: open-main-menu.yaml
+      - tapOn: "${PAGE}"
+- extendedWaitUntil:
+    visible: "${ADD}"
+    timeout: 15000
