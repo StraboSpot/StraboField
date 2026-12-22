@@ -329,5 +329,11 @@ CI** — nothing catches a failing test unless someone runs it.
 <!-- Fill in URLs so Claude can be told to fetch them instead of guessing. -->
 
 - StraboSpot server API list: https://strabospot.org/api
+- StraboSpot repositories: https://github.com/orgs/StraboSpot/repositories — the ones this app depends on:
+  - `StraboBackend` — the server (`db/controllers/`). Recent work can sit on `develop` before it reaches `main` and
+    strabospot.org.
+  - `strabo-tile-cache` — `tiles.strabospot.org`, which caches and zips tiles for offline maps.
+  - `react-native-sketch-canvas` — the sketch canvas, pinned to a git commit in `package.json` and patched (see
+    Gotchas).
 - Data model / schema reference: <TODO>
 - Issue tracker: https://github.com/StraboSpot/StraboField/issues
