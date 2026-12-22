@@ -1,0 +1,13 @@
+# Sync Now from the status bar sends a new project, then says there is nothing left to do.
+appId: org.StraboSpot2
+name: Sync Now sends changes, then says everything is up to date
+tags: [server, sync]
+---
+- evalScript: ${output.name = 'E2E-' + new Date().toISOString().replace(/[-:T]/g, '').slice(4, 12) + '-s1'}
+- runFlow: { file: ../subflows/start-signed-in-project.yaml, env: { PROJECT_NAME: "${output.name}" } }
+- runFlow: ../subflows/add-point-spot.yaml
+- runFlow: { file: ../subflows/add-note.yaml, env: { NOTE: "Sync note 01" } }
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Sent changes in Default\\." } }
+- tapOn: "OK"
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Everything was already up to date\\." } }
+- tapOn: "OK"

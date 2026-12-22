@@ -1,0 +1,17 @@
+# Phone B: downloads ${NAME}, writes a note on Spot 01 and syncs it. The scratch project first gets a new install past its
+# welcome screen.
+appId: org.StraboSpot2
+name: Two devices 2, phone B changes Spot 01
+tags: [two-devices]
+---
+- runFlow: { file: ../subflows/start-signed-in-project.yaml, env: { PROJECT_NAME: "E2E-scratch" } }
+- runFlow: { file: ../subflows/open-server-project.yaml, env: { PROJECT_NAME: "${NAME}" } }
+- tapOn: "Overwrite Project"
+- extendedWaitUntil:
+    visible: "Show Datasets"
+    timeout: 120000
+- tapOn: { point: "93%,9%" }   # the Status dialog's close (X)
+- runFlow: { file: ../subflows/open-spot-from-list.yaml, env: { SPOT: "01" } }
+- runFlow: { file: ../subflows/add-note.yaml, env: { NOTE: "Note from phone B" } }
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Sent changes in Default\\." } }
+- tapOn: "OK"

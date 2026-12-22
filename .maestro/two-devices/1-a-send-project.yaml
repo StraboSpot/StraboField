@@ -1,0 +1,10 @@
+# Phone A: a new project ${NAME} with two Spots, sent to the server.
+appId: org.StraboSpot2
+name: Two devices 1, phone A sends a project
+tags: [two-devices]
+---
+- runFlow: { file: ../subflows/start-signed-in-project.yaml, env: { PROJECT_NAME: "${NAME}" } }
+- runFlow: ../subflows/add-point-spot.yaml
+- runFlow: { file: ../subflows/add-point-spot.yaml, env: { X: "60", Y: "55" } }
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Sent changes in Default\\." } }
+- tapOn: "OK"

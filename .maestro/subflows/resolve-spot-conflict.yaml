@@ -1,0 +1,16 @@
+# On the sync modal's result with one Spot in conflict: Resolve Conflicts -> check both copies are shown -> press
+# ${KEEP} ("Keep Device" or "Keep Server") -> the sync runs again by itself and ends.
+appId: org.StraboSpot2
+---
+- tapOn: "Resolve Conflicts"
+- extendedWaitUntil:
+    visible: "Keep Device"
+    timeout: 15000
+- assertVisible: ${DEVICE_TEXT}
+- assertVisible: ${SERVER_TEXT}
+- takeScreenshot: ${SHOT || 'sync-conflict'}
+- tapOn: ${KEEP}
+- extendedWaitUntil:
+    visible: "OK"
+    timeout: 120000
+- tapOn: "OK"

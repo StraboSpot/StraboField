@@ -1,13 +1,13 @@
-# Main menu -> Backup -> Upload the open project to the StraboSpot server and wait for "All Uploaded!".
+# Main menu -> Backup & Sync -> Sync the open project with the StraboSpot server and wait until it is done.
 appId: org.StraboSpot2
 ---
 - runFlow: open-main-menu.yaml
-- tapOn: "Backup"
-- tapOn: "Upload"
-- assertVisible: "Upload Project"
-- tapOn: "Upload"
+- tapOn: "Backup & Sync"
+- tapOn: "Sync"
+- assertVisible: ".*Sends the changes made on this device.*"
+- tapOn: "Sync"
 - extendedWaitUntil:
-    visible: "All Uploaded!"
+    visible: "OK"
     timeout: 120000
 - tapOn: "OK"
 - runFlow: close-side-panels.yaml

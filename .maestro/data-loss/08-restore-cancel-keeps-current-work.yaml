@@ -1,4 +1,4 @@
-# Picking a backup to restore asks first; backing out ("Go to Backup Page") must leave the current,
+# Picking a backup to restore asks first; backing out ("Go to Backup & Sync Page") must leave the current,
 # newer project untouched.
 appId: org.StraboSpot2
 name: Backing out of a restore keeps current work
@@ -12,5 +12,5 @@ tags: [data-loss, backup]
 - tapOn: "Open"
 - tapOn: "E2E-bk08"
 - assertVisible: "Overwrite Project .*\\?"
-- tapOn: "Go to Backup Page"
+- tapOn: "Go to Backup & Sync Page"
 - runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "2" } }

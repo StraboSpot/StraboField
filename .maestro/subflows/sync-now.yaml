@@ -1,0 +1,10 @@
+# From the map: status bar icon -> Backup & Sync Status -> Sync Now, then wait for the summary line ${EXPECT} (a regex).
+# Leaves the sync modal open on its result.
+appId: org.StraboSpot2
+---
+- runFlow: close-side-panels.yaml
+- tapOn: "Backup & Sync Status"
+- tapOn: "Sync Now"
+- extendedWaitUntil:
+    visible: "${EXPECT}"
+    timeout: 120000

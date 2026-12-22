@@ -2,6 +2,19 @@
 appId: org.StraboSpot2
 ---
 - runFlow: close-side-panels.yaml
-- tapOn: { id: "draw-point-button" }
-- tapOn: { point: "${X || 30}%,${Y || 40}%" }
+- waitForAnimationToEnd
+# A tap while a side panel is still closing can be lost and leave point mode off, so try again until the
+# notebook opens. Each try waits long enough that a Spot that was made is never made twice.
+- repeat:
+    while:
+      notVisible: "Spot Overview"
+    times: 3
+    commands:
+      - tapOn: { id: "draw-point-button" }
+      - waitForAnimationToEnd
+      - tapOn: { point: "${X || 30}%,${Y || 40}%" }
+      - extendedWaitUntil:
+          visible: "Spot Overview"
+          timeout: 10000
+          optional: true
 - assertVisible: "Spot Overview"

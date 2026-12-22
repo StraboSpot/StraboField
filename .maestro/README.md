@@ -16,7 +16,7 @@ All flows run as **Guest**, so they never touch the StraboSpot server or a real 
 | `data-loss/05` | Typing a note, leaving the page, answering "Unsaved Changes" with **Yes** keeps it |
 | `data-loss/06` | Same, answering **No**, discards only the note; the Spot is kept |
 | `data-loss/07` | Backup > Save, then add a Spot and edit the note; restoring the backup brings back exactly the backed-up Spot and note |
-| `data-loss/08` | Opening a saved backup asks first; "Go to Backup Page" leaves the current (newer) project untouched |
+| `data-loss/08` | Opening a saved backup asks first; "Go to Backup & Sync Page" leaves the current (newer) project untouched |
 | `data-loss/09` | Backup > Save & Zip, then empty the project and delete the saved folder; importing the zip through the iOS file picker and opening it restores the Spot and note |
 | `data-loss/10` | A saved backup is still listed and restorable after a force-quit |
 
@@ -29,7 +29,7 @@ After a restore no target dataset is selected, so the map's draw buttons stay hi
 | Flow | Checks |
 |---|---|
 | `server/01` | Upload a project, replace the local copy with an empty one, download it: the Spot and its note come back |
-| `server/02` | After new local work that wasn't uploaded, downloading the server copy shows the "NOT NEWER than the current project" warning, and "Go to Backup Page" keeps the local Spots |
+| `server/02` | After new local work that wasn't uploaded, downloading the server copy shows the "NOT NEWER than the current project" warning, and "Go to Backup & Sync Page" keeps the local Spots |
 | `server/03` | Issue #1040: Get IGSN on a never-uploaded sample asks for an upload; after upload and a fresh download it doesn't, from the Samples list badge, the Sample Overview, after opening and cancelling Details, and after a restart |
 
 These talk to the **live StraboSpot server** with whatever account is signed in on the simulator:
@@ -40,6 +40,36 @@ These talk to the **live StraboSpot server** with whatever account is signed in 
   state, which signs the simulator out, so run those on a different simulator.
 - **Each run leaves projects on the server**, named `E2E-<MMDDhhmm>-rt` / `-gd` / `-ig` (UTC). Delete
   them from the account now and then. Locally they also replace the open project on that simulator.
+
+### Sync tests (`sync/`, signed in)
+
+| Flow | Checks |
+|---|---|
+| `sync/01` | Sync Now, from the status bar icon, sends a new project ("Sent changes in Default."); a second one says "Everything was already up to date." |
+| `sync/02` | A Spot's note changed on two devices isn't written over: the sync asks, showing both notes, and Keep Server brings the server's here |
+| `sync/03` | The same, and Keep Device keeps this device's |
+| `sync/04` | A Spot deleted and synced isn't put back by an older copy that still has it: the sync asks, and Keep Server deletes it there too |
+| `sync/05` | A tag, a memo, a template and a Spot deleted here and synced are gone from the server: downloading the project again brings none of them back |
+
+One simulator plays both devices: the project is saved to the device, changed and synced, and then the save is opened
+again, which is what a second device that hasn't synced yet would hold. A project opened from a save has no last sync to
+compare with, so every Spot that differs is asked about. Merging without asking takes two real devices, below.
+
+The notes for the server tests above apply here too: a signed-in simulator, run on their own, and each run leaves a
+project named `E2E-<MMDDhhmm>-s1` to `-s5` on the server and a save on the simulator.
+
+```bash
+maestro --device "<UDID>" test .maestro/sync/
+```
+
+### Two devices (`two-devices/`, two simulators signed in to the same account)
+
+Phone A sends a project with two Spots, phone B downloads it and changes Spot 01, then phone A changes Spot 02 without
+having synced. Both end up with both changes, and neither is asked anything. `run.sh` runs the four flows in turn:
+
+```bash
+.maestro/two-devices/run.sh "<phone A UDID>" "<phone B UDID>"
+```
 
 Shared steps live in `subflows/`: starting a guest or signed-in project, adding a point Spot or note,
 force-quit, checking the dataset count, closing side panels, saving/restoring/deleting a device backup,
@@ -77,6 +107,7 @@ Prefer `testID`s over screen coordinates or display text. Added for these tests:
 - `switch-project-button` (swap icon in the main menu header; not in the build these tests were first run on,
   so `open-project-switcher` falls back to its screen position)
 - `notebook-footer-<pageKey>`, e.g. `notebook-footer-notes` (notebook footer icons)
+- `modal-delete-button` (the trash icon at the bottom of a modal, such as a tag's or memo's)
 - every form text field gets its form field `name`, e.g. `project_name`, `note`
 
 `IconButton` now passes `testID` through, so other icon buttons only need the prop.

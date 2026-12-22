@@ -1,9 +1,10 @@
 # Main menu -> Backup -> "Save" (folder in ProjectBackups) or, with ZIP=true, "Save & Zip" (also writes
-# Distribution/<name>.zip, visible in the Files app). Names the backup ${BACKUP_NAME} (letters, digits, -).
+# Distribution/<name>.zip, visible in the Files app). Names the backup ${BACKUP_NAME} (letters, digits, -), or without it
+# keeps the prefilled name, <date>_<project name>.
 appId: org.StraboSpot2
 ---
 - runFlow: open-main-menu.yaml
-- tapOn: "Backup"
+- tapOn: "Backup & Sync"
 - runFlow:
     when:
       true: ${ZIP == 'true'}
@@ -14,9 +15,13 @@ appId: org.StraboSpot2
       true: ${ZIP != 'true'}
     commands:
       - tapOn: "Save"
-- tapOn: "\\d{4}-\\d{2}-\\d{2}_.*"   # the prefilled date-stamped file name
-- eraseText: 80
-- inputText: ${BACKUP_NAME}
+- runFlow:
+    when:
+      true: ${typeof BACKUP_NAME !== 'undefined'}
+    commands:
+      - tapOn: "\\d{4}-\\d{2}-\\d{2}_.*"   # the prefilled date-stamped file name
+      - eraseText: 80
+      - inputText: ${BACKUP_NAME}
 - tapOn: "Include in Backup"        # dismisses the keyboard, which covers the Save buttons
 - tapOn: "${ZIP == 'true' ? 'Save & Zip' : 'Save'}"
 - extendedWaitUntil:

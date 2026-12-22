@@ -1,0 +1,26 @@
+# A Spot deleted and synced isn't quietly put back by an older copy that still has it: the sync asks, showing the
+# server's side as Deleted, and Keep Server deletes it here too. The next sync has nothing left to do.
+appId: org.StraboSpot2
+name: Deleted Spot stays deleted when an older copy syncs
+tags: [server, sync]
+---
+- evalScript: ${output.name = 'E2E-' + new Date().toISOString().replace(/[-:T]/g, '').slice(4, 12) + '-s4'}
+- runFlow: { file: ../subflows/start-signed-in-project.yaml, env: { PROJECT_NAME: "${output.name}" } }
+- runFlow: ../subflows/add-point-spot.yaml
+- runFlow: { file: ../subflows/add-point-spot.yaml, env: { X: "60", Y: "55" } }
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Sent changes in Default\\." } }
+- tapOn: "OK"
+- runFlow: ../subflows/save-backup.yaml
+- runFlow: { file: ../subflows/open-spot-from-list.yaml, env: { SPOT: "02" } }
+- runFlow: ../subflows/delete-open-spot.yaml
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Sent changes in Default\\." } }
+- tapOn: "OK"
+- runFlow: { file: ../subflows/restore-saved-backup.yaml, env: { BACKUP_NAME: ".*_${output.name}" } }
+- runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "2" } }
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "1 Spot changed here and on the server\\." } }
+- runFlow:
+    file: ../subflows/resolve-spot-conflict.yaml
+    env: { DEVICE_TEXT: "02", SERVER_TEXT: "Deleted", KEEP: "Keep Server", SHOT: "sync-deleted-conflict" }
+- runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "1" } }
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Everything was already up to date\\." } }
+- tapOn: "OK"

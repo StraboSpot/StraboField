@@ -1,0 +1,12 @@
+# Phone B: its next sync brings in phone A's note on Spot 02, and its own note on Spot 01 is still there.
+appId: org.StraboSpot2
+name: Two devices 4, phone B gets phone A's change
+tags: [two-devices]
+---
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Brought in changes to Default\\." } }
+- assertNotVisible: "Resolve Conflicts"
+- tapOn: "OK"
+- runFlow: { file: ../subflows/open-spot-from-list.yaml, env: { SPOT: "02" } }
+- assertVisible: "Note from phone A"
+- runFlow: { file: ../subflows/open-spot-from-list.yaml, env: { SPOT: "01" } }
+- assertVisible: "Note from phone B"

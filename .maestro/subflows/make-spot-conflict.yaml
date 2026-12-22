@@ -1,0 +1,19 @@
+# One simulator plays two devices. A project with a Spot is synced and saved to the device, its note is
+# changed to "Note from the server" and synced, then the save is opened again and the same note is changed to
+# "Note from this device". The next sync finds the Spot changed on both sides.
+appId: org.StraboSpot2
+---
+- runFlow: { file: start-signed-in-project.yaml, env: { PROJECT_NAME: "${NAME}" } }
+- runFlow: add-point-spot.yaml
+- runFlow: { file: add-note.yaml, env: { NOTE: "First note" } }
+- runFlow: { file: sync-now.yaml, env: { EXPECT: "Sent changes in Default\\." } }
+- tapOn: "OK"
+- runFlow: save-backup.yaml
+- runFlow: { file: open-spot-from-list.yaml, env: { SPOT: "01" } }
+- runFlow: { file: add-note.yaml, env: { NOTE: "Note from the server" } }
+- runFlow: { file: sync-now.yaml, env: { EXPECT: "Sent changes in Default\\." } }
+- tapOn: "OK"
+- runFlow: { file: restore-saved-backup.yaml, env: { BACKUP_NAME: ".*_${NAME}" } }
+- runFlow: { file: open-spot-from-list.yaml, env: { SPOT: "01" } }
+- runFlow: { file: add-note.yaml, env: { NOTE: "Note from this device" } }
+- runFlow: { file: sync-now.yaml, env: { EXPECT: "1 Spot changed here and on the server\\." } }

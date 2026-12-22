@@ -4,32 +4,18 @@
 appId: org.StraboSpot2
 ---
 - repeat:
+    while:
+      visible: "(MANAGE PROJECT.*|.*Project: .*|.*StraboField Projects)"   # menu | sub-panel | project switcher
     times: 4
     commands:
-      - runFlow:
-          when:
-            visible: "MANAGE PROJECT.*"
-          commands:
-            - tapOn: { id: "main-menu-button" }
-            - waitForAnimationToEnd
-      - runFlow:
-          when:
-            visible: ".*Project: .*"
-          commands:
-            - tapOn: { id: "main-menu-button" }
-            - waitForAnimationToEnd
-      - runFlow:
-          when:
-            visible: ".*StraboField Projects"   # project switcher and its Open/Delete/Download pages
-          commands:
-            - tapOn: { id: "main-menu-button" }
-            - waitForAnimationToEnd
-      - runFlow:
-          when:
-            notVisible: "About this map"            # Notebook tab showing
-          commands:
-            - tapOn: "Map"
-            - waitForAnimationToEnd
+      - tapOn: { id: "main-menu-button" }
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible: "About this map"            # Notebook tab showing
+    commands:
+      - tapOn: "Map"
+      - waitForAnimationToEnd
 - assertNotVisible: "MANAGE PROJECT.*"
 - assertNotVisible: ".*Project: .*"
 - assertNotVisible: ".*StraboField Projects"

@@ -1,0 +1,14 @@
+# A Spot changed on this device and on the server is never written over: the sync asks, showing both notes, and
+# Keep Device leaves this device's note here and sends it.
+appId: org.StraboSpot2
+name: Conflict, Keep Device
+tags: [server, sync]
+---
+- evalScript: ${output.name = 'E2E-' + new Date().toISOString().replace(/[-:T]/g, '').slice(4, 12) + '-s3'}
+- runFlow: { file: ../subflows/make-spot-conflict.yaml, env: { NAME: "${output.name}" } }
+- runFlow:
+    file: ../subflows/resolve-spot-conflict.yaml
+    env: { DEVICE_TEXT: "Note from this device", SERVER_TEXT: "Note from the server", KEEP: "Keep Device" }
+- runFlow: { file: ../subflows/open-spot-from-list.yaml, env: { SPOT: "01" } }
+- assertVisible: "Note from this device"
+- assertNotVisible: "Note from the server"

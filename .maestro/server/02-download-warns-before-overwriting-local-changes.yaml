@@ -13,6 +13,6 @@ tags: [server, data-loss]
 - runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "2" } }
 - runFlow: { file: ../subflows/open-server-project.yaml, env: { PROJECT_NAME: "${output.name}" } }
 - assertVisible: ".*NOT NEWER than the current project.*"
-- tapOn: "Go to Backup Page"
-- assertVisible: "Upload"
+- tapOn: "Go to Backup & Sync Page"
+- assertVisible: "Sync"
 - runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "2" } }

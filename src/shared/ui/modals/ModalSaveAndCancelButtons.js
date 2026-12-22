@@ -43,7 +43,7 @@ const ModalSaveAndCancelButtons = ({
       justifyContent: 'space-between',
     }}>
       <View style={overlayStyles.buttonContainer}>
-        {showDeleteButton && <DeleteButton onPress={onDeletePress} title={deleteTitle}/>}
+        {showDeleteButton && <DeleteButton onPress={onDeletePress} testID={'modal-delete-button'} title={deleteTitle}/>}
       </View>
       <View style={overlayStyles.buttonContainer}>
         {showCancelButton && (

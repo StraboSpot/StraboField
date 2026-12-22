@@ -1,0 +1,15 @@
+# Phone A, which hasn't synced since: writes a note on Spot 02. Its sync sends that and brings in phone B's note on Spot 01,
+# with nothing to ask as they changed different Spots.
+appId: org.StraboSpot2
+name: Two devices 3, phone A changes Spot 02 and gets phone B's change
+tags: [two-devices]
+---
+- runFlow: { file: ../subflows/open-spot-from-list.yaml, env: { SPOT: "02" } }
+- runFlow: { file: ../subflows/add-note.yaml, env: { NOTE: "Note from phone A" } }
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Brought in changes to Default\\." } }
+- assertVisible: "Sent changes in Default\\."
+- assertNotVisible: "Resolve Conflicts"
+- takeScreenshot: two-devices-merged
+- tapOn: "OK"
+- runFlow: { file: ../subflows/open-spot-from-list.yaml, env: { SPOT: "01" } }
+- assertVisible: "Note from phone B"

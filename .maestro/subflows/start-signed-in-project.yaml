@@ -23,6 +23,18 @@ appId: org.StraboSpot2
 - tapOn: { id: "project_name" }
 - inputText: ${PROJECT_NAME}
 - tapOn: "BASIC INFO"   # dismisses the keyboard, which can cover Save New Project in the side panel
-- tapOn: "Save New Project"
-- assertVisible: "Project: ${PROJECT_NAME}"
+- waitForAnimationToEnd
+# A tap right after the keyboard closes can be lost, so tap again while the form is still showing. The panel's header
+# is one element ("<icon>, Datasets, Project: <name>"), so match the name inside it.
+- repeat:
+    while:
+      visible: "Save New Project"
+    times: 3
+    commands:
+      - tapOn: "Save New Project"
+      - extendedWaitUntil:
+          notVisible: "Save New Project"
+          timeout: 10000
+          optional: true
+- assertVisible: ".*Project: ${PROJECT_NAME}.*"
 - runFlow: close-side-panels.yaml

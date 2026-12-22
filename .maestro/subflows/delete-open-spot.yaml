@@ -1,0 +1,8 @@
+# On an open Spot notebook: the notebook's menu (three dots) -> Delete this Spot -> Delete.
+appId: org.StraboSpot2
+---
+- tapOn: { point: "95%,24%" }
+- tapOn: "Delete this Spot"
+- assertVisible: "Delete Spot\\?"
+- tapOn: "Delete"
+- waitForAnimationToEnd
