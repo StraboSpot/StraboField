@@ -358,7 +358,6 @@ const useImages = () => {
     deleteImageFromSpot,
     doesImageExistOnDevice,
     gatherNeededImages,
-    getAllImages,
     getImageBasemap,
     getImageByImageId,
     getImagesFromCameraRoll,

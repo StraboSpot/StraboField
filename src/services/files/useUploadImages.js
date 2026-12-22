@@ -10,8 +10,8 @@ import {
   updatedImageUploadPercent,
 } from '../../modules/connections/connections.slice';
 import {addedStatusMessage, clearedStatusMessages, setIsProgressModalVisible} from '../../modules/home/home.slice';
+import {getImagesOf} from '../../modules/images/imageFileVersions.helpers';
 import {getLocalImageURI} from '../../modules/images/imageURIs.helpers';
-import useImages from '../../modules/images/useImages';
 import useImageSize from '../../modules/images/useImageSize';
 import {setIsImageTransferring} from '../../modules/project/projects.slice';
 import {getTimestampFromId, isEmpty, toError} from '../../shared/helpers';
@@ -24,11 +24,9 @@ const useUploadImages = () => {
 
   const dispatch = useDispatch();
   const projectId = useSelector(state => state.project.project.id);
-  const spots = useSelector(state => state.spot.spots);
   const user = useSelector(state => state.user);
 
   const {deleteTempImagesFolder, doesDeviceDirExist, getSizeOnDevice} = useDevice();
-  const {getAllImages} = useImages();
   const {resizeImageForUpload} = useImageSize();
   const {getProjectImages, uploadImage, verifyImagesExistence} = useServerRequests();
 
@@ -64,8 +62,9 @@ const useUploadImages = () => {
   };
 
   // A redrawn image keeps its id, so only the timestamps projectImages gives can tell its new file from the old one.
-  // verifyImages answers by id alone: it checks the images projectImages does not list, and all of them on a server
-  // without projectImages, as a custom endpoint may be, where a redrawn image already uploaded is not sent again.
+  // verifyImages answers by id alone, but looks for the file itself: it checks the images projectImages does not say
+  // are needed, and all of them on a server without projectImages, as a custom endpoint may be, where a redrawn image
+  // already uploaded is not sent again.
   const getImageIdsNeededOnServer = async (images) => {
     let serverImages;
     try {
@@ -75,9 +74,9 @@ const useUploadImages = () => {
       console.warn('Could not get the project\'s images from the server, so checking them by id', err);
       return verifyImagesExistence(getImageIds(images), user.encoded_login);
     }
-    const {imageIdsToUpload, unlistedImageIds} = getImageIdsToUpload(images, serverImages);
-    if (isEmpty(unlistedImageIds)) return imageIdsToUpload;
-    const missingImageIds = await verifyImagesExistence(unlistedImageIds, user.encoded_login);
+    const {imageIdsToUpload, imageIdsToVerify} = getImageIdsToUpload(images, serverImages);
+    if (isEmpty(imageIdsToVerify)) return imageIdsToUpload;
+    const missingImageIds = await verifyImagesExistence(imageIdsToVerify, user.encoded_login);
     return [...imageIdsToUpload, ...missingImageIds];
   };
 
@@ -177,14 +176,15 @@ const useUploadImages = () => {
   const initializeImageUpload = async () => {
     let imagesStatus = {};
     try {
-      console.log('Looking for Images to Upload in Spots...', spots);
-      // Read live, as a sync can find what is left out here just before it uploads images
+      // Read live, as a sync can find what is left out here just before it uploads images, and one that follows a
+      // delete can start before this hook has rendered without the deleted Spots
       const state = store.getState();
+      console.log('Looking for Images to Upload in Spots...', state.spot.spots);
       const imageIdsInConflict = getImageIdsInConflict(state);
       const {imageFileVersions} = state.connections;
       // Compared with the server's and sent by the version of the file here, which can differ from its Spot's, and
       // never one thrown away for the server's (0)
-      const images = getAllImages()
+      const images = getImagesOf(Object.values(state.spot.spots), state.project.project.reports)
         .filter(image => imageFileVersions[image.id] !== 0 && !imageIdsInConflict.has(String(image.id)))
         .map(image => (imageFileVersions[image.id] === undefined ? image
           : {...image, modified_timestamp: imageFileVersions[image.id]}));

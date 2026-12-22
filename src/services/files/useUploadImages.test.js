@@ -11,11 +11,13 @@ import connectionsReducer, {
 } from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import projectReducer from '../../modules/project/projects.slice';
-import spotReducer, {addedSpotsFromServer} from '../../modules/spots/spots.slice';
+import spotReducer, {addedSpotsFromServer, deletedSpot} from '../../modules/spots/spots.slice';
 
 const PHOTO = {id: 17500000000003};  // Never redrawn, so its id is all that says when it was made
 const SKETCH = {id: 17500000000004, modified_timestamp: 1760000000000};
 const mockServer = {getProjectImages: jest.fn(), uploadImage: jest.fn(), verifyImagesExistence: jest.fn()};
+const PHOTO_SPOT_ID = 4;
+const SKETCH_SPOT_ID = 5;
 let mockStore;
 
 jest.mock('../network/useServerRequests', () => () => mockServer);
@@ -25,8 +27,13 @@ jest.mock('../device/useDevice', () => () => ({
   doesDeviceDirExist: async () => true,
   getSizeOnDevice: async () => 1000,
 }));
-jest.mock('../../modules/images/useImages', () => () => ({getAllImages: () => [PHOTO, SKETCH]}));
 jest.mock('../../modules/images/useImageSize', () => () => ({resizeImageForUpload: async image => image}));
+
+const makeSpot = (id, images) => ({
+  geometry: {coordinates: [0, 0], type: 'Point'},
+  properties: {id: id, images: images, modified_timestamp: 1},
+  type: 'Feature',
+});
 
 const renderHook = () => {
   const store = configureStore({
@@ -39,6 +46,7 @@ const renderHook = () => {
     }),
   });
   mockStore = store;
+  store.dispatch(addedSpotsFromServer([makeSpot(PHOTO_SPOT_ID, [PHOTO]), makeSpot(SKETCH_SPOT_ID, [SKETCH])]));
   let hookApi;
   const Probe = () => {
     hookApi = useUploadImages();
@@ -64,6 +72,7 @@ beforeEach(() => {
   mockServer.uploadImage.mockReset();
   mockServer.uploadImage.mockResolvedValue('{}');
   mockServer.verifyImagesExistence.mockReset();
+  mockServer.verifyImagesExistence.mockResolvedValue([]);
   mockServer.getProjectImages.mockResolvedValue(
     [{id: PHOTO.id, modified_timestamp: null}, {id: SKETCH.id, modified_timestamp: null}]);
 });
@@ -122,9 +131,7 @@ it('does not send the image of a Spot in conflict', async () => {
     {id: SKETCH.id, modified_timestamp: String(SKETCH.modified_timestamp - 1)},
   ]);
   const getHook = renderHook();
-  mockStore.dispatch(addedSpotsFromServer([{geometry: {coordinates: [0, 0], type: 'Point'},
-    properties: {id: 5, images: [SKETCH], modified_timestamp: 1}, type: 'Feature'}]));
-  mockStore.dispatch(setDatasetConflicts({conflicts: [{serverSpot: null, spotId: 5}], datasetId: 12}));
+  mockStore.dispatch(setDatasetConflicts({conflicts: [{serverSpot: null, spotId: SKETCH_SPOT_ID}], datasetId: 12}));
   await uploadImages(getHook);
   expect(getUploadedIds()).toEqual([]);
 });
@@ -146,6 +153,27 @@ it('sends an image uploaded without a timestamp only if it has been redrawn', as
   ]);
   await uploadImages(renderHook());
   expect(getUploadedIds()).toEqual([String(SKETCH.id)]);
+});
+
+// Its Spot was deleted there and uploaded again, so the server gives the timestamp the Spot was sent with
+it('sends an image the server lists with a timestamp but has no file for', async () => {
+  mockServer.getProjectImages.mockResolvedValue([
+    {id: PHOTO.id, modified_timestamp: '1750000000000'},
+    {id: SKETCH.id, modified_timestamp: String(SKETCH.modified_timestamp)},
+  ]);
+  mockServer.verifyImagesExistence.mockResolvedValue([String(SKETCH.id)]);
+  await uploadImages(renderHook());
+  expect(getUploadedIds()).toEqual([String(SKETCH.id)]);
+});
+
+// Deleting a dataset on the conflict screen goes on to sync before the hook renders again
+it('does not send the image of a Spot deleted since the last render', async () => {
+  const {initializeImageUpload} = renderHook()();
+  await ReactTestRenderer.act(async () => {
+    mockStore.dispatch(deletedSpot(SKETCH_SPOT_ID));
+    await initializeImageUpload();
+  });
+  expect(getUploadedIds()).toEqual([String(PHOTO.id)]);
 });
 
 // Upload images only can run before the Spots holding them are uploaded, so the server does not list them yet
