@@ -5,7 +5,12 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import {getPartValue, PROJECT_PART, setPartValues} from './projectMerge.helpers';
 import {mergeConflictedSpots} from './spotMerge.helpers';
-import {compareDatasetsWithServer, getDatasetBase, isSpotInConflict, mergeDatasetSpots} from './syncConflicts.helpers';
+import {
+  compareDatasetsWithServer,
+  getDatasetBase,
+  mergeDatasetSpots,
+  selectConflictedSpots,
+} from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
 import {
   clearConflictedDatasetId,
@@ -51,7 +56,8 @@ const isSpotNotFoundError = err => /^Spot \S+ not found/.test(toError(err).messa
 
 // A Spot in conflict waits for the user to choose which copy to keep, so neither its change nor its move nor its
 // delete goes up until then
-const isSpotChangeHeld = spotId => isSpotInConflict(store.getState().connections, spotId);
+const isSpotChangeHeld = spotId => selectConflictedSpots(store.getState())
+  .some(conflict => isSameId(conflict.spotId, spotId));
 
 // The most items the server takes in one request to record deletes
 const MAX_DELETIONS_PER_REQUEST = 1000;

@@ -15,6 +15,7 @@ import connectionsReducer, {
   updatedImageUploadPercent,
 } from '../../connections/connections.slice';
 import homeReducer from '../../home/home.slice';
+import spotReducer from '../../spots/spots.slice';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from '../backup/backup.constants';
 import projectReducer, {addedDataset} from '../projects.slice';
 
@@ -47,7 +48,8 @@ const holdSync = () => {
 
 const renderModal = async () => {
   mockStore = configureStore({
-    reducer: combineReducers({connections: connectionsReducer, home: homeReducer, project: projectReducer}),
+    reducer: combineReducers(
+      {connections: connectionsReducer, home: homeReducer, project: projectReducer, spot: spotReducer}),
   });
   let renderer;
   await ReactTestRenderer.act(async () => {
@@ -99,7 +101,7 @@ describe('a sync that leaves Spots in conflict', () => {
     const sync = holdSync();
     const renderer = await renderModal();
     await act(async () => {
-      mockStore.dispatch(setConflictedSpotsOfDataset({conflicts: [{serverSpot: null, spotId: 1}], datasetId: 12}));
+      mockStore.dispatch(setConflictedSpotsOfDataset({conflicts: [{serverSpot: {properties: {id: 1}}, spotId: 1}], datasetId: 12}));
       sync.finish({conflictCount: 1, imageStatus: {success: 0}, receivedDatasetIds: [], sentDatasetIds: [],
         status: SYNC_STATUS.DONE});
     });
@@ -122,7 +124,7 @@ describe('a sync that leaves Spots in conflict', () => {
     const sync = holdSync();
     const renderer = await renderModal();
     await act(async () => {
-      mockStore.dispatch(setConflictedSpotsOfDataset({conflicts: [{serverSpot: null, spotId: 1}], datasetId: 12}));
+      mockStore.dispatch(setConflictedSpotsOfDataset({conflicts: [{serverSpot: {properties: {id: 1}}, spotId: 1}], datasetId: 12}));
       mockStore.dispatch(setConflictedProjectParts([{key: 'project_name', type: 'description'}]));
       sync.finish({conflictCount: 2, status: SYNC_STATUS.DONE});
     });

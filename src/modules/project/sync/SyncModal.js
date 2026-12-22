@@ -9,7 +9,7 @@ import {getSyncSummaryItems} from './sync.helpers';
 import syncConflictStyles from './syncConflict.styles';
 import SyncConflictChoices from './SyncConflictChoices';
 import syncModalStyles from './syncModal.styles';
-import {selectIsProjectMissingOnServer} from '../../../services/files/syncConflicts.helpers';
+import {selectConflictedSpots, selectIsProjectMissingOnServer} from '../../../services/files/syncConflicts.helpers';
 import useSync from '../../../services/network/useSync';
 import commonStyles from '../../../shared/common.styles';
 import {pluralize, toError} from '../../../shared/helpers';
@@ -72,7 +72,7 @@ const SyncModal = ({
   const isProjectMissingOnServer = useSelector(selectIsProjectMissingOnServer);
   const projectName = useSelector(state => state.project.project?.description?.project_name);
   const projectPartConflictCount = useSelector(state => state.connections.conflictedProjectParts.length);
-  const spotConflictCount = useSelector(state => state.connections.conflictedSpots.length);
+  const spotConflictCount = useSelector(state => selectConflictedSpots(state).length);
 
   const {backupStatusMessage, syncProjectNow} = useSync();
 

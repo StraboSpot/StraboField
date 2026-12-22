@@ -9,6 +9,7 @@ import useAutoLogIn from './useAutoLogIn';
 import connectionsReducer from '../connections/connections.slice';
 import homeReducer from '../home/home.slice';
 import projectReducer from '../project/projects.slice';
+import spotReducer from '../spots/spots.slice';
 import userReducer from '../user/userProfile.slice';
 
 const mockSignIn = jest.fn();
@@ -40,6 +41,7 @@ const renderHook = (savedState = getSavedState()) => {
       connections: connectionsReducer,
       home: homeReducer,
       project: projectReducer,
+      spot: spotReducer,
       user: userReducer,
     }),
   });
@@ -164,7 +166,7 @@ describe('useAutoLogIn', () => {
     });
 
     it('keeps the saved copy when a Spot of it is in conflict, waiting for the user', async () => {
-      await autoLogInTo(42, getSavedState({conflictedSpots: [{datasetId: 12, serverSpot: null, spotId: 5}]}));
+      await autoLogInTo(42, getSavedState({conflictedSpots: [{datasetId: 12, serverSpot: {properties: {id: 5}}, spotId: 5}]}));
       expect(mockInitializeDownload).not.toHaveBeenCalled();
     });
 

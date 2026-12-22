@@ -9,6 +9,7 @@ import {BACKUP_ICON_NAMES} from './backup.constants';
 import BackupStatusIcons from './BackupStatusIcons';
 import * as themes from '../../../shared/styles.constants';
 import connectionsReducer from '../../connections/connections.slice';
+import spotReducer from '../../spots/spots.slice';
 import projectReducer from '../projects.slice';
 
 // Tested on their own; the status modal stands in as its visibility
@@ -24,7 +25,7 @@ const renderIcons = ({connections = {}, project = {id: 1}} = {}) => {
       connections: {...connectionsReducer(undefined, {type: 'init'}), backupFrequency: {save: 0, sync: 30}, ...connections},
       project: {...projectReducer(undefined, {type: 'init'}), project: project},
     },
-    reducer: combineReducers({connections: connectionsReducer, project: projectReducer}),
+    reducer: combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer}),
   });
   let renderer;
   ReactTestRenderer.act(() => {

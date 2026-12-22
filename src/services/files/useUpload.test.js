@@ -5,7 +5,7 @@ import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
 import {PROJECT_PART} from './projectMerge.helpers';
-import {selectPendingUploadDatasetIds} from './syncConflicts.helpers';
+import {selectConflictedSpots, selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import useUpload, {isManualSyncRunning} from './useUpload';
 import connectionsReducer, {
   openedProjectFromDevice,
@@ -383,6 +383,23 @@ describe('a Spot changed here and on the server', () => {
     expect(store.getState().connections.conflictedSpots).toEqual([]);
     expect(getSentSpot().properties).toMatchObject({images: [{id: 101}, {id: 102}], notes: 'Gray'});
   });
+});
+
+// Edited here and deleted on the server, then deleted here too before the user chose
+it.each([['changes', true], ['stays as it was', false]])(
+  'lets a delete go up for a Spot in conflict once deleted on both sides, when the server %s', async (_, isChanged) => {
+  changedOnServer(12);
+  serverSpotsAre([]);
+  const {getHook, store} = renderHook();
+  await checkThenUploadDatasets(getHook);
+  expect(store.getState().connections.conflictedSpots).toEqual([{datasetId: 12, serverSpot: null, spotId: 1}]);
+  store.dispatch(deletedSpot(1));
+  const {lastSyncedDatasetTimestamps} = store.getState().connections;
+  serverHas({...lastSyncedDatasetTimestamps, ...(isChanged && {12: lastSyncedDatasetTimestamps[12] + 10})});
+  await checkThenUploadDatasets(getHook);
+  expect(selectConflictedSpots(store.getState())).toEqual([]);
+  expect(store.getState().project.deletedSpotsToUpload).toEqual([]);  // No longer held back by the conflict
+  expect(getPendingIds(store)).toEqual([]);
 });
 
 // The upload of the rest of its dataset left it older than the dataset, but the user still hasn't chosen

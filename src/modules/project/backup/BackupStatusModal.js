@@ -9,6 +9,7 @@ import {BACKUP_ICON_NAMES, ICON_TYPE} from './backup.constants';
 import {
   isDatasetInConflict,
   selectConflictCount,
+  selectConflictedSpots,
   selectIsProjectKeptOnDevice,
   selectIsProjectMissingOnServer,
   selectIsUploadPending,
@@ -35,7 +36,7 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
   const conflictCount = useSelector(selectConflictCount);
   const conflictedDatasetIds = useSelector(state => state.connections.conflictedDatasetIds);
   const conflictedProjectPartCount = useSelector(state => state.connections.conflictedProjectParts.length);
-  const conflictedSpots = useSelector(state => state.connections.conflictedSpots);
+  const conflictedSpots = useSelector(selectConflictedSpots);
   const datasets = useSelector(state => state.project.datasets);
   const incomingChanges = useSelector(state => state.connections.incomingChanges);
   const isAutoSaving = useSelector(state => state.connections.isAutoSaving);

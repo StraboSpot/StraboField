@@ -6,9 +6,10 @@ import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
 import SyncConflictChoices from './SyncConflictChoices';
+import {selectConflictCount} from '../../../services/files/syncConflicts.helpers';
 import {MISSING_PROJECT_STATUS} from '../../connections/connections.constants';
 import connectionsReducer from '../../connections/connections.slice';
-import spotReducer from '../../spots/spots.slice';
+import spotReducer, {restoredSpots} from '../../spots/spots.slice';
 import projectReducer from '../projects.slice';
 
 const mockAlert = jest.fn();
@@ -382,6 +383,37 @@ it('stays unresolved when the delete is refused', async () => {
   await press(renderer, 'Keep Server');
   expect(store.getState().connections.conflictedDatasetIds).toEqual(['12']);
   expect(onLastResolved).not.toHaveBeenCalled();
+});
+
+// Spot 6 was deleted on the server, then here too before the user chose, so neither side has a copy left to keep
+describe('a Spot in conflict deleted on both sides', () => {
+  const {6: deletedSpot, ...spotsLeft} = DEVICE_SPOTS;
+
+  it('leaves nothing to choose', () => {
+    const {renderer, store} = renderChoices(jest.fn(),
+      {conflictedDatasetIds: [], conflictedSpots: [SPOT_CONFLICTS[1]], spots: spotsLeft});
+    expect(findButtons(renderer, 'Keep Device')).toEqual([]);
+    expect(selectConflictCount(store.getState())).toBe(0);
+  });
+
+  it('leaves the other Spots to choose, the last of which ends the choices', async () => {
+    const onLastResolved = jest.fn();
+    const {renderer} = renderChoices(onLastResolved,
+      {conflictedDatasetIds: [], conflictedSpots: SPOT_CONFLICTS, spots: spotsLeft});
+    expect(findButtons(renderer, 'Keep Device')).toHaveLength(1);
+    await press(renderer, 'Keep Device');
+    expect(onLastResolved).toHaveBeenCalledWith(true);
+  });
+
+  // Undoing the delete puts the Spot back as it was, still in conflict with its delete on the server
+  it('is to choose again once its delete here is undone', () => {
+    const {renderer, store} = renderChoices(jest.fn(),
+      {conflictedDatasetIds: [], conflictedSpots: [SPOT_CONFLICTS[1]], spots: spotsLeft});
+    ReactTestRenderer.act(() => {
+      store.dispatch(restoredSpots({6: deletedSpot}));
+    });
+    expect(findButtons(renderer, 'Keep Device')).toHaveLength(1);
+  });
 });
 
 // Spot 5's name and notes changed on both sides, and its images only on the server

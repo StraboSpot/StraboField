@@ -14,7 +14,11 @@ import useProjectConflicts from './useProjectConflicts';
 import useSpotConflicts from './useSpotConflicts';
 import {getPartValue, KEEP_BOTH_PART_TYPES} from '../../../services/files/projectMerge.helpers';
 import {getChoiceKeys, getConflictedServerSpots, getSpotMerge} from '../../../services/files/spotMerge.helpers';
-import {isDatasetInConflict, selectIsProjectMissingOnServer} from '../../../services/files/syncConflicts.helpers';
+import {
+  isDatasetInConflict,
+  selectConflictedSpots,
+  selectIsProjectMissingOnServer,
+} from '../../../services/files/syncConflicts.helpers';
 import useDownload from '../../../services/files/useDownload';
 import useUpload from '../../../services/files/useUpload';
 import commonStyles from '../../../shared/common.styles';
@@ -54,7 +58,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
   const baseSpots = useSelector(state => state.project.baseSpots);
   const conflictedDatasetIds = useSelector(state => state.connections.conflictedDatasetIds);
   const conflictedProjectParts = useSelector(state => state.connections.conflictedProjectParts);
-  const conflictedSpots = useSelector(state => state.connections.conflictedSpots);
+  const conflictedSpots = useSelector(selectConflictedSpots);
   const datasets = useSelector(state => state.project.datasets);
   const expectedServerTimestamps = useSelector(state => state.project.expectedServerTimestamps);
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);

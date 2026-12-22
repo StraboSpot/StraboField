@@ -193,7 +193,8 @@ export const isSpotInConflict = (connections, spotId) => connections.conflictedS
 export const mergeDatasetSpots = ({
   base, deletedSpotIds, expectedTimestamps, localSpotIds, movedSpots, serverSpots, spots, unresolvedSpotIds = [],
 }) => {
-  // Found in conflict before and not yet chosen between, so still in conflict, whatever its timestamps say now
+  // Found in conflict before and not yet chosen between, so still in conflict, whatever its timestamps say now, unless
+  // it has since gone from both sides, which leaves nothing to choose
   const unresolvedIds = new Set(unresolvedSpotIds.map(String));
   const serverSpotsById = new Map(serverSpots.map(spot => [String(spot.properties.id), spot]));
   const localIds = new Set(localSpotIds.map(String));
@@ -213,7 +214,7 @@ export const mergeDatasetSpots = ({
     const isEditedHere = isHere && (hasRecord
       ? localSpot.properties.modified_timestamp !== expectedTimestamps[spotId]
       : localSpot.properties.modified_timestamp > base);
-    if (unresolvedIds.has(spotId)) {
+    if (unresolvedIds.has(spotId) && (localSpot || serverSpot)) {
       if (localIds.has(spotId)) keptIds.add(spotId);
       conflictSpotIds.push(spotId);
       return;
@@ -257,8 +258,16 @@ export const mergeDatasetSpots = ({
 // How many choices the user has to make: whole datasets, single Spots, parts of the project, and a project the server
 // no longer has
 export const selectConflictCount = state => state.connections.conflictedDatasetIds.length
-  + state.connections.conflictedSpots.length + state.connections.conflictedProjectParts.length
+  + selectConflictedSpots(state).length + state.connections.conflictedProjectParts.length
   + (selectIsProjectMissingOnServer(state) ? 1 : 0);
+
+// The Spots in conflict there is something to choose for. One deleted on the server and since deleted here too has no
+// copy left to keep, though it stays in connections.conflictedSpots until a sync settles it, as undoing the delete here
+// puts it back in conflict.
+export const selectConflictedSpots = createSelector(
+  [state => state.connections.conflictedSpots, state => state.spot.spots],
+  (conflictedSpots, spots) => conflictedSpots.filter(({serverSpot, spotId}) => serverSpot || spots[spotId]),
+);
 
 // Whether the user chose to keep a project the server no longer has on this device only, so nothing syncs it
 export const selectIsProjectKeptOnDevice = state => (
