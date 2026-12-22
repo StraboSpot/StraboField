@@ -170,8 +170,8 @@ export const hasChangesToSend = (state) => {
 // Whether anything here is not on the server yet: changes to send, or ones in conflict waiting for the user
 export const hasUnsentChanges = state => hasChangesToSend(state) || selectConflictCount(state) > 0;
 
-// Whether a dataset can only be kept whole, one side or the other, and waits for the user to choose. Takes the
-// connections slice's conflictedDatasetIds.
+// Whether a dataset is in conflict whole, gone from the server and not safe to delete here without asking, so it waits
+// for the user to choose. Takes the connections slice's conflictedDatasetIds.
 export const isDatasetInConflict = (conflictedDatasetIds, datasetId) => conflictedDatasetIds
   .some(conflictedId => isSameId(conflictedId, datasetId));
 
@@ -182,15 +182,14 @@ export const isSpotInConflict = (connections, spotId) => connections.conflictedS
 // Merges the server's copy of a dataset changed on both sides into this device's, Spot by Spot. A Spot changed on one
 // side only takes that side's copy; one changed on both is a conflict. Changed here means edited, made, deleted or
 // moved since the server last had it: what expectedTimestamps (the project's record) holds, or, for a Spot it has no
-// record of, edited since the dataset was last synced (base). A base of -Infinity counts every Spot here as changed.
-// No base at all, for a dataset with no sync to go by (opened from the device), tells nothing of a Spot the record
-// doesn't hold, so each such Spot that differs, or is on one side only, is a conflict rather than either side winning.
-// Gives the Spots to take from the server, the dataset's Spot ids after the merge, in this device's order with the
-// server's new ones after, and the ids in conflict, each kept as it is here, with those still unresolved from an
-// earlier merge (unresolvedSpotIds) among them. Gives
-// too, for each Spot kept as changed here with no record, what the server has of it (newRecords): once the server's
-// copy is the dataset's base, its timestamp no longer shows the Spot was changed here. isServerChangeTaken says
-// whether the merge took a Spot from the server or dropped one the server no longer has.
+// record of, edited since the dataset was last synced (base). No base at all, for a dataset with no sync to go by
+// (opened from the device), tells nothing of a Spot the record doesn't hold, so each such Spot that differs, or is on
+// one side only, is a conflict rather than either side winning. Gives the Spots to take from the server, the dataset's
+// Spot ids after the merge, in this device's order with the server's new ones after, and the ids in conflict, each kept
+// as it is here, with those still unresolved from an earlier merge (unresolvedSpotIds) among them. Gives too, for each
+// Spot kept as changed here with no record, what the server has of it (newRecords): once the server's copy is the
+// dataset's base, its timestamp no longer shows the Spot was changed here. isServerChangeTaken says whether the merge
+// took a Spot from the server or dropped one the server no longer has.
 export const mergeDatasetSpots = ({
   base, deletedSpotIds, expectedTimestamps, localSpotIds, movedSpots, serverSpots, spots, unresolvedSpotIds = [],
 }) => {

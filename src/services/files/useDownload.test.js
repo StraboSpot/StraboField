@@ -551,44 +551,6 @@ describe('a Spot pulled with its image redrawn elsewhere', () => {
   });
 });
 
-// With no server copy to keep, doing nothing would look like the conflict was resolved
-describe('keeping the server\'s copy over a conflict', () => {
-  const keepServer = async (getHook) => {
-    let isKept;
-    await ReactTestRenderer.act(async () => {
-      isKept = await getHook().keepServerConflict(12);
-    });
-    return isKept;
-  };
-
-  // Dataset 12 was edited here since it was last synced, at 0, and is in conflict
-  const getConflictedState = () => {
-    const preloadedState = getPreloadedState();
-    preloadedState.connections.conflictedDatasetIds = ['12'];
-    preloadedState.connections.lastSyncedDatasetTimestamps = {12: 0};
-    return preloadedState;
-  };
-
-  it('says so when the server no longer has the dataset, leaving the conflict', async () => {
-    const {getHook, store} = renderHook(getConflictedState());
-    expect(await keepServer(getHook)).toBe(false);
-    expect(store.getState().connections.conflictedDatasetIds).toEqual(['12']);
-    expect(selectPendingUploadDatasetIds(store.getState())).toEqual(['12']);
-  });
-
-  // The edit here is what made it a conflict, and the user chose the server's copy over it
-  it('takes the server\'s copy over the edit here when it has one', async () => {
-    mockServer.getDatasets.mockResolvedValue({datasets: [{id: 12, modified_timestamp: 9, name: 'Open'}]});
-    mockServer.getDatasetSpots.mockResolvedValue({features: [makeSpot(1, 'From server')]});
-    const {getHook, store} = renderHook(getConflictedState());
-    expect(await keepServer(getHook)).toBe(true);
-    expect(store.getState().connections.conflictedDatasetIds).toEqual([]);
-    expect(store.getState().project.datasets[12].modified_timestamp).toBe(9);
-    expect(store.getState().spot.spots[1].properties.name).toBe('From server');
-    expect(selectPendingUploadDatasetIds(store.getState())).toEqual([]);
-  });
-});
-
 // A My Maps entry is kept only once its tiles are found on the custom endpoint, which can take longer than the rest
 // of the download. Resolving the check on a later tick stands in for a slow server.
 describe('custom maps', () => {

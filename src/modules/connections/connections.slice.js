@@ -8,7 +8,8 @@ const initialConnectionsState = {
     save: 60,
     sync: 0,
   },
-  // Datasets that can only be kept whole, one side or the other: deleted on the server while changed here
+  // Datasets in conflict whole: gone from the server and not safe to delete here without asking, so the user uploads
+  // them again or deletes them here too
   conflictedDatasetIds: [],
   // Datasets renamed differently on this device and on the server, each with the server's name. This device keeps its
   // own, and the server's goes up in its place, until the user chooses. [{datasetId, serverName}]

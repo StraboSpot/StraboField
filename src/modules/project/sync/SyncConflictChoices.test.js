@@ -24,8 +24,8 @@ const mockKeepDevicePart = jest.fn();
 let mockIsReadOnly;
 
 jest.mock('../../../shared/ui/alert', () => (...args) => mockAlert(...args));
-jest.mock('../../../services/files/useDownload', () => () => ({keepServerConflict: mockKeepServerConflict}));
-jest.mock('../../../services/files/useUpload', () => () => ({keepDeviceConflict: mockKeepDeviceConflict}));
+jest.mock('../../../services/files/useUpload', () => () => (
+  {keepDeviceConflict: mockKeepDeviceConflict, keepServerConflict: mockKeepServerConflict}));
 jest.mock('../datasets/useDeleteDataset', () => () => ({
   deleteDataset: mockDeleteDataset,
   getDatasetDeleteCheck: () => ({readOnlyMessage: null}),
@@ -39,8 +39,6 @@ jest.mock('./useProjectConflicts', () => () => (
   {keepBothParts: mockKeepBothParts, keepDevicePart: mockKeepDevicePart, keepServerPart: jest.fn()}));
 // Tested on their own, but for the comparison of a Spot, which shows the choices for its features
 jest.mock('./SyncConflictComparison', () => ({
-  __esModule: true,
-  default: () => null,
   getProjectPartTitle: () => 'Part',
   ProjectPartComparison: () => null,
   DatasetNameComparison: jest.requireActual('./SyncConflictComparison').DatasetNameComparison,

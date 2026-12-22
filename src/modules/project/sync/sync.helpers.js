@@ -65,22 +65,6 @@ const pairById = (deviceList, serverList) => {
 
 /* Exported Functions */
 
-// What differs between a dataset's Spots on this device and on the server, for the user choosing which copy to keep:
-// the Spots only on this device, only on the server, and on both but changed since (their timestamps differ), given
-// as both copies. Ids are matched as strings, as the server can return them either way.
-export const compareDatasetSpots = (deviceSpots, serverSpots) => {
-  const serverSpotsById = new Map(serverSpots.map(spot => [String(spot.properties.id), spot]));
-  const deviceSpotIds = new Set(deviceSpots.map(spot => String(spot.properties.id)));
-  return {
-    different: deviceSpots
-      .map(deviceSpot => ({deviceSpot, serverSpot: serverSpotsById.get(String(deviceSpot.properties.id))}))
-      .filter(({deviceSpot, serverSpot}) => (
-        serverSpot && serverSpot.properties.modified_timestamp !== deviceSpot.properties.modified_timestamp)),
-    onlyDevice: deviceSpots.filter(spot => !serverSpotsById.has(String(spot.properties.id))),
-    onlyServer: serverSpots.filter(spot => !deviceSpotIds.has(String(spot.properties.id))),
-  };
-};
-
 // The images that differ between two copies of a Spot, paired by id ({deviceImage, serverImage}, either null where the
 // image is only on the other side): those on one side only, those whose file is not the same version on both, and those
 // whose details differ, compared as any record is (getNestedDifferences), which leaves out the id the server gives as a

@@ -1,18 +1,16 @@
-import React, {useEffect, useMemo, useState} from 'react';
-import {ActivityIndicator, ScrollView, StyleSheet, Text, View} from 'react-native';
+import React from 'react';
+import {ScrollView, StyleSheet, Text, View} from 'react-native';
 
 import moment from 'moment';
 import {useSelector} from 'react-redux';
 
-import {compareDatasetSpots, getNestedDifferences, getSpotDifferences} from './sync.helpers';
+import {getNestedDifferences, getSpotDifferences} from './sync.helpers';
 import syncConflictStyles from './syncConflict.styles';
 import {getPartValue, PROJECT_PART} from '../../../services/files/projectMerge.helpers';
 import {getChoiceKeys, getDifferencesInConflict} from '../../../services/files/spotMerge.helpers';
-import useServerRequests from '../../../services/network/useServerRequests';
 import commonStyles from '../../../shared/common.styles';
-import {isEmpty, pluralize, toError} from '../../../shared/helpers';
-import {LIST_BORDER_COLOR, PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE} from '../../../shared/styles.constants';
-import useIsConnectionAvailable from '../../connections/useConnectionStatus';
+import {isEmpty, pluralize} from '../../../shared/helpers';
+import {LIGHTGREY, LIST_BORDER_COLOR, SMALL_TEXT_SIZE} from '../../../shared/styles.constants';
 import {getChoiceLabel, getFormLabel} from '../../form/form.helpers';
 import ImageThumbnail from '../../images/ImageThumbnail';
 import {getImageThumbnailURI} from '../../images/imageURIs.helpers';
@@ -23,9 +21,6 @@ import {TAG_TYPES} from '../../tags/tags.constants';
 import {MEASUREMENT_TEMPLATE_KEY} from '../../templates/templates.constants';
 import {NAMING_CONVENTIONS_FORM_NAME, PROJECT_DESCRIPTION_FORM_NAME} from '../project.constants';
 
-// How tall a dataset's comparison grows before it scrolls inside its box, so one with many Spots doesn't push the rest
-// of the choices far down
-const MAX_COMPARISON_HEIGHT = 300;
 // How tall a value grows before it scrolls inside its cell, so long notes can be read whole without filling the screen
 const MAX_VALUE_HEIGHT = 150;
 // A value longer than either of these may run past MAX_VALUE_HEIGHT in a cell, so is given one that scrolls
@@ -178,8 +173,8 @@ const renderFieldRows = (differences) => {
 };
 
 // One side's value. One long enough to run past MAX_VALUE_HEIGHT, such as notes, scrolls inside its cell; the rest are
-// plain text, as a dataset's comparison can hold many rows and each scrolling cell is a native view of its own. Nested in
-// the modal's own scrolling list, which Android scrolls instead unless told otherwise (nestedScrollEnabled).
+// plain text, as the comparisons can hold many rows and each scrolling cell is a native view of its own. Nested in the
+// modal's own scrolling list, which Android scrolls instead unless told otherwise (nestedScrollEnabled).
 const renderValue = (text, style) => {
   const valueText = String(text);
   const isLong = valueText.length > LONG_VALUE_LENGTH || valueText.split('\n').length > LONG_VALUE_LINES;
@@ -207,13 +202,13 @@ const renderRow = ({deviceText, isDeviceNewer, isServerNewer, label, labelStyle,
   </View>
 );
 
-// When each copy last changed, the newer one marked. A side with no copy shows missingText.
-const renderLastChangedRow = ({deviceTimestamp, missingText, serverTimestamp}) => {
+// When each copy last changed, the newer one marked. A side with no copy shows Deleted.
+const renderLastChangedRow = ({deviceTimestamp, serverTimestamp}) => {
   const isBothSides = deviceTimestamp != null && serverTimestamp != null;
   const isDeviceNewer = isBothSides && deviceTimestamp > serverTimestamp;
   const isServerNewer = isBothSides && serverTimestamp > deviceTimestamp;
   const describeTime = (timestamp, isNewer) => (
-    timestamp == null ? missingText : formatTime(timestamp) + (isNewer ? ' (newer)' : ''));
+    timestamp == null ? 'Deleted' : formatTime(timestamp) + (isNewer ? ' (newer)' : ''));
   return renderRow({
     deviceText: describeTime(deviceTimestamp, isDeviceNewer),
     isDeviceNewer: isDeviceNewer,
@@ -288,52 +283,6 @@ const renderFieldDifference = ({device, differences, imagesThatDiffer, key, serv
   return renderFieldRows(differences);
 };
 
-// A Spot under a band with its name, then when either copy last changed, the newer marked, and each field that
-// differs. A copy deleted on one side is said to be, with nothing to compare it with. Straight under the column titles,
-// whose line is the band's, the band draws none of its own (isUnderTitles). fileVersions (imageFileVersions) gives the
-// version of this device's image files where its Spot does not. Given the features in conflict (conflicts, from
-// getSpotMerge), only those are shown, as the choice is only about them, and with several to choose for, each has its
-// own choice under it (renderFeatureChoice, given its choiceKey).
-const renderSpotRows = (deviceSpot, serverSpot,
-  {conflicts, fileVersions, isUnderTitles = false, renderFeatureChoice} = {}) => {
-  const isBothSides = !!deviceSpot && !!serverSpot;
-  const allDifferences = isBothSides ? getSpotDifferences(deviceSpot, serverSpot, fileVersions) : [];
-  const fieldDifferences = conflicts ? getDifferencesInConflict(allDifferences, conflicts) : allDifferences;
-  const choiceKeys = getChoiceKeys(conflicts);
-  const renderFieldDifferences = differences => differences.map(fieldDifference => (
-    <View key={fieldDifference.key}>{renderFieldDifference(fieldDifference)}</View>
-  ));
-  return (
-    <>
-      <View style={[syncConflictStyles.spotBand, isUnderTitles && styles.bandUnderTitles]}>
-        <Text style={[styles.detailText, styles.boldText]}>{getSpotName(deviceSpot || serverSpot)}</Text>
-      </View>
-      {renderLastChangedRow({
-        deviceTimestamp: deviceSpot?.properties.modified_timestamp,
-        missingText: 'Deleted',
-        serverTimestamp: serverSpot?.properties.modified_timestamp,
-      })}
-      {choiceKeys.length > 1 ? choiceKeys.map(choiceKey => (
-        <View key={choiceKey} style={styles.featureChoice}>
-          {renderFieldDifferences(getDifferencesInConflict(allDifferences,
-            conflicts.filter(conflict => conflict.choiceKey === choiceKey)))}
-          {renderFeatureChoice(choiceKey)}
-        </View>
-      )) : renderFieldDifferences(fieldDifferences)}
-      {/* Changed on both, such as only reordered, with nothing entered that either copy would lose */}
-      {isBothSides && isEmpty(allDifferences) && (
-        <Text style={styles.detailText}>Nothing entered differs. Either copy keeps the same data.</Text>
-      )}
-      {allDifferences.length > 0 && conflicts && (
-        <Text style={styles.detailText}>
-          {isEmpty(fieldDifferences) ? 'Nothing is in conflict any more. Changes from both copies are kept.'
-            : 'Everything else changed in this Spot is kept from both copies.'}
-        </Text>
-      )}
-    </>
-  );
-};
-
 // The kind of templates a key holds, as the Templates pages name them
 const getTemplateKindLabel = templateKey => (templateKey === MEASUREMENT_TEMPLATE_KEY ? 'Measurements'
   : getFieldLabel(templateKey));
@@ -395,161 +344,58 @@ export const DatasetNameComparison = ({deviceName, serverName}) => (
 );
 
 // One Spot changed on both this device and the server (a conflict as connections.conflictedSpots holds it), laid out as
-// the choice is: this device on the left, the server on the right. One that can be merged shows only the features
-// changed on both sides (conflicts, from getSpotMerge), each with its own choice when there are several
-// (renderFeatureChoice).
-export const SpotConflictComparison = ({conflict, conflicts, renderFeatureChoice}) => {
+// the choice is: this device on the left, the server on the right. Under its name is when either copy last changed, the
+// newer marked, then each field that differs. A copy deleted on one side is said to be, with nothing to compare it
+// with. One that can be merged shows only the features changed on both sides (conflicts, from getSpotMerge), as the
+// choice is only about them, each with its own choice under it when there are several (renderFeatureChoice, given its
+// choiceKey).
+export const SpotConflictComparison = ({conflict: {serverSpot, spotId}, conflicts, renderFeatureChoice}) => {
+  // Gives the version of this device's image files where its Spot does not
   const imageFileVersions = useSelector(state => state.connections.imageFileVersions);
-  const deviceSpot = useSelector(state => state.spot.spots[conflict.spotId]) ?? null;
+  const deviceSpot = useSelector(state => state.spot.spots[spotId]) ?? null;
+
+  const isBothSides = !!deviceSpot && !!serverSpot;
+  const allDifferences = isBothSides ? getSpotDifferences(deviceSpot, serverSpot, imageFileVersions) : [];
+  const fieldDifferences = conflicts ? getDifferencesInConflict(allDifferences, conflicts) : allDifferences;
+  const choiceKeys = getChoiceKeys(conflicts);
+  const renderFieldDifferences = differences => differences.map(fieldDifference => (
+    <View key={fieldDifference.key}>{renderFieldDifference(fieldDifference)}</View>
+  ));
 
   return (
     <View style={styles.container}>
       {renderColumnTitles()}
-      {renderSpotRows(deviceSpot, conflict.serverSpot, {
-        conflicts: conflicts,
-        fileVersions: imageFileVersions,
-        isUnderTitles: true,
-        renderFeatureChoice: renderFeatureChoice,
+      <View style={styles.spotBand}>
+        <Text style={[styles.detailText, styles.boldText]}>{getSpotName(deviceSpot || serverSpot)}</Text>
+      </View>
+      {renderLastChangedRow({
+        deviceTimestamp: deviceSpot?.properties.modified_timestamp,
+        serverTimestamp: serverSpot?.properties.modified_timestamp,
       })}
-    </View>
-  );
-};
-
-// What differs between one dataset in conflict on this device and on the server, laid out as the choice is, this
-// device on the left and the server on the right: when each last changed, which Spots only one side has, and for each
-// Spot changed on both, what differs. The server's copy is fetched when this shows, as the conflict check had only its
-// timestamp.
-const SyncConflictComparison = ({datasetId}) => {
-  /* Data Hooks */
-
-  const deviceDataset = useSelector(state => state.project.datasets[datasetId]);
-  const encodedLogin = useSelector(state => state.user.encoded_login);
-  const imageFileVersions = useSelector(state => state.connections.imageFileVersions);
-  const projectId = useSelector(state => state.project.project?.id);
-  const spots = useSelector(state => state.spot.spots);
-
-  const isConnectionAvailable = useIsConnectionAvailable();
-  const {getDatasetSpots, getDatasets} = useServerRequests();
-
-  /* Local State */
-
-  const [errorMessage, setErrorMessage] = useState('');
-  const [serverCopy, setServerCopy] = useState(null);  // {dataset, spots}, with no dataset once deleted there
-
-  /* Derived State */
-
-  // Worked out again only when the dataset, its Spots or the server's copy change, as a dataset can hold many Spots
-  const deviceSpots = useMemo(() => (deviceDataset?.spotIds || []).map(id => spots[id]).filter(Boolean),
-    [deviceDataset, spots]);
-  const comparison = useMemo(() => serverCopy && compareDatasetSpots(deviceSpots, serverCopy.spots),
-    [deviceSpots, serverCopy]);
-
-  /* Side Effects */
-
-  useEffect(() => {
-    if (!isConnectionAvailable) return;
-    let isCanceled = false;  // A reply for a dataset since resolved or a modal since closed has nowhere to go
-    (async () => {
-      try {
-        setErrorMessage('');
-        const res = await getDatasets(projectId, encodedLogin);
-        const serverDataset = (res?.datasets || []).find(dataset => String(dataset.id) === String(datasetId));
-        const featureCollection = serverDataset && await getDatasetSpots(datasetId, encodedLogin);
-        if (!isCanceled) setServerCopy({dataset: serverDataset, spots: featureCollection?.features || []});
-      }
-      catch (err) {
-        console.error('Error getting the server copy of a dataset in conflict:', err);
-        if (!isCanceled) setErrorMessage(toError(err).message);
-      }
-    })();
-    return () => {
-      isCanceled = true;
-    };
-  }, [datasetId, isConnectionAvailable]);
-
-  /* Logic Helpers */
-
-  const listSpotNames = groupSpots => (groupSpots.length ? groupSpots.map(getSpotName).join(', ') : '—');
-
-  /* Render Functions */
-
-  // Every Spot, under column titles that stay put while the rest scrolls inside the box. Nested in the modal's own
-  // scrolling list, which Android scrolls instead unless told otherwise (nestedScrollEnabled).
-  const renderComparison = () => {
-    const {different, onlyDevice, onlyServer} = comparison;
-    const isSameSpots = !different.length && !onlyDevice.length && !onlyServer.length;
-    return (
-      <>
-        {renderColumnTitles()}
-        <ScrollView nestedScrollEnabled style={styles.comparisonScroll}>
-          {renderLastChangedRow({
-            // moment() of nothing is now, so a dataset no longer here would show the current time
-            deviceTimestamp: deviceDataset?.modified_timestamp,
-            missingText: 'Not in this copy',
-            serverTimestamp: serverCopy.dataset.modified_timestamp,
-          })}
-          {/* Equal counts say nothing, as the Spots that differ are listed below */}
-          {deviceSpots.length !== serverCopy.spots.length && renderRow({
-            deviceText: String(deviceSpots.length), label: 'Spots', serverText: String(serverCopy.spots.length),
-          })}
-          {(onlyDevice.length > 0 || onlyServer.length > 0) && (
-            <>
-              {renderSectionTitle('Spots only on one side')}
-              {renderRow({deviceText: listSpotNames(onlyDevice), label: '', serverText: listSpotNames(onlyServer)})}
-            </>
-          )}
-          {different.length > 0 && (
-            <>
-              {renderSectionTitle(`${different.length} ${different.length === 1 ? 'Spot differs' : 'Spots differ'}`)}
-              {different.map(renderSpotThatDiffers)}
-            </>
-          )}
-          {isSameSpots && (
-            <Text style={styles.detailText}>The Spots are the same on both. Only the dataset's own details differ.</Text>
-          )}
-        </ScrollView>
-      </>
-    );
-  };
-
-  const renderSectionTitle = title => (
-    <Text style={[styles.detailText, syncConflictStyles.sectionTitle]}>{title}</Text>
-  );
-
-  const renderSpotThatDiffers = ({deviceSpot, serverSpot}) => (
-    <View key={deviceSpot.properties.id}>{renderSpotRows(deviceSpot, serverSpot, {fileVersions: imageFileVersions})}</View>
-  );
-
-  /* View */
-
-  // Offline, the list above says to connect, and there is nothing to compare with
-  if (!isConnectionAvailable && !serverCopy) return null;
-
-  return (
-    <View style={styles.container}>
-      {errorMessage ? <Text style={styles.detailText}>Couldn't get the server's copy to compare: {errorMessage}</Text>
-        : !serverCopy ? (
-          <View style={styles.loadingRow}>
-            <ActivityIndicator color={PRIMARY_ACCENT_COLOR} size={'small'}/>
-            <Text style={[styles.detailText, {paddingLeft: 8}]}>Getting the server's copy to compare…</Text>
-          </View>
-        )
-          : !serverCopy.dataset ? <Text style={styles.detailText}>This dataset has been deleted on the server.</Text>
-            : renderComparison()}
+      {choiceKeys.length > 1 ? choiceKeys.map(choiceKey => (
+        <View key={choiceKey} style={styles.featureChoice}>
+          {renderFieldDifferences(getDifferencesInConflict(allDifferences,
+            conflicts.filter(conflict => conflict.choiceKey === choiceKey)))}
+          {renderFeatureChoice(choiceKey)}
+        </View>
+      )) : renderFieldDifferences(fieldDifferences)}
+      {/* Changed on both, such as only reordered, with nothing entered that either copy would lose */}
+      {isBothSides && isEmpty(allDifferences) && (
+        <Text style={styles.detailText}>Nothing entered differs. Either copy keeps the same data.</Text>
+      )}
+      {allDifferences.length > 0 && conflicts && (
+        <Text style={styles.detailText}>
+          {isEmpty(fieldDifferences) ? 'Nothing is in conflict any more. Changes from both copies are kept.'
+            : 'Everything else changed in this Spot is kept from both copies.'}
+        </Text>
+      )}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  bandUnderTitles: {
-    borderTopWidth: 0,
-    marginTop: 0,
-  },
   boldText: {
     fontWeight: 'bold',
-  },
-  comparisonScroll: {
-    maxHeight: MAX_COMPARISON_HEIGHT,
   },
   container: {
     paddingHorizontal: 10,
@@ -568,16 +414,17 @@ const styles = StyleSheet.create({
   imageTitle: {
     textAlign: 'center',
   },
-  loadingRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-  },
   // Sets one record's values off from the one before under the same title
   recordGroup: {
     borderTopColor: LIST_BORDER_COLOR,
     borderTopWidth: StyleSheet.hairlineWidth,
     marginTop: 4,
     paddingTop: 4,
+  },
+  // Straight under the column titles, whose line sets it off
+  spotBand: {
+    backgroundColor: LIGHTGREY,
+    paddingHorizontal: 4,
   },
   thumbnailCell: {
     alignItems: 'center',
@@ -587,5 +434,3 @@ const styles = StyleSheet.create({
     maxHeight: MAX_VALUE_HEIGHT,
   },
 });
-
-export default SyncConflictComparison;

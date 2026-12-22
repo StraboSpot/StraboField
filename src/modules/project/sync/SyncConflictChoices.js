@@ -5,7 +5,7 @@ import {Button, Icon} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
 import syncConflictStyles from './syncConflict.styles';
-import SyncConflictComparison, {
+import {
   DatasetNameComparison,
   getProjectPartTitle,
   ProjectPartComparison,
@@ -21,7 +21,6 @@ import {
   selectConflictedSpots,
   selectIsProjectMissingOnServer,
 } from '../../../services/files/syncConflicts.helpers';
-import useDownload from '../../../services/files/useDownload';
 import useUpload from '../../../services/files/useUpload';
 import commonStyles from '../../../shared/common.styles';
 import {isSameId} from '../../../shared/helpers';
@@ -73,13 +72,12 @@ const SyncConflictChoices = ({onLastResolved}) => {
 
   const {keepDeviceName, keepServerName} = useDatasetNameConflicts();
   const {deleteDataset, getDatasetDeleteCheck} = useDeleteDataset();
-  const {keepServerConflict} = useDownload();
   const isConnectionAvailable = useIsConnectionAvailable();
   const {isReadOnlyDataset} = useProject();
   const {keepBothParts, keepDevicePart, keepServerPart} = useProjectConflicts();
   const {clearProject} = useResetState();
   const {keepChosenFeatures, keepDeviceSpots, keepServerSpots} = useSpotConflicts();
-  const {keepDeviceConflict} = useUpload();
+  const {keepDeviceConflict, keepServerConflict} = useUpload();
 
   /* Local State */
 
@@ -296,7 +294,9 @@ const SyncConflictChoices = ({onLastResolved}) => {
     return (
       <View key={id}>
         {renderDatasetDivider(id)}
-        <SyncConflictComparison datasetId={id}/>
+        <Text style={[commonStyles.listItemTitle, styles.intro]}>
+          This dataset has been deleted on the server but is still on this device.
+        </Text>
         {isResolving ? (
           <View style={styles.resolvingRow}>
             <ActivityIndicator color={PRIMARY_ACCENT_COLOR} size={'small'}/>

@@ -9,10 +9,8 @@ import {selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
 import {DOWNLOAD_STEP} from '../../modules/connections/connections.constants';
 import {
-  clearConflictedDatasetId,
   resetSyncState,
   setConflictedProjectParts,
-  setDatasetConflicts,
   setLocalSaveNeeded,
   setLastSyncedDatasets,
   setLastSyncedProject,
@@ -45,7 +43,6 @@ import {
   getServerFileVersions,
   isFileMaybeBehind,
 } from '../../modules/images/imageFileVersions.helpers';
-import useImageFileVersions from '../../modules/images/useImageFileVersions';
 import useImages from '../../modules/images/useImages';
 import {CUSTOM_MAP_SOURCES} from '../../modules/maps/custom-maps/customMaps.constants';
 import {normalizeCustomMapId, stripMapboxToken} from '../../modules/maps/custom-maps/customMaps.helpers';
@@ -104,7 +101,6 @@ const useDownload = () => {
   const {autoSaveNow} = useAutoSaveNow();
   const {doesDeviceDirectoryExist, downloadAndSaveProfileImage, downloadImageAndSave} = useDevice();
   const {doesImageExistOnDevice, gatherNeededImages} = useImages();
-  const {discardImageFilesOf} = useImageFileVersions();
   const {createDataset} = useProject();
   const {clearProject} = useResetState();
   const {
@@ -398,12 +394,12 @@ const useDownload = () => {
 
   /* Exported Functions */
 
-  // Download + merge the given server datasets' spots. Callers pass only datasets that are safe to overwrite (no pending
-  // local edits), unless overwriteLocalEdits: the user chose the server's copy over this one. hasMergedSpots says Spots
-  // already came from the server another way (a dataset merged Spot by Spot), so their images are looked for too.
-  // isWifiOnlyIgnored gets images on any connection, for a sync the user asked for.
+  // Download + merge the given server datasets' spots. Callers pass only datasets that are safe to overwrite (no
+  // pending local edits). hasMergedSpots says Spots already came from the server another way (a dataset merged Spot by
+  // Spot), so their images are looked for too. isWifiOnlyIgnored gets images on any connection, for a sync the user
+  // asked for.
   const applyServerDownloads = async (serverDatasetsToPull,
-    {hasMergedSpots = false, isWifiOnlyIgnored = false, overwriteLocalEdits = false} = {}) => {
+    {hasMergedSpots = false, isWifiOnlyIgnored = false} = {}) => {
     // A download can replace the open project while this is fetching, and what was fetched belongs to the old one
     const projectId = project.id;
     const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
@@ -412,15 +408,14 @@ const useDownload = () => {
       for (const serverDataset of serverDatasetsToPull) await downloadSpots(serverDataset, encodedLogin, buffer);
       if (!isSameProjectOpen()) return;
       // Re-read live: a local edit may have changed one of these since it was found safe, and its Spots stay too
-      const livePendingIds = overwriteLocalEdits ? [] : selectPendingUploadDatasetIds(store.getState());
+      const livePendingIds = selectPendingUploadDatasetIds(store.getState());
       const datasetsToApply = serverDatasetsToPull
         .filter(serverDataset => !livePendingIds.includes(String(serverDataset.id)))
         .map(serverDataset => (
           {...serverDataset, modified_timestamp: serverDataset.modified_timestamp || Date.now()}));
-      const spotIdsToApply = datasetsToApply.flatMap(serverDataset => buffer.datasets[serverDataset.id]?.spotIds ?? []);
-      const spotsToApply = buffer.spots.filter(spot => spotIdsToApply.includes(spot.properties.id));
-      // Kept over this device's copy, so its image files go for the server's too
-      if (overwriteLocalEdits) discardImageFilesOf(spotsToApply);
+      const spotIdsToApply = new Set(
+        datasetsToApply.flatMap(serverDataset => buffer.datasets[serverDataset.id]?.spotIds ?? []));
+      const spotsToApply = buffer.spots.filter(spot => spotIdsToApply.has(spot.properties.id));
       dispatch(addedSpotsFromServer(spotsToApply));
       // FromServer variant so the merge doesn't re-flag the dataset for sync.
       datasetsToApply.forEach(serverDataset => dispatch(
@@ -510,20 +505,6 @@ const useDownload = () => {
     // whether it changed again. One still to go up is recorded when it does.
     if (!isSendNeeded) dispatch(setLastSyncedProject(serverProject));
     return {isSendNeeded};
-  };
-
-  // Resolve a conflict by keeping the server's copy: pull that dataset and discard the local pending edit. Returns false
-  // when the server no longer has it, so there is no copy there to keep, for the caller to ask what to do instead.
-  const keepServerConflict = async (datasetId) => {
-    if (!encodedLogin || isEmpty(project)) throw Error('Sign in to keep the server\'s copy.');
-    const res = await getDatasets(project.id, encodedLogin);
-    const serverDataset = (res?.datasets || []).find(dataset => String(dataset.id) === String(datasetId));
-    if (!serverDataset) return false;
-    await applyServerDownloads([serverDataset], {overwriteLocalEdits: true});
-    dispatch(clearConflictedDatasetId(datasetId));
-    // The server's copy of each of its Spots is now this device's too
-    dispatch(setDatasetConflicts({conflicts: [], datasetId: datasetId}));
-    return true;
   };
 
   const downloadUserProfile = async (encodedLoginScoped = encodedLogin) => {
@@ -705,7 +686,6 @@ const useDownload = () => {
     downloadUserProfile,
     initializeDownload,
     initializeDownloadImages,
-    keepServerConflict,
     mergeServerProject,
   };
 };

@@ -1,5 +1,4 @@
 import {
-  compareDatasetSpots,
   getImagesThatDiffer,
   getNestedDifferences,
   getSpotDifferences,
@@ -172,23 +171,6 @@ const makeSpot = (id, modifiedTimestamp, properties = {}) => ({
   geometry: {coordinates: [0, 0], type: 'Point'},
   properties: {id: id, modified_timestamp: modifiedTimestamp, name: 'Spot ' + id, ...properties},
   type: 'Feature',
-});
-
-// The server returns ids as it stores them, so a Spot is matched whether its id came back as a number or a string
-describe('comparing a dataset\'s Spots on this device and on the server', () => {
-  it('sorts them into only here, only there and different on each', () => {
-    const deviceSpots = [makeSpot(1, 5), makeSpot(2, 9), makeSpot(3, 5)];
-    const serverSpots = [makeSpot('2', 7), makeSpot('3', 5), makeSpot(4, 5)];
-    const {different, onlyDevice, onlyServer} = compareDatasetSpots(deviceSpots, serverSpots);
-    expect(onlyDevice.map(spot => spot.properties.name)).toEqual(['Spot 1']);
-    expect(onlyServer.map(spot => spot.properties.name)).toEqual(['Spot 4']);
-    expect(different).toEqual([{deviceSpot: deviceSpots[1], serverSpot: serverSpots[0]}]);
-  });
-
-  it('finds no difference between identical copies', () => {
-    const spots = [makeSpot(1, 5)];
-    expect(compareDatasetSpots(spots, spots)).toEqual({different: [], onlyDevice: [], onlyServer: []});
-  });
 });
 
 describe('the fields that differ between two copies of a Spot', () => {
