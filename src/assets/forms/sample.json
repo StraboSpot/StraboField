@@ -43,6 +43,14 @@
     },
     {
       "type": "text",
+      "name": "other_sampling_purpose",
+      "label": "Other Sampling Purpose",
+      "required": "true",
+      "relevant": "${main_sampling_purpose} = 'other'",
+      "appearance": "multiline"
+    },
+    {
+      "type": "text",
       "name": "source_vent",
       "label": "Source Vent",
       "required": "false",
@@ -229,13 +237,6 @@
       "name": "sample_size",
       "label": "Sample Size",
       "required": "false"
-    },
-    {
-      "type": "text",
-      "name": "other_sampling_purpose",
-      "label": "Other Sampling Purpose",
-      "required": "true",
-      "relevant": "${main_sampling_purpose} = 'other'"
     },
     {
       "type": "select_one sl0bq45",
