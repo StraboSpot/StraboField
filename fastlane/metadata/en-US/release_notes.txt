@@ -1,3 +1,13 @@
+COLLABORATION
+• Projects are grouped by sharing: the project list is now split into Unshared, Shared by Me and Shared with Me
+• Read-only collaborators can look but not change: Spots, datasets, tags, memos and other project data are locked, and editing and drawing tools are hidden. Read-only data is never uploaded
+• Only the owner can change privacy: project privacy and governance settings are limited to the project owner, and links to strabospot.org now open in the browser
+• Memos are more collaborative: you can comment on a memo, see who wrote it and when, and keep a memo private. Only a memo's author can edit it
+• Samples: only the project owner can get or change an IGSN, and collaborators can't link samples
+
+FROM THE 2.34.0 BETA
+• Caught up with 2.34.0 build 1106: try the reload project button in the Main Menu header, StraboExperimental links and PDFs on samples, the new cards for linked Micro and Experimental data, uploads, sending Rockd images, and the Add Rock, Measurement, Fabric and 3D Structure modals
+
 IMAGES
 • Project Memos on the Images page: memo images now appear on the Images page, split into Spots and Project Memos with a count for each, and Samples listed under their parent Spot
 • Memo order: memos on the Images page sort by the order you choose

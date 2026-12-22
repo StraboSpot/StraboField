@@ -1,0 +1,9 @@
+New since 2.33.5:
+• Projects are grouped into Unshared, Shared by Me and Shared with Me
+• Read-only collaborators can view a shared project without changing it
+• Comment on memos, see who wrote them, and keep them private
+• Images page shows Project Memos alongside Spots, with counts
+• Picking from stacked Spots shows each Spot over its part of the map
+• Editing a Spot updates its Rockd check-in
+• Reload the open project from the server from the Main Menu
+• Plus more fixes and improvements
