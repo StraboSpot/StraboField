@@ -57,6 +57,9 @@ export const AUTHENTICATION_ERROR_MESSAGE
 export const isAuthenticationError = err => (err instanceof Error ? err.message : err)
   === AUTHENTICATION_ERROR_MESSAGE;
 
+// What the server answers when asked for the datasets of a project it doesn't have
+export const PROJECT_NOT_FOUND_MESSAGE = 'Project not found';
+
 // Answers a 401. Exported for the image upload, which goes through XMLHttpRequest for its progress events rather
 // than through the helpers here.
 export const handleAuthenticationError = (url, auth) => {

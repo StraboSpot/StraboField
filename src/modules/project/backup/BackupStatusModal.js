@@ -36,6 +36,7 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
   const conflictedProjectPartCount = useSelector(state => state.connections.conflictedProjectParts.length);
   const conflictedSpots = useSelector(state => state.connections.conflictedSpots);
   const datasets = useSelector(state => state.project.datasets);
+  const incomingChanges = useSelector(state => state.connections.incomingChanges);
   const isAutoSaving = useSelector(state => state.connections.isAutoSaving);
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
   const isImageUploading = useSelector(state => !!state.connections.imageUploadProgress);
@@ -75,6 +76,10 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
   const isWeb = Platform.OS === 'web';
   const pendingDatasetNames = pendingUploadDatasetIds.map(id => datasets[id]?.name).filter(Boolean);
   const projectName = project?.description?.project_name || 'Current Project';
+  // What a check between syncs found on the server: the datasets changed there, or with none, the project's own record
+  const incomingDatasetNames = incomingChanges?.datasetNames || [];
+  const incomingDescriptions = incomingDatasetNames.length ? incomingDatasetNames.map(name => 'Dataset: ' + name)
+    : incomingChanges ? ['Project: ' + projectName] : [];
 
   /* Event Handlers */
 
@@ -164,7 +169,8 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
           subtitle={isProjectKeptOnDevice ? 'Kept on this device only · Not synced'
             : isImagesOnlyPending ? 'Images only'
               : isSyncPending ? (isWeb ? 'Sent a moment after each change' : 'Changed datasets only')
-                : 'No local changes · Will check server for updates'}
+                : incomingChanges ? 'No local changes · Changes on the server to bring in'
+                  : 'No local changes · Will check server for updates'}
         />
         <View style={{alignItems: 'center', flexDirection: 'row', paddingHorizontal: 10, paddingVertical: 5}}>
           {!isWeb && (
@@ -210,6 +216,18 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
           <Text style={[commonStyles.listItemTitle, {paddingHorizontal: 10, paddingVertical: 8}]}>
             {'No local changes to upload'}
           </Text>
+        )}
+        {incomingDescriptions.length > 0 && (
+          <>
+            <Text style={[commonStyles.listItemTitle, {fontWeight: 'bold', paddingHorizontal: 10, paddingTop: 8}]}>
+              {'On the server, to bring in:'}
+            </Text>
+            {incomingDescriptions.map(description => (
+              <Text key={description} style={[commonStyles.listItemTitle, {paddingHorizontal: 10, paddingVertical: 8}]}>
+                {description}
+              </Text>
+            ))}
+          </>
         )}
       </View>
       {isConflictPending && (

@@ -57,6 +57,7 @@ const BackupStatusIcons = () => {
 
   const conflictCount = useSelector(selectConflictCount);
   const imageUploadProgress = useSelector(state => state.connections.imageUploadProgress);
+  const isIncomingPending = useSelector(state => !!state.connections.incomingChanges);
   const isAutoSaving = useSelector(state => state.connections.isAutoSaving);
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
   const isLocalSaveNeeded = useSelector(state => state.connections.isLocalSaveNeeded);
@@ -65,6 +66,7 @@ const BackupStatusIcons = () => {
   const isProjectOpen = useSelector(state => !isEmpty(state.project.project));
   const isUploadPending = useSelector(selectIsUploadPending);
   const saveFrequency = useSelector(state => state.connections.backupFrequency?.save);
+  const syncFrequency = useSelector(state => state.connections.backupFrequency?.sync);
 
   const imagesBounce = useBounceAnimation(isTransferringImages);
   const saveBounce = useBounceAnimation(isAutoSaving);
@@ -88,18 +90,32 @@ const BackupStatusIcons = () => {
   // Uploads and downloads save first even with auto save off, so a running save always shows. The web has no device to
   // save to.
   const isSaveVisible = Platform.OS !== 'web' && (isAutoSaving || (!!saveFrequency && isLocalSaveNeeded));
-  // Shown with auto sync off too: the changes still need syncing, just with Sync Now
-  const isSyncVisible = isUploadPending || isAutoSyncing;
-  // With nothing waiting here, a quiet icon still stands in their place on a device, so Backup & Sync Status and its
-  // Sync Now are a tap away to bring in what others sent. It says only that nothing waits here: with auto sync off,
-  // nothing asks the server whether it has anything new. The web brings in what others sent every 30 seconds, so it
+  // Shown with auto sync off too: the changes still need syncing, just with Sync Now. An arrow on it says which way:
+  // up for changes here to send, down for changes on the server to bring in, which a device checks for between syncs.
+  // The web syncs every 30 seconds to bring in what others sent, so there a running sync shows only while changes made
+  // here go up, which stay pending until the server has them.
+  const isSyncVisible = isUploadPending || isIncomingPending || (isAutoSyncing && Platform.OS !== 'web');
+  // With nothing waiting here or found on the server, the sync icon still shows on a device, grey and with no arrow, so
+  // Backup & Sync Status and its Sync Now are a tap away. The web brings in what others sent every 30 seconds, so it
   // shows nothing then.
   const isUpToDate = !isSaveVisible && !isSyncVisible && !isImagesOnlyVisible && !isConflictVisible;
   const isUpToDateVisible = isUpToDate && Platform.OS !== 'web';
+  // With auto sync off on a device, nothing syncs until the user does, so the sync icon is grey and crossed out, with
+  // changes waiting too, and only its arrows are blue. A running sync shows as usual. The web always syncs.
+  const isSyncOffShown = Platform.OS !== 'web' && !syncFrequency && !isAutoSyncing;
 
   // With no project open there is nothing to save or sync, and on the web nothing to show while nothing waits
   const isNothingToShow = !isProjectOpen || (isUpToDate && !isUpToDateVisible);
   if (isNothingToShow && !isModalShown) return null;
+
+  /* Render Functions */
+
+  // A corner arrow on the sync icon, saying which way changes wait to go
+  const renderSyncArrow = (name, positionStyle) => (
+    <View style={[backupStatusStyles.syncArrow, positionStyle]}>
+      <Icon color={themes.PRIMARY_ACCENT_COLOR} name={name} size={14} type={ICON_TYPE}/>
+    </View>
+  );
 
   /* View */
 
@@ -117,11 +133,6 @@ const BackupStatusIcons = () => {
       )}
       <TouchableOpacity accessibilityLabel={'Backup & Sync Status'} onPress={() => setIsModalVisible(true)}>
         <View style={backupStatusStyles.backupStatusContainer}>
-          {isUpToDateVisible && (
-            <View style={backupStatusStyles.saveAlertIconContainer}>
-              <Icon color={themes.MEDIUMGREY} name={BACKUP_ICON_NAMES.UP_TO_DATE} size={24} type={ICON_TYPE}/>
-            </View>
-          )}
           {isConflictVisible && (
             <View style={backupStatusStyles.saveAlertIconContainer}>
               <Icon
@@ -145,17 +156,21 @@ const BackupStatusIcons = () => {
               />
             </Animated.View>
           )}
-          {isSyncVisible && (
+          {(isSyncVisible || isUpToDateVisible) && (
             <Animated.View style={[
               backupStatusStyles.saveAlertIconContainer,
               {transform: [{translateY: syncBounce}]}]}
             >
-              <Icon
-                color={themes.PRIMARY_ACCENT_COLOR}
-                name={BACKUP_ICON_NAMES.SYNC}
-                size={24}
-                type={ICON_TYPE}
-              />
+              <View>
+                <Icon
+                  color={isSyncOffShown || !isSyncVisible ? themes.MEDIUMGREY : themes.PRIMARY_ACCENT_COLOR}
+                  name={isSyncOffShown ? BACKUP_ICON_NAMES.SYNC_OFF : BACKUP_ICON_NAMES.SYNC}
+                  size={24}
+                  type={ICON_TYPE}
+                />
+                {isUploadPending && renderSyncArrow(BACKUP_ICON_NAMES.SYNC_UP, backupStatusStyles.syncArrowUp)}
+                {isIncomingPending && renderSyncArrow(BACKUP_ICON_NAMES.SYNC_DOWN, backupStatusStyles.syncArrowDown)}
+              </View>
             </Animated.View>
           )}
           {isImagesOnlyVisible && (

@@ -27,6 +27,19 @@ const backupStatusStyles = StyleSheet.create({
     justifyContent: 'center',
     width: SMALL_SCREEN ? 30 : 40,
   },
+  // Corner arrows on the sync icon, backed so they read over its own lines
+  syncArrow: {
+    backgroundColor: SECONDARY_BACKGROUND_COLOR,
+    borderRadius: 7,
+    position: 'absolute',
+    right: -6,
+  },
+  syncArrowDown: {
+    bottom: -4,
+  },
+  syncArrowUp: {
+    top: -4,
+  },
 });
 
 export default backupStatusStyles;

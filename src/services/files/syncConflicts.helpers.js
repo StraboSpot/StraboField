@@ -38,15 +38,30 @@ export const selectIsProjectKeptOnDevice = state => (
 // Whether the project has changes still to go up that a sync can send: not those of a dataset in conflict, which wait
 // for the user, nor any of a project kept on this device only, which nothing sends
 export const hasChangesToSend = (state) => {
-  const {conflictedDatasetIds, isProjectSyncNeeded} = state.connections;
+  const {connections} = state;
   if (selectIsProjectKeptOnDevice(state)) return false;
-  const isConflicted = id => conflictedDatasetIds.some(conflictedId => String(conflictedId) === String(id));
-  return isProjectSyncNeeded || state.project.deletedDatasetsToUpload.length > 0
-    || selectPendingUploadDatasetIds(state).some(id => !isConflicted(id));
+  return connections.isProjectSyncNeeded || state.project.deletedDatasetsToUpload.length > 0
+    || selectPendingUploadDatasetIds(state).some(id => !isDatasetInConflict(connections, id));
 };
 
 // Whether anything here is not on the server yet: changes to send, or ones in conflict waiting for the user
 export const hasUnsentChanges = state => hasChangesToSend(state) || selectConflictCount(state) > 0;
+
+// Whether a dataset can only be kept whole, one side or the other, and waits for the user to choose
+export const isDatasetInConflict = (connections, datasetId) => connections.conflictedDatasetIds
+  .some(conflictedId => isSameId(conflictedId, datasetId));
+
+// Whether a dataset was deleted here and its delete is still to go up. Takes the project slice's
+// deletedDatasetsToUpload.
+export const isDatasetDeletedHere = (deletedDatasetsToUpload, datasetId) => deletedDatasetsToUpload
+  .some(deleted => isSameId(deleted.datasetId, datasetId));
+
+// The ids of the datasets here, as strings, synced before and no longer on the server: deleted there, or left out of a
+// version restored there. One never synced was never there to go.
+export const getDatasetIdsGoneFromServer = (localDatasets, serverDatasets, lastSyncedDatasetTimestamps) => {
+  const serverIds = new Set(serverDatasets.map(serverDataset => String(serverDataset.id)));
+  return Object.keys(localDatasets).filter(id => !serverIds.has(id) && lastSyncedDatasetTimestamps[id] != null);
+};
 
 // Whether a Spot changed here and on the server waits for the user to choose a copy
 export const isSpotInConflict = (connections, spotId) => connections.conflictedSpots
@@ -68,6 +83,31 @@ export const wasProjectSynced = connections => connections.lastSyncedProjectTime
 export const classifyDatasetChange = ({serverTimestamp, base, isPendingLocalEdit}) => {
   if (base != null && serverTimestamp === base) return DATASET_STATUS.IN_SYNC;
   return isPendingLocalEdit ? DATASET_STATUS.CONFLICT : DATASET_STATUS.PULL;
+};
+
+// What the server has that this device hasn't brought in yet, told from timestamps alone, as the sync's own check tells
+// it: the names of the datasets added, changed or deleted there since the last sync, or null when there is nothing. A
+// dataset in conflict whole shows as a conflict already, and the delete of one deleted here goes up with the next
+// sync, so neither counts. Any change on the server moves the project's timestamp, a Spot's too, so a project changed
+// there with no dataset named had only its own record changed.
+export const getIncomingChanges = (state, {serverDatasets, serverProjectTimestamp}) => {
+  const {connections, project: {datasets: localDatasets, deletedDatasetsToUpload, project}} = state;
+  const isCounted = id => !isDatasetInConflict(connections, id) && !isDatasetDeletedHere(deletedDatasetsToUpload, id);
+  // With no base, as from a build that kept none, the copy here stands in for it, as in the sync's own check
+  const isChangedThere = serverDataset => classifyDatasetChange({
+    base: getDatasetBase(connections, serverDataset.id) ?? localDatasets[serverDataset.id]?.modified_timestamp,
+    isPendingLocalEdit: false,
+    serverTimestamp: serverDataset.modified_timestamp,
+  }) !== DATASET_STATUS.IN_SYNC;
+  const datasetNames = [
+    ...serverDatasets.filter(serverDataset => isCounted(serverDataset.id) && isChangedThere(serverDataset))
+      .map(serverDataset => serverDataset.name),
+    ...getDatasetIdsGoneFromServer(localDatasets, serverDatasets, connections.lastSyncedDatasetTimestamps)
+      .filter(isCounted).map(id => localDatasets[id].name),
+  ];
+  const isProjectChanged = serverProjectTimestamp != null
+    && serverProjectTimestamp !== (connections.lastSyncedProjectTimestamp ?? project?.modified_timestamp);
+  return datasetNames.length || isProjectChanged ? {datasetNames} : null;
 };
 
 // How many choices the user has to make: whole datasets, single Spots, parts of the project, and a project the server

@@ -8,6 +8,8 @@ import {
   classifyDatasetChange,
   DATASET_STATUS,
   getDatasetBase,
+  getDatasetIdsGoneFromServer,
+  isDatasetDeletedHere,
   isSpotInConflict,
   mergeDatasetSpots,
   selectPendingUploadDatasetIds,
@@ -47,10 +49,8 @@ import {addedSpotsFromServer, editedOrCreatedSpots} from '../../modules/spots/sp
 import {getTimestampFromId, isEmpty, isSameId, toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {store} from '../../store/ConfigureStore';
+import {PROJECT_NOT_FOUND_MESSAGE} from '../network/serverRequests.helpers';
 import useServerRequests from '../network/useServerRequests';
-
-// What the server answers when asked for the datasets of a project it doesn't have
-const PROJECT_NOT_FOUND_MESSAGE = 'Project not found';
 
 // What the server answers when asked to move a Spot it doesn't have, e.g. "Spot 17968551276063 not found."
 const isSpotNotFoundError = err => /^Spot \S+ not found/.test(toError(err).message);
@@ -382,7 +382,7 @@ const useUpload = () => {
     const livePendingIds = selectPendingUploadDatasetIds(liveState);
     const baseTimestamps = connections.lastSyncedDatasetTimestamps;
     const {deletedDatasetsToUpload, deletedSpotsToUpload, expectedServerTimestamps, movedSpotsToUpload} = liveState.project;
-    const isDeletedHere = id => deletedDatasetsToUpload.some(({datasetId}) => isSameId(datasetId, id));
+    const isDeletedHere = id => isDatasetDeletedHere(deletedDatasetsToUpload, id);
     // Whether the project's record holds a Spot of the dataset changed here that the server may not have. A copy opened
     // from the device can have one while the dataset's own timestamp is the server's, as when the Spot was left in
     // conflict while the dataset's other Spots synced.
@@ -436,8 +436,7 @@ const useUpload = () => {
     // delete and its checks, or uploads this copy. One never synced (no base) is new here instead, and one the server
     // has no project for leaves nothing to tell from.
     if (res) {
-      const serverDatasetIds = new Set(serverDatasets.map(serverDataset => String(serverDataset.id)));
-      const goneIds = Object.keys(localDatasets).filter(id => !serverDatasetIds.has(id) && baseTimestamps[id] != null);
+      const goneIds = getDatasetIdsGoneFromServer(localDatasets, serverDatasets, baseTimestamps);
       const isChangedHere = id => livePendingIds.includes(id) || hasRecordedSpotChange(localDatasets[id])
         || connections.conflictedSpots.some(conflict => isSameId(conflict.datasetId, id));
       // Whether deleting it would delete or change something outside it, which the server didn't delete: a sample of
