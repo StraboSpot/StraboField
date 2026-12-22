@@ -276,6 +276,115 @@ describe('a dataset changed here and on the server', () => {
   });
 });
 
+// One person using two devices at an outcrop while offline, such as a phone for photos and a tablet for notes
+describe('a Spot changed here and on the server', () => {
+  const withProperties = (spot, properties) => ({...spot, properties: {...spot.properties, ...properties}});
+  const getSentSpot = () => mockServer.updateProjectDatasetsSpots.mock.calls[0][0].project.datasets[0].spots.features[0];
+
+  // Spot 1 was synced at 5, then given two images here
+  const editThenSync = async (serverSpot) => {
+    changedOnServer(12, {12: 5, 13: 5});
+    serverSpotsAre([serverSpot]);
+    const {getHook, store} = renderHook({12: 5, 13: 5});
+    ReactTestRenderer.act(() => {
+      store.dispatch(editedSpotProperties({field: 'images', spotId: 1, value: [{id: 101}, {id: 102}]}));
+    });
+    const checked = await checkThenUploadDatasets(getHook);
+    return {...checked, getHook, store};
+  };
+
+  it('is merged and sent when each side changed something else, with no conflict', async () => {
+    const {mergedReceivedIds, mergedSpotNames, store} = await editThenSync(
+      withProperties(makeSpot(1, 9), {images: [{id: '103'}], notes: 'Red'}));
+    expect(store.getState().connections.conflictedSpots).toEqual([]);
+    const {images, modified_timestamp, notes} = getSentSpot().properties;
+    expect(images.map(({id}) => String(id))).toEqual(['101', '102', '103']);
+    expect(notes).toBe('Red');
+    expect(modified_timestamp).toBeGreaterThan(9);
+    expect(store.getState().spot.spots[1]).toEqual(getSentSpot());
+    expect(mergedReceivedIds).toEqual(['12']);
+    expect(mergedSpotNames).toEqual(['Spot 1']);
+    expect(store.getState().project.baseSpots).toEqual({});
+    expect(getPendingIds(store)).toEqual([]);
+  });
+
+  // A device whose clock is behind would otherwise send a copy the server turns down as older
+  it('is sent later than the server\'s copy, whatever this device\'s clock says', async () => {
+    const future = Date.now() + 1000000;
+    const {store} = await editThenSync(withProperties(makeSpot(1, future), {notes: 'Red'}));
+    expect(getSentSpot().properties.modified_timestamp).toBe(future + 1);
+    expect(store.getState().project.datasets[12].modified_timestamp).toBeGreaterThanOrEqual(future + 1);
+  });
+
+  // Otherwise its Spots older than the other device's are turned down without a word, and pass for saved
+  it('is left for the next sync when another device syncs between the check and the upload', async () => {
+    changedOnServer(12, {12: 5, 13: 5});
+    serverSpotsAre([withProperties(makeSpot(1, 9), {notes: 'Red'})]);
+    const {getHook, store} = renderHook({12: 5, 13: 5});
+    ReactTestRenderer.act(() => {
+      store.dispatch(editedSpotProperties({field: 'name', spotId: 1, value: 'Renamed'}));
+    });
+    await checkServer(getHook);
+    serverHas({12: 20, 13: 5});
+    await uploadDataset12(getHook);
+    expect(mockServer.updateDataset).not.toHaveBeenCalled();
+    expect(mockServer.updateProjectDatasetsSpots).not.toHaveBeenCalled();
+    expect(getPendingIds(store)).toEqual(['12']);
+    expect(store.getState().project.expectedServerTimestamps.spots).toEqual({1: 9});
+  });
+
+  // Spot 2, mapped on image 101, was deleted with it, as the app asks
+  it.each([['here', true], ['on the server', false]])(
+    'has no conflict over an image deleted %s with the Spots mapped on it', async (_, isDeletedHere) => {
+      const parent = withProperties(makeSpot(1), {images: [{id: 101}]});
+      const mappedSpot = withProperties(makeSpot(2), {image_basemap: 101});
+      const {getHook, store} = renderHook({12: 5, 13: 5});
+      ReactTestRenderer.act(() => {
+        store.dispatch(addedSpotsFromServer([parent, mappedSpot]));
+        store.dispatch(mergedDatasetFromServer({id: 12, modified_timestamp: 5, spotIds: [1, 2]}));
+        if (isDeletedHere) store.dispatch(deletedSpot(2));
+        store.dispatch(editedSpotProperties(
+          isDeletedHere ? {field: 'images', spotId: 1, value: []} : {field: 'notes', spotId: 1, value: 'Red'}));
+      });
+      changedOnServer(12, {12: 5, 13: 5});
+      serverSpotsAre(isDeletedHere ? [withProperties(parent, {modified_timestamp: 9, notes: 'Red'}), mappedSpot]
+        : [withProperties(makeSpot(1, 9), {})]);
+      await checkServer(getHook);
+      expect(store.getState().connections.conflictedSpots).toEqual([]);
+      expect(store.getState().spot.spots[1].properties).toMatchObject({notes: 'Red'});
+      expect(store.getState().spot.spots[1].properties.images).toBeUndefined();
+    });
+
+  it('has nothing to send when the server already has the same changes', async () => {
+    const {mergedSpotNames, store} = await editThenSync(withProperties(makeSpot(1, 9), {images: [{id: 101}, {id: 102}]}));
+    expect(mockServer.updateProjectDatasetsSpots).not.toHaveBeenCalled();
+    expect(mergedSpotNames).toEqual([]);
+    expect(store.getState().spot.spots[1].properties.modified_timestamp).toBe(9);
+    expect(store.getState().project.expectedServerTimestamps.spots).toEqual({});
+  });
+
+  it('waits for the user, unchanged, when both changed the same feature', async () => {
+    const serverSpot = withProperties(makeSpot(1, 9), {images: [{id: 101, title: 'There'}], notes: 'Red'});
+    const {store} = await editThenSync(serverSpot);
+    expect(store.getState().connections.conflictedSpots).toEqual([{datasetId: 12, serverSpot: serverSpot, spotId: 1}]);
+    expect(store.getState().spot.spots[1].properties.notes).toBeUndefined();
+    expect(mockServer.updateProjectDatasetsSpots).not.toHaveBeenCalled();
+    expect(store.getState().project.baseSpots[1]).toEqual(makeSpot(1));  // Still what a later choice goes by
+  });
+
+  // The next sync merges against what the server was last merged from, not the first copy
+  it('is merged again when the server changes it once more before it is sent', async () => {
+    mockServer.updateDataset.mockResolvedValue({modified_on_server: false});  // So the merged Spot stays unsent
+    const {getHook, store} = await editThenSync(withProperties(makeSpot(1, 9), {notes: 'Red'}));
+    mockServer.updateDataset.mockResolvedValue({modified_on_server: true});
+    serverHas({12: 20, 13: 5});
+    serverSpotsAre([withProperties(makeSpot(1, 20), {notes: 'Gray'})]);
+    await checkThenUploadDatasets(getHook);
+    expect(store.getState().connections.conflictedSpots).toEqual([]);
+    expect(getSentSpot().properties).toMatchObject({images: [{id: 101}, {id: 102}], notes: 'Gray'});
+  });
+});
+
 // The upload of the rest of its dataset left it older than the dataset, but the user still hasn't chosen
 it('keeps a Spot in conflict when the server changes it again', async () => {
   changedOnServer(12);
@@ -386,6 +495,7 @@ describe('the server\'s datasets', () => {
 // Opened from a save, its dataset matches what was synced, so the sample's Spot looks unchanged. The sync says which
 // samples to send, as ids held as strings.
 it('sends a sample the sync says isn\'t on strabospot.org yet', async () => {
+  serverHas({12: 5, 13: 5});
   const {getHook, store} = renderHook({12: 5, 13: 5});
   store.dispatch(addedSampleSpotIdToUpload(1));
   await ReactTestRenderer.act(async () => {

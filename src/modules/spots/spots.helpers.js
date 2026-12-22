@@ -47,6 +47,10 @@ export const getImageBasemapsInSpot = (spot) => {
 export const getImagesCount = (spotIds, spots) =>
   (spotIds || []).reduce((count, id) => count + (spots[id]?.properties?.images?.length || 0), 0);
 
+// When the last changed of the Spots given was, 0 for none. Any can be missing.
+export const getLatestTimestamp = spots => Math.max(0,
+  ...spots.filter(Boolean).map(spot => spot.properties.modified_timestamp));
+
 export const getSampleSpotIconSource = () => require('../../assets/icons/SampleRound.png');
 
 export const getSpotGeometryIconSource = (spot) => {
@@ -67,6 +71,8 @@ export const getSpotGeometryIconSource = (spot) => {
   }
   else return require('../../assets/icons/QuestionMark_pressed.png');
 };
+
+export const getSpotName = spot => spot.properties.name || String(spot.properties.id);
 
 // Every record on a Spot that can hold a plane, each paired with what its own form calls the plane's two fields.
 // A measurement carries its associated planes and lines with it, and a 3D structure names a pair per group.

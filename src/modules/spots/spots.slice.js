@@ -10,11 +10,13 @@ const UNTITLED_TITLE = /^Untitled \d+$/;
 
 // A change to a Spot carries the time it was made, so the Spot, the dataset holding it and the project are all
 // given the same one (see propagateModifiedTimestamps). An interval drag turns shouldPropagateTimestamps off, so its
-// Spots move without updating their dataset or the project until the reorder is saved.
+// Spots move without updating their dataset or the project until the reorder is saved. One to go up over the server's
+// copy is given its timestamp to be later than (laterThan), as this device's clock can be behind.
 const withModifiedTimestamp = reducer => ({
-  prepare: (payload, {shouldPropagateTimestamps = true} = {}) => (
-    {meta: {shouldPropagateTimestamps: shouldPropagateTimestamps, timestamp: Date.now()}, payload: payload}
-  ),
+  prepare: (payload, {laterThan = 0, shouldPropagateTimestamps = true} = {}) => ({
+    meta: {shouldPropagateTimestamps: shouldPropagateTimestamps, timestamp: Math.max(Date.now(), laterThan + 1)},
+    payload: payload,
+  }),
   reducer: reducer,
 });
 

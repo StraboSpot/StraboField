@@ -42,7 +42,6 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
   const isImageUploading = useSelector(state => !!state.connections.imageUploadProgress);
   const isLocalSaveNeeded = useSelector(state => state.connections.isLocalSaveNeeded);
-  const isOnline = useIsConnectionAvailable();
   const isPendingImagesChanges = useSelector(state => state.connections.isPendingImagesChanges);
   const isProjectKeptOnDevice = useSelector(selectIsProjectKeptOnDevice);
   const isProjectMissingOnServer = useSelector(selectIsProjectMissingOnServer);
@@ -52,9 +51,10 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
   const pendingUploadDatasetIds = useSelector(selectPendingUploadDatasetIds);
   const project = useSelector(state => state.project.project);
 
+  const isOnline = useIsConnectionAvailable();
+
   /* Derived Variables */
 
-  const isConflictPending = conflictCount > 0;
   // Each dataset in conflict whole, then each with Spots in conflict and how many. A dataset in conflict whole is kept
   // whole, its Spots with it, so it is listed once.
   const spotConflictCounts = conflictedSpots
@@ -67,6 +67,12 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
     ...Object.entries(spotConflictCounts).filter(([id]) => datasets[id])
       .map(([id, count]) => `Dataset: ${datasets[id].name}, ${pluralize(count, 'Spot')}`),
   ];
+  const projectName = project?.description?.project_name || 'Current Project';
+  // What a check between syncs found on the server: the datasets changed there, or with none, the project's own record
+  const incomingDatasetNames = incomingChanges?.datasetNames || [];
+  const incomingDescriptions = incomingDatasetNames.length ? incomingDatasetNames.map(name => 'Dataset: ' + name)
+    : incomingChanges ? ['Project: ' + projectName] : [];
+  const isConflictPending = conflictCount > 0;
   const isImagesPending = isPendingImagesChanges || isTransferringImages;
   const isImagesOnlyPending = isImagesPending && !isUploadPending && !isAutoSyncing;
   // Uploads and downloads save first even with auto save off, so a running save counts too
@@ -76,11 +82,6 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
   // on a timer, so it shows only the sync and its conflicts
   const isWeb = Platform.OS === 'web';
   const pendingDatasetNames = pendingUploadDatasetIds.map(id => datasets[id]?.name).filter(Boolean);
-  const projectName = project?.description?.project_name || 'Current Project';
-  // What a check between syncs found on the server: the datasets changed there, or with none, the project's own record
-  const incomingDatasetNames = incomingChanges?.datasetNames || [];
-  const incomingDescriptions = incomingDatasetNames.length ? incomingDatasetNames.map(name => 'Dataset: ' + name)
-    : incomingChanges ? ['Project: ' + projectName] : [];
 
   /* Event Handlers */
 

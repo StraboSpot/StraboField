@@ -384,7 +384,8 @@ describe('mergedDatasetFromServer', () => {
 
   it('takes the merged Spots and the timestamp given, keeping the record and adding to it', () => {
     const state = merge({expectedServerTimestamps: {spots: {[spotId]: 1}}},
-      {id: 12, modified_timestamp: 10, newRecords: {[otherSpotId]: 3}, spotIds: [spotId, otherSpotId, 7]});
+      {changedSpots: [{serverSpot: {properties: {id: otherSpotId, modified_timestamp: 3}}, spotId: otherSpotId}],
+        id: 12, modified_timestamp: 10, spotIds: [spotId, otherSpotId, 7]});
     expect(state.datasets[12]).toEqual({id: 12, modified_timestamp: 10, name: 'Dataset 1',
       spotIds: [spotId, otherSpotId, 7]});
     expect(state.expectedServerTimestamps.spots).toEqual({[spotId]: 1, [otherSpotId]: 3});

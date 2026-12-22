@@ -13,6 +13,7 @@ import projectReducer from '../projects.slice';
 
 const mockAlert = jest.fn();
 const mockDeleteDataset = jest.fn();
+const mockKeepChosenFeatures = jest.fn();
 const mockKeepDeviceConflict = jest.fn();
 const mockKeepDeviceSpots = jest.fn();
 const mockKeepServerConflict = jest.fn();
@@ -31,16 +32,17 @@ jest.mock('../datasets/useDeleteDataset', () => () => ({
 jest.mock('../useProject', () => () => ({isReadOnlyDataset: () => mockIsReadOnly}));
 jest.mock('../../../services/device/useDevice', () => () => ({deleteProfileImageFile: jest.fn()}));
 jest.mock('./useSpotConflicts', () => () => (
-  {keepDeviceSpots: mockKeepDeviceSpots, keepServerSpots: mockKeepServerSpots}));
+  {keepChosenFeatures: mockKeepChosenFeatures, keepDeviceSpots: mockKeepDeviceSpots,
+    keepServerSpots: mockKeepServerSpots}));
 jest.mock('./useProjectConflicts', () => () => (
   {keepBothParts: mockKeepBothParts, keepDevicePart: mockKeepDevicePart, keepServerPart: jest.fn()}));
-// Tested on their own
+// Tested on their own, but for the comparison of a Spot, which shows the choices for its features
 jest.mock('./SyncConflictComparison', () => ({
   __esModule: true,
   default: () => null,
   getProjectPartTitle: () => 'Part',
   ProjectPartComparison: () => null,
-  SpotConflictComparison: () => null,
+  SpotConflictComparison: jest.requireActual('./SyncConflictComparison').SpotConflictComparison,
 }));
 
 // Spot conflicts found by merging dataset 13: Spot 5 changed on both sides, Spot 6 deleted on the server
@@ -49,10 +51,15 @@ const SPOT_CONFLICTS = [
   {datasetId: 13, serverSpot: null, spotId: 6},
 ];
 
+const DEVICE_SPOTS = {
+  5: {properties: {id: 5, modified_timestamp: 7}, type: 'Feature'},
+  6: {properties: {id: 6, modified_timestamp: 7}, type: 'Feature'},
+};
+
 // By default dataset 12 changed here and on the server, so it can only be kept whole
 const renderChoices = (onLastResolved, {
   conflictedDatasetIds = ['12'], conflictedProjectParts = [], conflictedSpots = [], isAutoSyncing = false,
-  isOnline = true, missingProjectStatus = null,
+  isOnline = true, missingProjectStatus = null, projectState = {}, spots = DEVICE_SPOTS,
 } = {}) => {
   const store = configureStore({
     preloadedState: {
@@ -70,7 +77,9 @@ const renderChoices = (onLastResolved, {
         ...projectReducer(undefined, {type: 'init'}),
         datasets: {12: {id: 12, name: 'Dataset', spotIds: []}, 13: {id: 13, name: 'Second Dataset', spotIds: [5, 6]}},
         project: {description: {project_name: 'Field Project'}, id: 1, reports: [{id: 'memo-1', subject: 'Here'}]},
+        ...projectState,
       },
+      spot: {...spotReducer(undefined, {type: 'init'}), spots: spots},
     },
     reducer: combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer}),
   });
@@ -225,7 +234,7 @@ describe('Spots changed on both sides', () => {
     const dividers = renderer.root.findAll(node => node.props.dividerText === 'Dataset: Second Dataset'
       && typeof node.type === 'function');
     expect(dividers).toHaveLength(1);
-    expect(findButtons(renderer, 'Keep Device for All Spots')).toEqual([]);
+    expect(findButtons(renderer, 'Keep Device for Dataset')).toEqual([]);
     expect(findButtons(renderer, 'Keep Device')).toHaveLength(1);
   });
 
@@ -245,19 +254,31 @@ describe('Spots changed on both sides', () => {
   });
 
   // The last choice leaves the sync to whatever shows the choices, so closing then asks for no second one
-  it('keeps one side\'s copy of every Spot at once', async () => {
+  it('keeps one side\'s copy of every Spot in a dataset at once', async () => {
     const onLastResolved = jest.fn();
     const {renderer, store} = renderSpotChoices(onLastResolved);
-    await press(renderer, 'Keep Device for All Spots');
+    await press(renderer, 'Keep Device for Dataset');
     expect(mockKeepDeviceSpots).toHaveBeenCalledWith(SPOT_CONFLICTS);
     expect(onLastResolved).toHaveBeenCalledWith(true);
     ReactTestRenderer.act(() => renderer.unmount());
     expect(store.getState().connections.isManualSyncRequested).toBe(false);
   });
 
+  // Spot 7 is in conflict in dataset 12, so settling dataset 13 leaves it, and a dataset with one Spot needs no pair
+  it('leaves the Spots in other datasets to choose', async () => {
+    const onLastResolved = jest.fn();
+    const otherConflict = {datasetId: 12, serverSpot: {properties: {id: 7, modified_timestamp: 9}, type: 'Feature'}, spotId: 7};
+    const {renderer} = renderChoices(onLastResolved,
+      {conflictedDatasetIds: [], conflictedSpots: [...SPOT_CONFLICTS, otherConflict]});
+    expect(findButtons(renderer, 'Keep Server for Dataset')).toHaveLength(1);
+    await press(renderer, 'Keep Server for Dataset');
+    expect(mockKeepServerSpots).toHaveBeenCalledWith(SPOT_CONFLICTS);
+    expect(onLastResolved).not.toHaveBeenCalled();
+  });
+
   it('offers to keep all only when there is more than one Spot', () => {
     const {renderer} = renderChoices(jest.fn(), {conflictedDatasetIds: [], conflictedSpots: [SPOT_CONFLICTS[0]]});
-    expect(findButtons(renderer, 'Keep Device for All Spots')).toEqual([]);
+    expect(findButtons(renderer, 'Keep Device for Dataset')).toEqual([]);
   });
 
   // The server's copy was kept by the merge, so either choice changes only this device
@@ -361,4 +382,70 @@ it('stays unresolved when the delete is refused', async () => {
   await press(renderer, 'Keep Server');
   expect(store.getState().connections.conflictedDatasetIds).toEqual(['12']);
   expect(onLastResolved).not.toHaveBeenCalled();
+});
+
+// Spot 5's name and notes changed on both sides, and its images only on the server
+describe('a Spot with several features in conflict', () => {
+  const makeSpot5 = (timestamp, properties) => ({properties: {id: 5, modified_timestamp: timestamp, ...properties}, type: 'Feature'});
+  const conflict = {datasetId: 13, serverSpot: makeSpot5(9, {images: [{id: 50}], name: 'There', notes: 'Gray'}), spotId: 5};
+
+  const renderSeveral = (onLastResolved = jest.fn(), device = {name: 'Here', notes: 'Red'}) => renderChoices(onLastResolved, {
+    conflictedDatasetIds: [],
+    conflictedSpots: [conflict],
+    projectState: {
+      baseSpots: {5: makeSpot5(1, {name: 'Before', notes: 'Brown'})},
+      expectedServerTimestamps: {spots: {5: 1}},
+    },
+    spots: {5: makeSpot5(7, device)},
+  });
+
+  it('waits for a choice for each, which can be changed until the last', async () => {
+    const onLastResolved = jest.fn();
+    const {renderer} = renderSeveral(onLastResolved);
+    expect(findButtons(renderer, 'Keep Device')).toHaveLength(2);
+    await press(renderer, 'Keep Device', 0);
+    await press(renderer, 'Keep Server', 0);
+    expect(mockKeepChosenFeatures).not.toHaveBeenCalled();
+    expect(onLastResolved).not.toHaveBeenCalled();
+    await press(renderer, 'Keep Device', 1);
+    expect(mockKeepChosenFeatures).toHaveBeenCalledWith(conflict, {name: 'server', notes: 'device'});
+    expect(onLastResolved).toHaveBeenCalledWith(true);
+  });
+
+  it('offers one copy for all of them at once', async () => {
+    const {renderer} = renderSeveral();
+    await press(renderer, 'Keep Server for All');
+    expect(mockKeepServerSpots).toHaveBeenCalledWith([conflict]);
+  });
+
+  it('shows the features in conflict and no others', () => {
+    const {renderer} = renderSeveral();
+    const texts = renderer.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
+    expect(texts).toEqual(expect.arrayContaining(['Red', 'Gray', 'Everything else changed in this Spot is kept from both copies.']));
+    expect(texts).not.toContain('Images');
+  });
+
+  // With the list gone from this device, each measurement changed there is still named above its own choice
+  it('names each record of a list deleted here', () => {
+    const [bedding, joint] = [{id: 'm1', label: 'Bedding', strike: 10}, {id: 'm2', label: 'Joint', strike: 20}];
+    const {renderer} = renderChoices(jest.fn(), {
+      conflictedDatasetIds: [],
+      conflictedSpots: [{...conflict,
+        serverSpot: makeSpot5(9, {orientation_data: [{...bedding, strike: 11}, {...joint, strike: 21}]})}],
+      projectState: {
+        baseSpots: {5: makeSpot5(1, {orientation_data: [bedding, joint]})},
+        expectedServerTimestamps: {spots: {5: 1}},
+      },
+      spots: {5: makeSpot5(7, {})},
+    });
+    const texts = renderer.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
+    expect(texts.filter(text => ['Bedding', 'Joint'].includes(text))).toEqual(['Bedding', 'Joint']);
+    expect(findButtons(renderer, 'Keep Device')).toHaveLength(2);
+  });
+
+  it('has the one choice when only one feature is in conflict', () => {
+    const {renderer} = renderSeveral(jest.fn(), {name: 'Here', notes: 'Brown'});
+    expect(findButtons(renderer, 'Keep Device')).toHaveLength(1);
+    expect(findButtons(renderer, 'Keep Device for All')).toEqual([]);
+  });
 });

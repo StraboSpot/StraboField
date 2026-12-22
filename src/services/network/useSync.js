@@ -41,6 +41,7 @@ const useSync = () => {
 
   const dispatch = useDispatch();
   const {applyServerDownloads, mergeServerProject} = useDownload();
+  const {getMyProjects} = useServerRequests();
   const {
     backupStatusMessage,
     classifyServerDatasets,
@@ -53,7 +54,6 @@ const useSync = () => {
     uploadProject,
   } = useUpload();
   const {initializeImageUpload} = useUploadImages();
-  const {getMyProjects} = useServerRequests();
 
   /* Internal Functions */
 
@@ -104,16 +104,16 @@ const useSync = () => {
   };
 
   // Datasets are checked against the server before anything goes up, so nothing changed on both sides is written over:
-  // one changed on both is merged Spot by Spot, a Spot changed on both waits for the user, and the rest are brought
-  // down. The project is merged field by field the same way before it goes up, as the server takes whatever copy it is
-  // sent whole. A project synced before that the server no longer has sends nothing until the user chooses what
+  // one changed on both is merged Spot by Spot, a Spot changed on both feature by feature, a feature changed on both
+  // waits for the user with its Spot, and the rest are brought down. The project is merged field by field the same way
+  // before it goes up, as the server takes whatever copy it is sent whole. A project synced before that the server no longer has sends nothing until the user chooses what
   // to do with it, and one the user kept on this device only isn't synced at all (missingProjectStatus). isUserStarted,
   // for the Sync button and QA/QC, stops before sending anything while a dataset is in conflict whole, so the user
   // chooses first, and sends and gets images whatever the Wi-Fi only setting, since the user asked for this sync now.
   // onProjectSent is called once the project is up, and onStepDone with each of its steps (a SYNC_STEP) as it ends.
   // Returns how it ended (a SYNC_STATUS) and, once it ran to its end, whether a dataset was turned down as changed on
   // the server meanwhile, how the image upload went, what of the changes made here was sent and what was brought in,
-  // and how many Spots and parts of the project it left in conflict for the user.
+  // the names of the Spots merged from both sides, and how many Spots and parts of the project it left in conflict for the user.
   const syncProject = async ({isUserStarted = false, onProjectSent, onStepDone} = {}) => {
     syncStartCount += 1;
     const projectId = store.getState().project.project?.id;
@@ -121,7 +121,8 @@ const useSync = () => {
     if (selectIsProjectKeptOnDevice(store.getState())) return {status: SYNC_STATUS.KEPT_ON_DEVICE};
     // Read before the server check, which can change the project by merging what it finds
     const hasProjectChanges = store.getState().connections.isProjectSyncNeeded;
-    const {conflictIds, isProjectOnServer, mergedIds, mergedReceivedIds, toPull} = await classifyServerDatasets();
+    const {conflictIds, isProjectOnServer, mergedIds, mergedReceivedIds, mergedSpotNames, toPull}
+      = await classifyServerDatasets();
     if (!isSameProjectOpen()) return {status: SYNC_STATUS.PROJECT_CHANGED};
     // Deleted on the server, or lost there: putting it back could undo a delete made on purpose, and sending only what
     // changed here would leave part of it, so neither happens without the user. One never synced goes up whole.
@@ -216,6 +217,7 @@ const useSync = () => {
       imageStatus: imageStatus,
       // Only for changes made here: one pushed just because a dataset went up has nothing of the user's to report
       isProjectSent: shouldPushProject && hasProjectChanges,
+      mergedSpotNames: mergedSpotNames,
       // Merged ones count only if they took something from the server, not when they found only Spots in conflict
       receivedDatasetIds: [...toPull.map(serverDataset => String(serverDataset.id)), ...mergedReceivedIds],
       sentDatasetIds: sentIds,

@@ -38,12 +38,12 @@ const NAMING_COUNTER_KEYS = ['starting_number_for_spot', 'starting_sample_number
 // One value three ways. Changed on one side only takes that side's; changed on both, differently, is a conflict, which
 // keeps this device's until the user chooses. Undefined is a value that isn't there: never made, or deleted. With no
 // base, which side changed can't be told, so a value on one side only is kept, as nothing is deleted on a guess, and
-// any other difference is a conflict.
-const mergeValue = ({base, device, isBaseKnown, server}) => {
-  if (isEqual(device, server)) return {value: device};
+// any other difference is a conflict. isSame says whether two of the values are the same.
+export const mergeValue = ({base, device, isBaseKnown, isSame = isEqual, server}) => {
+  if (isSame(device, server)) return {value: device};
   if (isBaseKnown) {
-    if (isEqual(device, base)) return {value: server};
-    if (isEqual(server, base)) return {value: device};
+    if (isSame(device, base)) return {value: server};
+    if (isSame(server, base)) return {value: device};
   }
   else if (device === undefined || server === undefined) return {value: device ?? server};
   return {isConflict: true, value: device};
@@ -61,7 +61,7 @@ const mergeCounter = (values) => {
 
 // Ids or names kept in a set, as the Spots in a tag: one added on either side is kept, one removed on either side is
 // removed. With no base, nothing is known removed, so all are kept. In this device's order, the server's new ones after.
-const mergeIdSet = ({base = [], device = [], isBaseKnown, server = []}) => {
+export const mergeIdSet = ({base = [], device = [], isBaseKnown, server = []}) => {
   const [baseIds, deviceIds, serverIds] = [base, device, server].map(ids => new Set(ids.map(String)));
   const ids = [...device, ...server.filter(id => !deviceIds.has(String(id)))];
   if (!isBaseKnown) return ids;
@@ -69,7 +69,7 @@ const mergeIdSet = ({base = [], device = [], isBaseKnown, server = []}) => {
 };
 
 // An object's keys, each merged as one value: the description's fields, the preferences
-const mergeKeys = ({base, device, isBaseKnown, mergeKey = mergeValue, onConflict, server, skippedKeys = []}) => {
+export const mergeKeys = ({base, device, isBaseKnown, mergeKey = mergeValue, onConflict, server, skippedKeys = []}) => {
   const merged = {};
   new Set([...Object.keys(device || {}), ...Object.keys(server || {})]).forEach((key) => {
     if (skippedKeys.includes(key)) return;
@@ -83,7 +83,7 @@ const mergeKeys = ({base, device, isBaseKnown, mergeKey = mergeValue, onConflict
 
 // A list of items told apart by getKey (an id, a daily note's date), each merged as one value unless mergeItem says
 // otherwise. In this device's order, with the server's new ones after.
-const mergeList = ({base, device, getKey, isBaseKnown, mergeItem = mergeValue, onConflict, server}) => {
+export const mergeList = ({base, device, getKey, isBaseKnown, mergeItem = mergeValue, onConflict, server}) => {
   const byKey = items => new Map((items || []).map(item => [String(getKey(item)), item]));
   const baseItems = byKey(base);
   const deviceItems = byKey(device);

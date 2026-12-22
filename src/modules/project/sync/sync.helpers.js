@@ -1,4 +1,4 @@
-import {isEmpty, isEqual, pluralize} from '../../../shared/helpers';
+import {isEmpty, isEqual, joinNamesWithMore, pluralize} from '../../../shared/helpers';
 import {TRANSFER_DIRECTION} from '../../connections/connections.constants';
 import {getFileVersion, getImageVersion} from '../../images/imageFileVersions.helpers';
 
@@ -51,12 +51,6 @@ const getRecordStep = (device, deviceIndex, server, serverIndex) => {
   };
 };
 
-const isPlainObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
-
-// Lists of records, such as measurements or features, each with an id to match it on the other side by
-const isRecordList = (...lists) => lists.every(Array.isArray)
-  && lists.flat().every(item => isPlainObject(item) && item.id !== undefined && item.id !== null);
-
 // The records of two lists paired by id, matched as strings as the server can give ids either way: each record of this
 // device's list with the server's of the same id, then the server's no record here has, each with its place in its list
 // (undefined on a side without it)
@@ -108,13 +102,16 @@ export const getImagesThatDiffer = (deviceImages, serverImages, fileVersions = {
 // (deviceCount, serverCount), and its type, which names the form it was entered with where it has one (a measurement's
 // planar_orientation). Records are matched by id, and one on only one side is given whole (isRecord), with null on the
 // other. Their order is not compared, as no data is lost whichever copy's order is kept. A field left out on one side
-// and emptied on the other holds nothing on either.
+// and emptied on the other holds nothing on either, and a list of records left out is one with none, so each record on
+// the other side is still told apart.
 export const getNestedDifferences = (device, server, path = []) => {
-  if (isRecordList(device, server)) {
-    return pairById(device, server).flatMap(({deviceIndex, serverIndex}) => {
-      const recordPath = [...path, getRecordStep(device, deviceIndex, server, serverIndex)];
-      const deviceRecord = device[deviceIndex] ?? null;
-      const serverRecord = server[serverIndex] ?? null;
+  const deviceList = device ?? [];
+  const serverList = server ?? [];
+  if (isRecordList(deviceList, serverList)) {
+    return pairById(deviceList, serverList).flatMap(({deviceIndex, serverIndex}) => {
+      const recordPath = [...path, getRecordStep(deviceList, deviceIndex, serverList, serverIndex)];
+      const deviceRecord = deviceList[deviceIndex] ?? null;
+      const serverRecord = serverList[serverIndex] ?? null;
       return deviceRecord && serverRecord ? getNestedDifferences(deviceRecord, serverRecord, recordPath)
         : [{device: deviceRecord, isRecord: true, path: recordPath, server: serverRecord}];
     });
@@ -159,7 +156,7 @@ export const getSpotDifferences = (deviceSpot, serverSpot, fileVersions = {}) =>
 // brought in has the server's name. A step that did nothing has no row, and a sync that did nothing says so, though
 // not that all is up to date while the Spots and parts of the project it left in conflict wait for the user.
 export const getSyncSummaryItems = ({
-  conflictCount = 0, imageStatus = {}, isProjectSent, receivedDatasetIds = [], sentDatasetIds = [],
+  conflictCount = 0, imageStatus = {}, isProjectSent, mergedSpotNames = [], receivedDatasetIds = [], sentDatasetIds = [],
 }, datasets = {}) => {
   const items = [];
   if (sentDatasetIds.length > 0) {
@@ -174,7 +171,18 @@ export const getSyncSummaryItems = ({
     items.push({direction: TRANSFER_DIRECTION.RECEIVED,
       text: `Brought in changes to ${getDatasetList(receivedDatasetIds, datasets)}.`});
   }
+  // Named, so the user can look over what was put together without asking
+  if (mergedSpotNames.length > 0) {
+    items.push({direction: null,
+      text: `Combined changes from this device and the server in ${joinNamesWithMore(mergedSpotNames)}.`});
+  }
   if (items.length) return items;
   return [{direction: null,
     text: conflictCount > 0 ? 'Nothing new to send or bring in.' : 'Everything was already up to date.'}];
 };
+
+export const isPlainObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
+
+// Lists of records, such as measurements or features, each with an id to match it on the other side by
+export const isRecordList = (...lists) => lists.every(Array.isArray)
+  && lists.flat().every(item => isPlainObject(item) && item.id !== undefined && item.id !== null);

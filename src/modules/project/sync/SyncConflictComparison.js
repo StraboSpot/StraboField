@@ -7,6 +7,7 @@ import {useSelector} from 'react-redux';
 import {compareDatasetSpots, getNestedDifferences, getSpotDifferences} from './sync.helpers';
 import syncConflictStyles from './syncConflict.styles';
 import {getPartValue, PROJECT_PART} from '../../../services/files/projectMerge.helpers';
+import {getChoiceKeys, getDifferencesInConflict} from '../../../services/files/spotMerge.helpers';
 import useServerRequests from '../../../services/network/useServerRequests';
 import commonStyles from '../../../shared/common.styles';
 import {isEmpty, pluralize, toError} from '../../../shared/helpers';
@@ -17,6 +18,7 @@ import ImageThumbnail from '../../images/ImageThumbnail';
 import {getImageThumbnailURI} from '../../images/imageURIs.helpers';
 import useImageThumbnails from '../../images/useImageThumbnails';
 import {NOTEBOOK_PAGES} from '../../page/page.constants';
+import {getSpotName} from '../../spots/spots.helpers';
 import {TAG_TYPES} from '../../tags/tags.constants';
 import {MEASUREMENT_TEMPLATE_KEY} from '../../templates/templates.constants';
 import {NAMING_CONVENTIONS_FORM_NAME, PROJECT_DESCRIPTION_FORM_NAME} from '../project.constants';
@@ -32,8 +34,6 @@ const LONG_VALUE_LINES = 6;
 const GEOMETRY_LABELS = {LineString: 'Line', MultiLineString: 'Lines', MultiPoint: 'Points', MultiPolygon: 'Polygons'};
 
 const formatTime = timestamp => moment(timestamp).format('MM/DD/YYYY, h:mm:ss a');
-
-const getSpotName = spot => spot.properties.name || String(spot.properties.id);
 
 // The notebook page's name for a field where it has one (orientation_data is Measurements), else its label in the form
 // named formName (getFormLabel), else the field's own name made readable. Read when shown: the pages are registered by
@@ -291,10 +291,18 @@ const renderFieldDifference = ({device, differences, imagesThatDiffer, key, serv
 // A Spot under a band with its name, then when either copy last changed, the newer marked, and each field that
 // differs. A copy deleted on one side is said to be, with nothing to compare it with. Straight under the column titles,
 // whose line is the band's, the band draws none of its own (isUnderTitles). fileVersions (imageFileVersions) gives the
-// version of this device's image files where its Spot does not.
-const renderSpotRows = (deviceSpot, serverSpot, {fileVersions, isUnderTitles = false} = {}) => {
+// version of this device's image files where its Spot does not. Given the features in conflict (conflicts, from
+// getSpotMerge), only those are shown, as the choice is only about them, and with several to choose for, each has its
+// own choice under it (renderFeatureChoice, given its choiceKey).
+const renderSpotRows = (deviceSpot, serverSpot,
+  {conflicts, fileVersions, isUnderTitles = false, renderFeatureChoice} = {}) => {
   const isBothSides = !!deviceSpot && !!serverSpot;
-  const fieldDifferences = isBothSides ? getSpotDifferences(deviceSpot, serverSpot, fileVersions) : [];
+  const allDifferences = isBothSides ? getSpotDifferences(deviceSpot, serverSpot, fileVersions) : [];
+  const fieldDifferences = conflicts ? getDifferencesInConflict(allDifferences, conflicts) : allDifferences;
+  const choiceKeys = getChoiceKeys(conflicts);
+  const renderFieldDifferences = differences => differences.map(fieldDifference => (
+    <View key={fieldDifference.key}>{renderFieldDifference(fieldDifference)}</View>
+  ));
   return (
     <>
       <View style={[syncConflictStyles.spotBand, isUnderTitles && styles.bandUnderTitles]}>
@@ -305,12 +313,22 @@ const renderSpotRows = (deviceSpot, serverSpot, {fileVersions, isUnderTitles = f
         missingText: 'Deleted',
         serverTimestamp: serverSpot?.properties.modified_timestamp,
       })}
-      {fieldDifferences.map(fieldDifference => (
-        <View key={fieldDifference.key}>{renderFieldDifference(fieldDifference)}</View>
-      ))}
+      {choiceKeys.length > 1 ? choiceKeys.map(choiceKey => (
+        <View key={choiceKey} style={styles.featureChoice}>
+          {renderFieldDifferences(getDifferencesInConflict(allDifferences,
+            conflicts.filter(conflict => conflict.choiceKey === choiceKey)))}
+          {renderFeatureChoice(choiceKey)}
+        </View>
+      )) : renderFieldDifferences(fieldDifferences)}
       {/* Changed on both, such as only reordered, with nothing entered that either copy would lose */}
-      {isBothSides && isEmpty(fieldDifferences) && (
+      {isBothSides && isEmpty(allDifferences) && (
         <Text style={styles.detailText}>Nothing entered differs. Either copy keeps the same data.</Text>
+      )}
+      {allDifferences.length > 0 && conflicts && (
+        <Text style={styles.detailText}>
+          {isEmpty(fieldDifferences) ? 'Nothing is in conflict any more. Changes from both copies are kept.'
+            : 'Everything else changed in this Spot is kept from both copies.'}
+        </Text>
       )}
     </>
   );
@@ -368,15 +386,23 @@ export const ProjectPartComparison = ({part}) => {
   );
 };
 
-// One Spot changed on both this device and the server, laid out as the choice is: this device on the left, the server
-// on the right. deviceSpot or serverSpot is null where it was deleted.
-export const SpotConflictComparison = ({deviceSpot, serverSpot}) => {
+// One Spot changed on both this device and the server (a conflict as connections.conflictedSpots holds it), laid out as
+// the choice is: this device on the left, the server on the right. One that can be merged shows only the features
+// changed on both sides (conflicts, from getSpotMerge), each with its own choice when there are several
+// (renderFeatureChoice).
+export const SpotConflictComparison = ({conflict, conflicts, renderFeatureChoice}) => {
   const imageFileVersions = useSelector(state => state.connections.imageFileVersions);
+  const deviceSpot = useSelector(state => state.spot.spots[conflict.spotId]) ?? null;
 
   return (
     <View style={styles.container}>
       {renderColumnTitles()}
-      {renderSpotRows(deviceSpot, serverSpot, {fileVersions: imageFileVersions, isUnderTitles: true})}
+      {renderSpotRows(deviceSpot, conflict.serverSpot, {
+        conflicts: conflicts,
+        fileVersions: imageFileVersions,
+        isUnderTitles: true,
+        renderFeatureChoice: renderFeatureChoice,
+      })}
     </View>
   );
 };
@@ -402,7 +428,7 @@ const SyncConflictComparison = ({datasetId}) => {
   const [errorMessage, setErrorMessage] = useState('');
   const [serverCopy, setServerCopy] = useState(null);  // {dataset, spots}, with no dataset once deleted there
 
-  /* Derived Variables */
+  /* Derived State */
 
   // Worked out again only when the dataset, its Spots or the server's copy change, as a dataset can hold many Spots
   const deviceSpots = useMemo(() => (deviceDataset?.spotIds || []).map(id => spots[id]).filter(Boolean),
@@ -433,17 +459,11 @@ const SyncConflictComparison = ({datasetId}) => {
     };
   }, [datasetId, isConnectionAvailable]);
 
-  /* Render Functions */
-
-  const renderSectionTitle = title => (
-    <Text style={[styles.detailText, syncConflictStyles.sectionTitle]}>{title}</Text>
-  );
+  /* Logic Helpers */
 
   const listSpotNames = groupSpots => (groupSpots.length ? groupSpots.map(getSpotName).join(', ') : '—');
 
-  const renderSpotThatDiffers = ({deviceSpot, serverSpot}) => (
-    <View key={deviceSpot.properties.id}>{renderSpotRows(deviceSpot, serverSpot, {fileVersions: imageFileVersions})}</View>
-  );
+  /* Render Functions */
 
   // Every Spot, under column titles that stay put while the rest scrolls inside the box. Nested in the modal's own
   // scrolling list, which Android scrolls instead unless told otherwise (nestedScrollEnabled).
@@ -484,6 +504,14 @@ const SyncConflictComparison = ({datasetId}) => {
     );
   };
 
+  const renderSectionTitle = title => (
+    <Text style={[styles.detailText, syncConflictStyles.sectionTitle]}>{title}</Text>
+  );
+
+  const renderSpotThatDiffers = ({deviceSpot, serverSpot}) => (
+    <View key={deviceSpot.properties.id}>{renderSpotRows(deviceSpot, serverSpot, {fileVersions: imageFileVersions})}</View>
+  );
+
   /* View */
 
   // Offline, the list above says to connect, and there is nothing to compare with
@@ -523,6 +551,11 @@ const styles = StyleSheet.create({
     ...commonStyles.listItemTitle,
     fontSize: SMALL_TEXT_SIZE,
     paddingVertical: 2,
+  },
+  // Sets one feature and its choice off from the next
+  featureChoice: {
+    borderBottomColor: LIST_BORDER_COLOR,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   imageTitle: {
     textAlign: 'center',

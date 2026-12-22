@@ -409,6 +409,44 @@ describe('recording the Spots changed here', () => {
   });
 });
 
+// What a merge tells who changed what by, so a copy the server may not have had must never be kept as one
+describe('keeping a Spot as the server had it', () => {
+  const synced = {conflictedSpots: [], lastSyncedDatasetTimestamps: {12: OLD, 13: OLD}};
+  const fullReducer = propagateModifiedTimestamps(combineReducers(
+    {connections: (state = synced) => state, project: projectReducer, spot: spotReducer}));
+  const editNotes = (state, value) => fullReducer(state,
+    editedSpotProperties({field: 'notes', spotId: spotId, value: value}));
+
+  it('keeps the copy from before the first change, through later ones', () => {
+    const edited = editNotes({...getState(), connections: synced}, 'Sunny');
+    Date.now.mockReturnValue(NOW + 1000);
+    expect(editNotes(edited, 'Windy').project.baseSpots).toEqual({[spotId]: getState().spot.spots[spotId]});
+  });
+
+  it.each([
+    ['its dataset was never synced', {...synced, lastSyncedDatasetTimestamps: {}}],
+    ['it changed after its dataset was last synced', {...synced, lastSyncedDatasetTimestamps: {12: OLD - 1}}],
+    ['it is in conflict', {...synced, conflictedSpots: [{datasetId: 12, serverSpot: null, spotId: spotId}]}],
+  ])('keeps no copy when %s', (_, connections) => {
+    const {project} = editNotes({...getState(), connections: connections}, 'Sunny');
+    expect(project.expectedServerTimestamps.spots).toEqual({[spotId]: OLD});
+    expect(project.baseSpots).toEqual({});
+  });
+
+  it('keeps no copy of a Spot made or deleted here', () => {
+    const state = {...getState(), connections: synced};
+    expect(fullReducer(state, editedOrCreatedSpot(makeSpot(1756000000009))).project.baseSpots).toEqual({});
+    expect(fullReducer(state, deletedSpot(spotId)).project.baseSpots).toEqual({});
+  });
+
+  it('drops the copy when an interval drag is canceled', () => {
+    const dragged = fullReducer({...getState(), connections: synced},
+      editedOrCreatedSpots([makeSpot(spotId, {notes: 'Dragged'})], {shouldPropagateTimestamps: false}));
+    expect(Object.keys(dragged.project.baseSpots)).toEqual([String(spotId)]);
+    expect(fullReducer(dragged, restoredIntervalDragSnapshot([makeSpot(spotId)])).project.baseSpots).toEqual({});
+  });
+});
+
 // redux-persist saves a slice only when the slice's own reducer changes it, so what is updated above a change has to be
 // made by the project slice, or a reload or restart finds the change with nothing saying it is still to go up
 describe('saving to storage', () => {

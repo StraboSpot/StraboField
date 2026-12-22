@@ -46,6 +46,12 @@ describe('the summary of a sync', () => {
       .toEqual([{direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes in Bedding.'}]);
   });
 
+  // Put together without asking, so the user is told which to look over
+  it('names the Spots merged from both sides', () => {
+    expect(getSyncSummaryItems({mergedSpotNames: ['Ridge', 'Creek'], sentDatasetIds: ['1']}, datasets)[1])
+      .toEqual({direction: null, text: 'Combined changes from this device and the server in Ridge, Creek.'});
+  });
+
   it('says the project was sent when only its own changes went up', () => {
     expect(getSyncSummaryItems({isProjectSent: true, sentDatasetIds: []}))
       .toEqual([{direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes to the project.'}]);

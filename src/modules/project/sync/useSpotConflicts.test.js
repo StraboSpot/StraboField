@@ -8,7 +8,7 @@ import useSpotConflicts from './useSpotConflicts';
 import propagateModifiedTimestamps from '../../../store/propagateModifiedTimestamps';
 import connectionsReducer, {updatedImageFileVersions} from '../../connections/connections.slice';
 import spotReducer, {addedSpotsFromServer} from '../../spots/spots.slice';
-import projectReducer from '../projects.slice';
+import projectReducer, {mergedDatasetFromServer} from '../projects.slice';
 
 let mockStore;
 
@@ -150,5 +150,72 @@ describe('the image of a Spot changed on both sides', () => {
     const {keepDeviceSpots} = renderHookWithImage();
     choose(keepDeviceSpots, [conflict]);
     expect(getState().connections.imageFileVersions[50]).toBeGreaterThan(300);
+  });
+});
+
+// Spot 1 as the server had it is known, so only what both sides changed is chosen between: its notes, and image 50.
+// Image 51 was added here, and on the server image 52 was added and image 53 redrawn.
+describe('a Spot that can be merged', () => {
+  const withImages = (spot, images) => ({...spot, properties: {...spot.properties, images: images}});
+  const serverSpot = withImages(makeSpot(1, 9, 'There'),
+    [{id: 50, title: 'There'}, {id: 53, modified_timestamp: 200}, {id: 52}]);
+  const conflict = {datasetId: 12, serverSpot: serverSpot, spotId: 1};
+
+  const renderHookWithBase = () => {
+    const hookApi = renderHook();
+    const {project} = getState();
+    const baseSpot = withImages(makeSpot(1, 1, 'Before'), [{id: 50, title: 'Before'}, {id: 53, modified_timestamp: 100}]);
+    mockStore.dispatch(addedSpotsFromServer([withImages(getState().spot.spots[1],
+      [{id: 50, title: 'Here'}, {id: 53, modified_timestamp: 100}, {id: 51}])]));
+    mockStore.dispatch(mergedDatasetFromServer(
+      {...project.datasets[12], changedSpots: [{serverSpot: baseSpot, spotId: 1}]}));
+    mockStore.dispatch(updatedImageFileVersions({53: 100}));
+    return hookApi;
+  };
+
+  // The server turns down an older Spot or dataset, so either would keep the choice from ever going up
+  it.each(['keepDeviceSpots', 'keepServerSpots'])(
+    'is stamped later than the server\'s copy by %s with this device\'s clock behind', (choiceName) => {
+      const hookApi = renderHookWithBase();
+      const future = Date.now() + 1000000;
+      const {project} = getState();
+      mockStore.dispatch(mergedDatasetFromServer({...project.datasets[12], modified_timestamp: future + 50}));
+      choose(hookApi[choiceName], [{...conflict,
+        serverSpot: {...serverSpot, properties: {...serverSpot.properties, modified_timestamp: future}}}]);
+      expect(getState().spot.spots[1].properties.modified_timestamp).toBe(future + 1);
+      expect(getState().project.datasets[12].modified_timestamp).toBe(future + 51);
+    });
+
+  it('takes the copy chosen for each feature, with the file of an image following its choice', () => {
+    const {keepChosenFeatures} = renderHookWithBase();
+    ReactTestRenderer.act(() => {
+      mockStore.dispatch(updatedImageFileVersions({50: 300}));
+      keepChosenFeatures(conflict, {'images/50': 'server', 'notes': 'device'});
+    });
+    const {connections, project, spot} = getState();
+    const {images, notes} = spot.spots[1].properties;
+    expect(notes).toBe('Here');
+    expect(images).toEqual([{id: 50, title: 'There'}, {id: 53, modified_timestamp: 200}, {id: 51}, {id: 52}]);
+    expect(connections.imageFileVersions).toMatchObject({50: 0, 53: 100});
+    expect(project.expectedServerTimestamps.spots[1]).toBe(9);
+    expect(connections.conflictedSpots.map(({spotId}) => spotId)).toEqual([2, 3]);
+  });
+
+  it.each([
+    ['this device\'s', 'keepDeviceSpots', 'Here'], ['the server\'s', 'keepServerSpots', 'There'],
+  ])('takes %s copy of what both changed, and every other change from both', (_, choiceName, value) => {
+    choose(renderHookWithBase()[choiceName], [conflict]);
+    const {connections, project, spot} = getState();
+    const {images, modified_timestamp, notes} = spot.spots[1].properties;
+    expect(notes).toBe(value);
+    expect(images).toEqual([{id: 50, title: value}, {id: 53, modified_timestamp: 200}, {id: 51}, {id: 52}]);
+    // Still to go up, over the server's copy
+    expect(modified_timestamp).toBeGreaterThan(9);
+    expect(project.expectedServerTimestamps.spots[1]).toBe(9);
+    expect(project.baseSpots[1]).toEqual(serverSpot);
+    expect(project.datasets[12].modified_timestamp).toBeGreaterThan(5);
+    expect(connections.conflictedSpots.map(({spotId}) => spotId)).toEqual([2, 3]);
+    // Redrawn only on the server, so its file here is left behind the server's, neither sent nor thrown away
+    expect(connections.imageFileVersions[53]).toBe(100);
   });
 });
