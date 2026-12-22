@@ -923,6 +923,40 @@ const tests = {
         cameBackWhenSentAgain: {memo: hasMemo(afterSentAgain), template: hasTemplate(afterSentAgain)},
       };
     })],
+
+  // The check for changes on the server to bring in reads only the project's timestamp. /myProjects gives it in one
+  // short row per project, far smaller than the project itself, so it can stand in if it gives the same value as GET
+  // /project, of the same type.
+  35: ['The project timestamp in /myProjects beside GET /project, after a project save, a web save and a recorded delete',
+    () =>
+    runOnThrowawayProject(1, async ({datasetIds: [datasetId], makeSpotIds, projectId}) => {
+      const compare = async () => {
+        const fromProject = (await getProject(projectId))?.modified_timestamp;
+        const listed = (await request('GET', '/myProjects')).json?.projects
+          ?.find(project => String(project.id) === String(projectId));
+        const fromList = listed?.modified_timestamp;
+        return {
+          isListed: !!listed,
+          isSame: fromList === fromProject,
+          isSameAsNumber: Number(fromList) === Number(fromProject),
+          types: {list: typeof fromList, listId: typeof listed?.id, project: typeof fromProject},
+        };
+      };
+      const [spotId] = makeSpotIds(1);
+      const created = await compare();
+      await sendProject('/project', {...await getProject(projectId), modified_timestamp: Date.now()});
+      const afterProjectSave = await compare();
+      await sendWebSave(projectId, datasetId, Date.now(), [makeSpot(spotId, Date.now(), 'v')]);
+      const afterWebSave = await compare();
+      // A sync records its deletes after the project goes up, so one that moved the timestamp would read as a change
+      // on the server at the next check
+      const beforeDelete = (await getProject(projectId))?.modified_timestamp;
+      await request('POST', `/projectDeletions/${projectId}`,
+        {deletions: [{type: 'spot', id: spotId, deleted_at: Date.now()}]});
+      const afterRecordedDelete = await compare();
+      const isTimestampMovedByRecordedDelete = (await getProject(projectId))?.modified_timestamp !== beforeDelete;
+      return {afterProjectSave, afterRecordedDelete, afterWebSave, created, isTimestampMovedByRecordedDelete};
+    })],
 };
 
 const main = async () => {

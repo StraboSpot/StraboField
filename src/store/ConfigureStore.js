@@ -61,8 +61,9 @@ export const persistConfig = {
 const connectionsConfig = {
   key: 'connections',
   storage: AsyncStorage,
-  blacklist: ['imageUploadProgress', 'isAutoSaving', 'isAutoSyncing', 'isForceOffline', 'isManualSyncRequested',
-    'isTransferringImages', 'nextAutoSaveTime', 'nextAutoSyncTime', 'projectSaveStatus', 'spotsUploadedTimestamp'],
+  blacklist: ['imageUploadProgress', 'incomingChanges', 'isAutoSaving', 'isAutoSyncing', 'isForceOffline',
+    'isManualSyncRequested', 'isTransferringImages', 'nextAutoSaveTime', 'nextAutoSyncTime', 'projectSaveStatus',
+    'spotsUploadedTimestamp'],
   timeout: null,
 };
 

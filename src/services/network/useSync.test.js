@@ -11,6 +11,7 @@ import connectionsReducer, {
   clearProjectSyncNeeded,
   keptMissingProjectOnDevice,
   openedProjectFromDevice,
+  setAutoSyncing,
   setConflictedDatasetIds,
   setLastSyncedDatasetTimestamp,
   setProjectMissingOnServer,
@@ -19,11 +20,13 @@ import projectReducer, {addedDataset, addedSampleSpotIdToUpload} from '../../mod
 import userReducer from '../../modules/user/userProfile.slice';
 import {selectConflictCount} from '../files/syncConflicts.helpers';
 
+const mockServer = {getMyProjects: jest.fn()};
 const mockApplyServerDownloads = jest.fn();
 const mockInitializeImageUpload = jest.fn();
 const mockMergeServerProject = jest.fn();
 const mockUpload = {
   classifyServerDatasets: jest.fn(),
+  getServerDatasets: jest.fn(),
   uploadDatasetDeletes: jest.fn(),
   uploadDatasetsByIds: jest.fn(),
   uploadDeletions: jest.fn(),
@@ -31,12 +34,14 @@ const mockUpload = {
 };
 let mockStore;
 
-jest.mock('../files/useDownload', () => () => ({
-  applyServerDownloads: mockApplyServerDownloads,
-  mergeServerProject: mockMergeServerProject,
+jest.mock('../files/useDownload', () => ({
+  __esModule: true,
+  default: () => ({applyServerDownloads: mockApplyServerDownloads, mergeServerProject: mockMergeServerProject}),
+  isDownloadRunning: () => false,
 }));
-jest.mock('../files/useUpload', () => () => mockUpload);
+jest.mock('../files/useUpload', () => ({__esModule: true, default: () => mockUpload, isManualSyncRunning: () => false}));
 jest.mock('../files/useUploadImages', () => () => ({initializeImageUpload: mockInitializeImageUpload}));
+jest.mock('./useServerRequests', () => () => mockServer);
 jest.mock('../../store/ConfigureStore', () => ({store: {getState: () => mockStore.getState()}}));
 
 // On a cell connection with images set to Wi-Fi only, and a project change to send
@@ -54,7 +59,7 @@ const renderHook = () => {
         datasets: {12: {id: 12, modified_timestamp: 1, name: 'Default'}},
         project: {id: 1, modified_timestamp: 1},
       },
-      user: userReducer(undefined, {type: 'init'}),
+      user: {...userReducer(undefined, {type: 'init'}), encoded_login: 'login'},
     },
     reducer: combineReducers({connections: connectionsReducer, project: projectReducer, user: userReducer}),
   });
@@ -84,6 +89,7 @@ beforeEach(() => {
   mockInitializeImageUpload.mockReset().mockResolvedValue({failed: 0, success: 2});
   mockMergeServerProject.mockReset().mockResolvedValue({isSendNeeded: false});
   Object.values(mockUpload).forEach(mockFn => mockFn.mockReset());
+  Object.values(mockServer).forEach(mockFn => mockFn.mockReset());
   serverCheckFinds();
 });
 
@@ -438,4 +444,92 @@ it('reports a failed image upload and finishes the sync', async () => {
   expect(result.imageError.message).toBe('No space');
   expect(result.status).toBe(SYNC_STATUS.DONE);
   expect(mockStore.getState().connections.isPendingImagesChanges).toBe(true);
+});
+
+describe('the check for changes on the server to bring in', () => {
+  // Dataset 12 last synced at 1, and the server's copy at 2, unless a test says otherwise
+  const renderSynced = () => {
+    const getApi = renderHook();
+    ReactTestRenderer.act(() => {
+      mockStore.dispatch(setLastSyncedDatasetTimestamp({id: '12', timestamp: 1}));
+    });
+    mockUpload.getServerDatasets.mockResolvedValue([{id: 12, modified_timestamp: 2, name: 'Default'}]);
+    mockServer.getMyProjects.mockResolvedValue({projects: [{id: 9, modified_timestamp: 9}, {id: 1, modified_timestamp: 2}]});
+    return getApi;
+  };
+
+  const check = async (getApi) => {
+    await ReactTestRenderer.act(async () => {
+      await getApi().checkForIncomingChanges();
+    });
+  };
+
+  const getIncoming = () => mockStore.getState().connections.incomingChanges;
+
+  it('records what changed there, and changes nothing else', async () => {
+    const getApi = renderSynced();
+    await check(getApi);
+    expect(getIncoming()).toEqual({datasetNames: ['Default']});
+    expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+    expect(mockMergeServerProject).not.toHaveBeenCalled();
+    expect(mockApplyServerDownloads).not.toHaveBeenCalled();
+  });
+
+  it('records nothing for a project not uploaded yet', async () => {
+    const getApi = renderSynced();
+    mockUpload.getServerDatasets.mockResolvedValue(null);
+    await check(getApi);
+    expect(getIncoming()).toBeNull();
+  });
+
+  it('doesn\'t ask while a sync runs', async () => {
+    const getApi = renderSynced();
+    ReactTestRenderer.act(() => {
+      mockStore.dispatch(setAutoSyncing(true));
+    });
+    await check(getApi);
+    expect(mockUpload.getServerDatasets).not.toHaveBeenCalled();
+  });
+
+  // What it found would be out of date, as the sync brought it in
+  it('drops what it found when a sync ran while it asked', async () => {
+    const getApi = renderSynced();
+    mockServer.getMyProjects.mockImplementation(async () => {
+      await getApi().syncProject();
+      return {projects: [{id: 1, modified_timestamp: 2}]};
+    });
+    await check(getApi);
+    expect(getIncoming()).toBeNull();
+  });
+
+  // The list holds every project of the user's, and only this one's timestamp counts
+  it('goes by this project\'s row in the list of projects', async () => {
+    const getApi = renderSynced();
+    mockUpload.getServerDatasets.mockResolvedValue([{id: 12, modified_timestamp: 1, name: 'Default'}]);
+    mockServer.getMyProjects.mockResolvedValue({projects: [{id: 9, modified_timestamp: 9}, {id: 1, modified_timestamp: 1}]});
+    await check(getApi);
+    expect(getIncoming()).toBeNull();
+    mockServer.getMyProjects.mockResolvedValue({projects: [{id: 1, modified_timestamp: 2}]});
+    await check(getApi);
+    expect(getIncoming()).toEqual({datasetNames: []});
+  });
+
+  it('is cleared by a sync that runs to its end', async () => {
+    const getApi = renderSynced();
+    await check(getApi);
+    await ReactTestRenderer.act(async () => {
+      await getApi().syncProject();
+    });
+    expect(getIncoming()).toBeNull();
+  });
+
+  it('leaves what it found for a sync the user started that stopped at a conflict', async () => {
+    const getApi = renderSynced();
+    await check(getApi);
+    serverCheckFinds({conflictIds: ['12']});
+    await ReactTestRenderer.act(async () => {
+      await getApi().syncProject({isUserStarted: true});
+    });
+    expect(getIncoming()).not.toBeNull();
+  });
 });

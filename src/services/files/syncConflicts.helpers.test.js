@@ -1,4 +1,85 @@
-import {getDatasetTimestamps, mergeDatasetSpots, selectPendingUploadDatasetIds} from './syncConflicts.helpers';
+import {
+  getDatasetTimestamps,
+  getIncomingChanges,
+  mergeDatasetSpots,
+  selectPendingUploadDatasetIds,
+} from './syncConflicts.helpers';
+
+describe('the changes on the server to bring in', () => {
+  // Synced at 5 with dataset 12 at 4, unless a test says otherwise
+  const getIncoming = ({
+    conflictedDatasetIds = [],
+    datasets = {12: {id: 12, modified_timestamp: 4, name: 'Default'}},
+    deletedDatasetsToUpload = [],
+    lastSyncedDatasetTimestamps = {12: 4},
+    lastSyncedProjectTimestamp = 5,
+    serverDatasets = [{id: 12, modified_timestamp: 4, name: 'Default'}],
+    serverProjectTimestamp = 5,
+    uncheckedDatasetTimestamps = {},
+  } = {}) => getIncomingChanges({
+    connections: {conflictedDatasetIds, lastSyncedDatasetTimestamps, lastSyncedProjectTimestamp,
+      uncheckedDatasetTimestamps},
+    project: {datasets, deletedDatasetsToUpload, project: {id: 1, modified_timestamp: 9}},
+  }, {serverDatasets, serverProjectTimestamp});
+
+  it('are none when nothing changed there since the last sync', () => {
+    expect(getIncoming()).toBeNull();
+  });
+
+  // Changes made here move the timestamps here, not the server's
+  it('are none when only this device changed things', () => {
+    expect(getIncoming({datasets: {12: {id: 12, modified_timestamp: 8, name: 'Default'}}})).toBeNull();
+  });
+
+  it('include a dataset changed there', () => {
+    expect(getIncoming({serverDatasets: [{id: 12, modified_timestamp: 6, name: 'Default'}], serverProjectTimestamp: 6}))
+      .toEqual({datasetNames: ['Default']});
+  });
+
+  it('include a dataset added there', () => {
+    const serverDatasets = [{id: 12, modified_timestamp: 4, name: 'Default'}, {id: 13, modified_timestamp: 6, name: 'B'}];
+    expect(getIncoming({serverDatasets, serverProjectTimestamp: 6}).datasetNames).toEqual(['B']);
+  });
+
+  it('include a dataset synced before and deleted there', () => {
+    expect(getIncoming({serverDatasets: [], serverProjectTimestamp: 6}).datasetNames).toEqual(['Default']);
+  });
+
+  it('leave out a dataset never synced, which the server never had', () => {
+    expect(getIncoming({lastSyncedDatasetTimestamps: {}, serverDatasets: []})).toBeNull();
+  });
+
+  it('name no dataset when only the project\'s own record changed there', () => {
+    expect(getIncoming({serverProjectTimestamp: 6})).toEqual({datasetNames: []});
+  });
+
+  // It shows as a conflict already
+  it('leave out a dataset in conflict whole', () => {
+    expect(getIncoming({conflictedDatasetIds: ['12'], serverDatasets: [{id: 12, modified_timestamp: 6}]})).toBeNull();
+  });
+
+  // Its delete goes up with the next sync
+  it('leave out a dataset deleted here', () => {
+    expect(getIncoming({
+      datasets: {},
+      deletedDatasetsToUpload: [{datasetId: 12, deletedTimestamp: 7}],
+      serverDatasets: [{id: 12, modified_timestamp: 6}],
+    })).toBeNull();
+  });
+
+  it('go by the timestamp a dataset was opened with, when not yet checked', () => {
+    const opened = {lastSyncedDatasetTimestamps: {}, uncheckedDatasetTimestamps: {12: 4}};
+    expect(getIncoming(opened)).toBeNull();
+    expect(getIncoming({...opened, serverDatasets: [{id: 12, modified_timestamp: 6, name: 'Default'}]}).datasetNames)
+      .toEqual(['Default']);
+  });
+
+  // Opened from the device, so the copy here stands in for the last sync
+  it('go by the project here when there is no sync to go by', () => {
+    expect(getIncoming({lastSyncedProjectTimestamp: null, serverProjectTimestamp: 9})).toBeNull();
+    expect(getIncoming({lastSyncedProjectTimestamp: null, serverProjectTimestamp: 5})).toEqual({datasetNames: []});
+  });
+});
 
 describe('the datasets with changes to upload', () => {
   const getPending = (datasets, lastSyncedDatasetTimestamps, uncheckedDatasetTimestamps = {}) => (

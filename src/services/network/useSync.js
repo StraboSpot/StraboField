@@ -3,24 +3,36 @@ import {Platform} from 'react-native';
 import {activateKeepAwake, deactivateKeepAwake} from '@sayem314/react-native-keep-awake';
 import {useDispatch} from 'react-redux';
 
+import useServerRequests from './useServerRequests';
 import {MISSING_PROJECT_STATUS, SYNC_STATUS, SYNC_STEP} from '../../modules/connections/connections.constants';
 import {
   preparedWholeProjectUpload,
   setConflictedDatasetIds,
+  setIncomingChanges,
   setPendingImagesChanges,
   setProjectMissingOnServer,
 } from '../../modules/connections/connections.slice';
 import {setIsImageTransferring} from '../../modules/project/projects.slice';
+import {isSameId} from '../../shared/helpers';
 import {store} from '../../store/ConfigureStore';
 import {
+  getIncomingChanges,
   isSpotInConflict,
   selectIsProjectKeptOnDevice,
+  selectIsProjectMissingOnServer,
   selectPendingUploadDatasetIds,
   wasProjectSynced,
 } from '../files/syncConflicts.helpers';
-import useDownload from '../files/useDownload';
-import useUpload from '../files/useUpload';
+import useDownload, {isDownloadRunning} from '../files/useDownload';
+import useUpload, {isManualSyncRunning} from '../files/useUpload';
 import useUploadImages from '../files/useUploadImages';
+
+// How many syncs have started, so a check for incoming changes can tell one ran while it asked the server
+let syncStartCount = 0;
+
+// Whether a sync, automatic or one the user asked for, or a download is running
+const isSyncOrDownloadRunning = () => store.getState().connections.isAutoSyncing || isManualSyncRunning()
+  || isDownloadRunning();
 
 // One sync with the server, the same whether auto sync, Sync Now or the Sync button starts it. The progress of its image
 // upload is in the connections slice (imageUploadProgress), so any page can show it whichever started the sync.
@@ -33,6 +45,7 @@ const useSync = () => {
     backupStatusMessage,
     classifyServerDatasets,
     endManualSync,
+    getServerDatasets,
     startManualSync,
     uploadDatasetDeletes,
     uploadDatasetsByIds,
@@ -40,6 +53,7 @@ const useSync = () => {
     uploadProject,
   } = useUpload();
   const {initializeImageUpload} = useUploadImages();
+  const {getMyProjects} = useServerRequests();
 
   /* Internal Functions */
 
@@ -59,6 +73,36 @@ const useSync = () => {
 
   /* Exported Functions */
 
+  // Between syncs, finds what the server has that this device hasn't brought in, from the timestamps of its datasets
+  // and its project, and records it for the status bar (connections.incomingChanges). It only reads: nothing is merged,
+  // brought in or sent. The project's timestamp comes from the list of the user's projects, a row each, rather than the
+  // whole project with its tags, memos and notes; the two give the same value. A sync or a download brings it in, so
+  // it doesn't start during one, and drops what it found if one ran while it asked.
+  const checkForIncomingChanges = async () => {
+    const state = store.getState();
+    const projectId = state.project.project?.id;
+    const encodedLogin = state.user.encoded_login;
+    // A project the server no longer has, or kept on this device only, has nothing to bring in
+    const isNotSynced = selectIsProjectKeptOnDevice(state) || selectIsProjectMissingOnServer(state);
+    if (!encodedLogin || !projectId || isNotSynced || isSyncOrDownloadRunning()) return;
+    const startCount = syncStartCount;
+    const [serverDatasets, myProjects] = await Promise.all(
+      [getServerDatasets(projectId, encodedLogin), getMyProjects()]);
+    if (syncStartCount !== startCount || isSyncOrDownloadRunning() || store.getState().project.project?.id !== projectId) {
+      return;
+    }
+    // Not uploaded yet, so there is nothing there to bring in, or an empty reply, which says nothing of what is there
+    if (!serverDatasets) {
+      dispatch(setIncomingChanges(null));
+      return;
+    }
+    const serverProject = myProjects?.projects?.find(project => isSameId(project.id, projectId));
+    dispatch(setIncomingChanges(getIncomingChanges(store.getState(), {
+      serverDatasets: serverDatasets,
+      serverProjectTimestamp: serverProject?.modified_timestamp,
+    })));
+  };
+
   // Datasets are checked against the server before anything goes up, so nothing changed on both sides is written over:
   // one changed on both is merged Spot by Spot, a Spot changed on both waits for the user, and the rest are brought
   // down. The project is merged field by field the same way before it goes up, as the server takes whatever copy it is
@@ -71,6 +115,7 @@ const useSync = () => {
   // the server meanwhile, how the image upload went, what of the changes made here was sent and what was brought in,
   // and how many Spots and parts of the project it left in conflict for the user.
   const syncProject = async ({isUserStarted = false, onProjectSent, onStepDone} = {}) => {
+    syncStartCount += 1;
     const projectId = store.getState().project.project?.id;
     const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
     if (selectIsProjectKeptOnDevice(store.getState())) return {status: SYNC_STATUS.KEPT_ON_DEVICE};
@@ -163,6 +208,8 @@ const useSync = () => {
       isWifiOnlyIgnored: isUserStarted,
     });
     onStepDone?.(SYNC_STEP.BRING_IN);
+    // Brought in, all but what waits for the user, which shows as a conflict
+    if (isSameProjectOpen()) dispatch(setIncomingChanges(null));
     return {
       hasUnsentDatasets: unsentIds.length > 0,
       imageError: imageError,
@@ -197,6 +244,7 @@ const useSync = () => {
 
   return {
     backupStatusMessage,
+    checkForIncomingChanges,
     syncProject,
     syncProjectNow,
   };

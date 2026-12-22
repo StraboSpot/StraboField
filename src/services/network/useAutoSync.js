@@ -31,6 +31,9 @@ const WEB_PULL_INTERVAL_MS = 30000;
 // A device back in the foreground sooner than this was away for a system screen (a permission request, the camera,
 // a picker) rather than left, so it doesn't sync. The web always does: a pull skipped while hidden waits for it.
 const FOREGROUND_SYNC_MIN_AWAY_MS = 30000;
+// A device asks the server this often whether it has changes to bring in, auto sync on or off, so the status bar can
+// say so between syncs. The web brings them in every 30 seconds instead.
+const INCOMING_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 
 const useAutoSync = () => {
   /* Data Hooks */
@@ -46,7 +49,7 @@ const useAutoSync = () => {
 
   const leavePage = useContext(LeavePageContext);
   const {isMapEditing} = useContext(MapEditContext);
-  const {syncProject} = useSync();
+  const {checkForIncomingChanges, syncProject} = useSync();
 
   // Web only: how many syncs in a row have failed, which sets how long until the next try, and the timer for it
   const failedSyncCountRef = useRef(0);
@@ -68,6 +71,7 @@ const useAutoSync = () => {
   // the listener and the timer call the latest trySync rather than the one they started with
   const trySyncRef = useRef(null);
   const pullFromServerRef = useRef(null);
+  const checkIncomingRef = useRef(null);
 
   /* Derived Variables */
 
@@ -121,6 +125,18 @@ const useAutoSync = () => {
     isMissingReportedRef.current = true;
     Toast.show('Changes not saved. This project is no longer on the server. Choose what to do with Resolve Conflicts'
       + ' in the Backup & Sync Status.', {duration: 6000, placement: 'bottom', type: 'danger'});
+  };
+
+  // Device only: whether the server has changes to bring in, for the status bar. Not while the app is away.
+  const checkIncoming = async () => {
+    if (isWeb || !isOnline || !projectId || AppState.currentState !== 'active') return;
+    try {
+      await checkForIncomingChanges();
+    }
+    catch (err) {
+      // Asked again at the next check, and the next sync finds the same
+      console.log('Check for incoming changes failed:', err);
+    }
   };
 
   const trySync = async () => {
@@ -212,6 +228,7 @@ const useAutoSync = () => {
   };
   trySyncRef.current = trySync;
   pullFromServerRef.current = pullFromServer;
+  checkIncomingRef.current = checkIncoming;
 
   /* Side Effects */
 
@@ -267,10 +284,25 @@ const useAutoSync = () => {
       }
       const leftAt = leftForegroundAtRef.current;
       leftForegroundAtRef.current = null;
-      if (isWeb || leftAt === null || Date.now() - leftAt >= FOREGROUND_SYNC_MIN_AWAY_MS) trySyncRef.current();
+      if (isWeb || leftAt === null || Date.now() - leftAt >= FOREGROUND_SYNC_MIN_AWAY_MS) {
+        trySyncRef.current();
+        // A sync that started has it in hand, so this asks only with none running, as with auto sync off
+        checkIncomingRef.current();
+      }
     });
     return () => sub.remove();
   }, []);
+
+  // Device only: asks the server whether it has changes to bring in once online with a project open, and every few
+  // minutes after, unless auto sync brings them in as often. Declared after the reconnect sync, so a sync that starts
+  // on reconnecting has it in hand.
+  useEffect(() => {
+    if (isWeb || !isOnline || !projectId) return;
+    checkIncomingRef.current();
+    if (SYNC_INTERVAL_MS && SYNC_INTERVAL_MS <= INCOMING_CHECK_INTERVAL_MS) return;
+    const timer = setInterval(() => checkIncomingRef.current(), INCOMING_CHECK_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [isOnline, projectId, syncFrequency]);
 
   // Initialize or clear schedule when frequency or online status changes
   useEffect(() => {

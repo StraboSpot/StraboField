@@ -34,6 +34,9 @@ const initialConnectionsState = {
   // The images a sync is sending, while it sends them: how many went up and failed of the total, and how much of the
   // whole batch's bytes have gone up, as a whole percent. Null when none are going up.
   imageUploadProgress: null,
+  // What the server has that this device hasn't brought in, as a check between syncs last found it (getIncomingChanges),
+  // or null. Cleared by each sync that runs to its end, which brings it in.
+  incomingChanges: null,
   isAutoSaving: false,
   isAutoSyncing: false,
   isForceOffline: false,
@@ -138,6 +141,7 @@ const connectionsSlice = createSlice({
       state.conflictedDatasetIds = [];
       state.conflictedProjectParts = [];
       state.conflictedSpots = [];
+      state.incomingChanges = null;
       state.isLocalSaveNeeded = false;
       state.isPendingImagesChanges = false;
       state.isProjectSyncNeeded = false;
@@ -181,6 +185,9 @@ const connectionsSlice = createSlice({
     },
     setForceOffline(state, action) {
       state.isForceOffline = action.payload;
+    },
+    setIncomingChanges(state, action) {
+      state.incomingChanges = action.payload;
     },
     setLastSyncedDatasetTimestamp(state, action) {
       const {id, timestamp} = action.payload;
@@ -286,6 +293,7 @@ export const {
   setDatabaseIsSelected,
   setDatabaseVerify,
   setForceOffline,
+  setIncomingChanges,
   setLastSyncedDatasetTimestamp,
   setLastSyncedDatasetTimestamps,
   setLastSyncedProject,
