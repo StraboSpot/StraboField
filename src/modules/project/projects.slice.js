@@ -203,21 +203,15 @@ const projectSlice = createSlice({
     addedSampleSpotIdToUpload(state, action) {
       if (!state.sampleSpotIdsToUpload.includes(action.payload)) state.sampleSpotIdsToUpload.push(action.payload);
     },
+    // Only the tags given are written, so the rest, and whatever shows them, are left as they were. Run for each Spot
+    // made while continuous tagging is on.
     addedSpotToTags(state, action) {
       const {spotId, tagIds} = action.payload;
-      if (!isEmpty(state.project.tags)) {
-        const timestamp = Date.now();
-        const updatedTags = state.project.tags.map((tag) => {
-          let updatedTag = JSON.parse(JSON.stringify(tag));
-          if (tagIds.includes(tag.id)) {
-            if (!updatedTag.spots) updatedTag.spots = [];
-            updatedTag.spots.push(spotId);
-            updatedTag.modified_timestamp = timestamp;
-          }
-          return updatedTag;
-        });
-        state.project.tags = updatedTags;
-      }
+      const timestamp = Date.now();
+      (state.project.tags || []).filter(tag => tag && tagIds.includes(tag.id)).forEach((tag) => {
+        tag.spots = [...(tag.spots || []), spotId];
+        tag.modified_timestamp = timestamp;
+      });
     },
     addedTagToSelectedSpot(state, action) {
       state.addTagToSelectedSpot = action.payload;

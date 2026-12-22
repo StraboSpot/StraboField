@@ -3,6 +3,7 @@ import {combineReducers} from '@reduxjs/toolkit';
 import projectSliceReducer, {
   addedDatasetFromServer,
   addedProjectFromServer,
+  addedSpotToTags,
   mergedDatasetFromServer,
   addedTagToSelectedSpot,
   addedTemplates,
@@ -114,6 +115,24 @@ describe('addedProjectFromServer', () => {
     const state = {project: {}, selectedTag: {}};
     const {selectedTag} = projectReducer(state, addedProjectFromServer({id: 1, tags: [{id: 't1'}]}));
     expect(selectedTag).toEqual({});
+  });
+});
+
+// Run for every Spot made while continuous tagging is on, among what can be hundreds of tags
+describe('addedSpotToTags', () => {
+  it('adds a Spot to the tags given, leaving the other tags as they were', () => {
+    const tag = {id: 't1', spots: [spotId]};
+    const otherTag = {id: 't2', spots: [spotId]};
+    const {project: {tags}} = projectReducer({project: {tags: [tag, otherTag]}},
+      addedSpotToTags({spotId: otherSpotId, tagIds: ['t1']}));
+    expect(tags[0]).toEqual({id: 't1', modified_timestamp: expect.any(Number), spots: [spotId, otherSpotId]});
+    expect(tags[1]).toBe(otherTag);
+  });
+
+  it('gives a tag holding no Spots yet its first', () => {
+    const {project: {tags}} = projectReducer({project: {tags: [{id: 't1'}]}},
+      addedSpotToTags({spotId: spotId, tagIds: ['t1']}));
+    expect(tags[0].spots).toEqual([spotId]);
   });
 });
 
