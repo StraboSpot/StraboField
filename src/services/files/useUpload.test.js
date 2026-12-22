@@ -921,6 +921,34 @@ describe('sending Spots', () => {
       expect(Object.keys(store.getState().project.expectedServerTimestamps.spots)).toEqual(['1']);
     });
 
+  // The server takes the project sent with them over its own, so a part in conflict sent with this device's value would
+  // be written over there before the user chooses, and then read the same on both sides
+  describe('with a part of the project in conflict', () => {
+    const renderWithConflict = () => {
+      const rendered = renderHook();
+      ReactTestRenderer.act(() => {
+        rendered.store.dispatch(setConflictedProjectParts([
+          {base: 'Project', device: 'Project', key: 'project_name', server: 'South', type: PROJECT_PART.DESCRIPTION}]));
+      });
+      return rendered;
+    };
+
+    it('sends the server\'s value for it with a Spot save, keeping this device\'s here', async () => {
+      const {getHook, store} = renderWithConflict();
+      await uploadDataset12(getHook);
+      const {project} = mockServer.updateProjectDatasetsSpots.mock.calls[0][0];
+      expect(project.description.project_name).toBe('South');
+      expect(store.getState().project.project.description.project_name).toBe('Project');
+    });
+
+    it('sends the server\'s value for it with a Spot delete', async () => {
+      const {getHook, store} = renderWithConflict();
+      store.dispatch(deletedSpot(1));
+      await uploadDataset12(getHook);
+      expect(mockServer.deleteDatasetSpot.mock.calls[0][0].project.description.project_name).toBe('South');
+    });
+  });
+
   // Added as useImport adds a prepared package's: Spot 2 was made at 3, before the dataset was last synced at 4
   it('sends a Spot added from a prepared package though it is older than the dataset\'s last sync', async () => {
     const {getHook, store} = renderHook();

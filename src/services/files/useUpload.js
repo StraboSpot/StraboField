@@ -121,6 +121,14 @@ const useUpload = () => {
 
   /* Internal Functions */
 
+  // The live project as every request that sends it whole sends it, the project's own upload and each dataset's Spot
+  // saves and deletes alike: the server takes the copy sent over its own, so each part in conflict goes with the
+  // server's value, or the server's would be written over before the user chooses, and the conflict would go unnoticed
+  // once both sides read the same. Without the Mapbox token too, which a project loaded before custom maps stopped
+  // storing it still carries.
+  const getProjectToSend = () => setPartValues(stripMapboxTokenFromProject(store.getState().project.project),
+    store.getState().connections.conflictedProjectParts, 'server');
+
   // projectId is the project an upload started with. Once another is open, the upload's results must not touch it.
   const isProjectStillOpen = projectId => store.getState().project.project?.id === projectId;
 
@@ -260,7 +268,7 @@ const useUpload = () => {
       if (!isProjectStillOpen(projectId)) return false;
       await deleteDatasetSpot({
         datasets: [getDatasetToSend(dataset)],
-        project: stripMapboxTokenFromProject(store.getState().project.project),
+        project: getProjectToSend(),
         spotId: deleted.spotId,
       });
       dispatch(removedSpotChangeUploaded({...deleted, isDelete: true}));
@@ -323,9 +331,8 @@ const useUpload = () => {
         };
         console.log(dataset.name + ': Uploading Spots...', spotCollection);
         // The whole project goes too: one sent without some fields loses them on the server
-        const project = stripMapboxTokenFromProject(store.getState().project.project);
         await updateProjectDatasetsSpots(
-          {project: {...project, datasets: [{...getDatasetToSend(dataset), spots: spotCollection}]}});
+          {project: {...getProjectToSend(), datasets: [{...getDatasetToSend(dataset), spots: spotCollection}]}});
         // A Spot edited again while it was going up still has changes the server has not seen
         const liveSpots = store.getState().spot.spots;
         const uploadedSpotIds = datasetSpots
@@ -640,11 +647,9 @@ const useUpload = () => {
     if (hasFailed) setBackupStatusMessage('Could not save a backup of the current project to the device.');
     // Read live from the store: an async caller (e.g. trySync) can close over a stale `project`
     // snapshot, which would make uploadedTimestamp mismatch the live store and never clear the flag.
-    // Strip on the way out too: a project loaded before custom maps stopped storing the token still carries it.
     const liveProject = stripMapboxTokenFromProject(store.getState().project.project);
-    // A part in conflict goes up with the server's value until the user chooses, so the server's isn't written over
     const {conflictedProjectParts} = store.getState().connections;
-    const projectToSend = setPartValues(liveProject, conflictedProjectParts, 'server');
+    const projectToSend = getProjectToSend();
     console.log(`Uploading ${liveProject.description.project_name} Properties...`);
     // console.log('Uploading Project JSON', JSON.stringify(projectToSend));
     const uploadedTimestamp = liveProject.modified_timestamp;
