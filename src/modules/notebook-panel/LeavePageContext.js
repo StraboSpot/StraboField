@@ -2,6 +2,7 @@ import {createContext, useContext, useEffect, useRef, useState} from 'react';
 
 import {isEqual} from '../../shared/helpers';
 import {getErrorMessages} from '../form/form.helpers';
+import useUnsavedEdit from '../home/useUnsavedEdit';
 
 // The leave-page gate from useLeavePage, provided by HomeContainer to everything that can leave a notebook page
 export const LeavePageContext = createContext(null);
@@ -17,7 +18,6 @@ export const useUnsavedFormChanges = ({formRef, getMessage, getSaveHeldReason, i
 
   const leavePage = useContext(LeavePageContext);
 
-
   /* Local State */
 
   // Identifies this page to the gate. A page replacing another renders before the old one unmounts, so unmounting
@@ -30,6 +30,8 @@ export const useUnsavedFormChanges = ({formRef, getMessage, getSaveHeldReason, i
   const [isFormInvalid, setIsFormInvalid] = useState(false);
 
   /* Side Effects */
+
+  useUnsavedEdit(isAsking && isFormDirty);
 
   // isFormDirty is reported as state for what has to know as it renders, such as whether a phone swipe can leave
   useEffect(() => {

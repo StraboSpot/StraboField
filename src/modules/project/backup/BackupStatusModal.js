@@ -24,6 +24,7 @@ import SectionDivider from '../../../shared/ui/SectionDivider';
 import {requestedSyncNow, setNextAutoSaveTime} from '../../connections/connections.slice';
 import useIsConnectionAvailable from '../../connections/useConnectionStatus';
 import {setIsSyncConflictModalVisible} from '../../home/home.slice';
+import {selectHasUnsavedEdits} from '../../home/useUnsavedEdit';
 import AutoSyncCountdown from '../sync/AutoSyncCountdown';
 import ImageUploadProgress from '../sync/ImageUploadProgress';
 import syncConflictStyles from '../sync/syncConflict.styles';
@@ -39,6 +40,7 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
   const conflictedProjectPartCount = useSelector(state => state.connections.conflictedProjectParts.length);
   const conflictedSpots = useSelector(selectConflictedSpots);
   const datasets = useSelector(state => state.project.datasets);
+  const hasUnsavedEdits = useSelector(selectHasUnsavedEdits);
   const incomingChanges = useSelector(state => state.connections.incomingChanges);
   const isAutoSaving = useSelector(state => state.connections.isAutoSaving);
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
@@ -180,7 +182,8 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
                   : 'No local changes · Will check server for updates'}
         />
         <View style={{alignItems: 'center', flexDirection: 'row', paddingHorizontal: 10, paddingVertical: 5}}>
-          {!isWeb && (
+          {/* The web has no countdown to show, only that a sync is waiting */}
+          {(!isWeb || hasUnsavedEdits) && (
             <>
               <Icon color={PRIMARY_ACCENT_COLOR} name={BACKUP_ICON_NAMES.CLOCK} size={20} type={ICON_TYPE}/>
               <View style={{flex: 1, paddingLeft: 6}}>

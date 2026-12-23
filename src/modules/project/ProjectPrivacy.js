@@ -1,4 +1,4 @@
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Text, View} from 'react-native';
 
 import {useToast} from 'react-native-toast-notifications';
@@ -11,6 +11,7 @@ import Form from '../form/Form';
 import {validateForm} from '../form/form.helpers';
 import FormFlatList from '../form/FormFlatList';
 import FormikWrapper from '../form/FormikWrapper';
+import useUnsavedEdit from '../home/useUnsavedEdit';
 
 const formName = ['settings', 'project_settings'];
 
@@ -27,7 +28,12 @@ const ProjectPrivacy = () => {
   const formRef = useRef(null);
   const hasSavedRef = useRef(false);
 
+  const [isFormDirty, setIsFormDirty] = useState(false);
+
   /* Side Effects */
+
+  // A change is saved as it is made, so only a value in error stays unsaved
+  useUnsavedEdit(isFormDirty);
 
   // Whether a project is public has consequences worth confirming, and the change is written as it is made, so
   // confirm the visit once on the way out
@@ -65,6 +71,7 @@ const ProjectPrivacy = () => {
         formName={formName}
         initialValues={preferences}
         innerRef={formRef}
+        setIsFormDirty={setIsFormDirty}
         validateOnChange={false}
       >
         {formProps => (

@@ -9,6 +9,7 @@ import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import Form from '../../form/Form';
 import FormikWrapper from '../../form/FormikWrapper';
 import useForm from '../../form/useForm';
+import useUnsavedEdit from '../../home/useUnsavedEdit';
 import {MAIN_MENU_ITEMS} from '../../main-menu-panel/mainMenu.constants';
 import {setSidePanelVisible} from '../../main-menu-panel/mainMenuPanel.slice';
 import TagColor from '../color/TagColor';
@@ -32,6 +33,9 @@ const TagDetailModal = ({closeModal, tag}) => {
 
   const formRef = useRef(null);
 
+  // Kept from when the tag was opened, as a sync can change the tag's color behind this
+  const [initialColor] = useState(tag.color);
+  const [isFormDirty, setIsFormDirty] = useState(false);
   const [isFormInvalid, setIsFormInvalid] = useState(false);
   const [tempColor, setTempColor] = useState(tag.color);
 
@@ -42,6 +46,10 @@ const TagDetailModal = ({closeModal, tag}) => {
   const formName = isGeologicUnit ? TAG_FORM_NAMES.GEOLOGIC_UNIT : TAG_FORM_NAMES.TAGS;
   const label = isGeologicUnit ? MAIN_MENU_ITEMS.PROJECT_DATA.GEOLOGIC_UNITS : MAIN_MENU_ITEMS.PROJECT_DATA.TAGS;
   const modalHeight = isGeologicUnit ? '80%' : 475;
+
+  /* Side Effects */
+
+  useUnsavedEdit(isFormDirty || tempColor !== initialColor);
 
   /* Logic Helpers */
 
@@ -118,6 +126,7 @@ const TagDetailModal = ({closeModal, tag}) => {
                 formName={formName}
                 initialValues={tag}
                 innerRef={formRef}
+                setIsFormDirty={setIsFormDirty}
                 setIsFormInvalid={setIsFormInvalid}
               >
                 {formProps => <Form {...formProps} formName={formName}/>}

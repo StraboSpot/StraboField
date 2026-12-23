@@ -62,8 +62,8 @@ const connectionsConfig = {
   key: 'connections',
   storage: AsyncStorage,
   blacklist: ['imageUploadProgress', 'incomingChanges', 'isAutoSaving', 'isAutoSyncing', 'isForceOffline',
-    'isManualSyncRequested', 'isTransferringImages', 'nextAutoSaveTime', 'nextAutoSyncTime', 'projectSaveStatus',
-    'spotsUploadedTimestamp'],
+    'isManualSyncRequested', 'isSyncAfterEditsRequested', 'isTransferringImages', 'nextAutoSaveTime', 'nextAutoSyncTime',
+    'projectSaveStatus', 'spotsUploadedTimestamp'],
   timeout: null,
 };
 
@@ -100,6 +100,7 @@ const homeConfig = {
     'offlineMapToSaveId',
     'statusMessageModalTitle',
     'statusMessages',
+    'unsavedEditIds',
   ],
   timeout: null,
 };

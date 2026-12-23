@@ -53,6 +53,8 @@ const initialHomeState = {
     sketch: false,
   },
   statusMessageModalTitle: '',
+  // What is open with changes not yet saved, by the ids useUnsavedEdit gives them. Every sync waits for them.
+  unsavedEditIds: [],
 };
 
 // createSlice combines reducers, actions, and constants
@@ -215,6 +217,11 @@ const homeSlice = createSlice({
     setStatusMessageModalTitle(state, action) {
       state.statusMessageModalTitle = action.payload;
     },
+    setUnsavedEdit(state, action) {
+      const {id, isUnsaved} = action.payload;
+      state.unsavedEditIds = state.unsavedEditIds.filter(editId => editId !== id);
+      if (isUnsaved) state.unsavedEditIds.push(id);
+    },
   },
 });
 
@@ -255,6 +262,7 @@ export const {
   setActiveModal,
   setShortcutSwitchPositions,
   setStatusMessageModalTitle,
+  setUnsavedEdit,
 } = homeSlice.actions;
 
 export default homeSlice.reducer;

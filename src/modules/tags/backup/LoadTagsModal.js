@@ -64,11 +64,16 @@ const LoadTagsModal = ({closeModal, isGeologicUnits}) => {
   // Deps are the save status alone: adding loadingStatus would let a stale SAVED finish the next import early.
   useEffect(() => {
     if (!shouldWaitForServerSave || loadingStatus !== TAG_BACKUP_STATUS.IN_PROGRESS) return;
-    const isSaved = projectSaveStatus === PROJECT_SAVE_STATUS.SAVED;
-    if (!isSaved && projectSaveStatus !== PROJECT_SAVE_STATUS.ERROR) return;
+    const resultMessage = {
+      [PROJECT_SAVE_STATUS.ERROR]: 'Changes NOT saved.',
+      [PROJECT_SAVE_STATUS.SAVED]: 'Changes saved.',
+      [PROJECT_SAVE_STATUS.WAITING]: 'They will be sent to the server once you save or discard your other changes.',
+    }[projectSaveStatus];
+    if (!resultMessage) return;
 
-    setStatusMessage(message => `${message} ${isSaved ? 'Changes saved.' : 'Changes NOT saved.'}`);
-    setLoadingStatus_(isSaved ? TAG_BACKUP_STATUS.COMPLETE : TAG_BACKUP_STATUS.ERROR);
+    setStatusMessage(message => `${message} ${resultMessage}`);
+    setLoadingStatus_(projectSaveStatus === PROJECT_SAVE_STATUS.ERROR ? TAG_BACKUP_STATUS.ERROR
+      : TAG_BACKUP_STATUS.COMPLETE);
     dispatch(setHomeLoadingStatus({view: 'home', bool: false}));
   }, [projectSaveStatus]);
 

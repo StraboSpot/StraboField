@@ -23,6 +23,7 @@ import FormikWrapper from '../../form/FormikWrapper';
 import DateInputField from '../../form/inputs/DateInputField';
 import NumberInputField from '../../form/inputs/NumberInputField';
 import TextInputField from '../../form/inputs/TextInputField';
+import useUnsavedEdit from '../../home/useUnsavedEdit';
 import SidePanelHeader from '../../main-menu-panel/side-panel/SidePanelHeader';
 import RunQAQC from '../../qaqc/RunQAQC';
 import {getSpotsCount} from '../../spots/spots.helpers';
@@ -57,6 +58,10 @@ const DatasetDetail = ({closeDetailView, dataset}) => {
   const isReadOnly = isReadOnlyDataset(dataset.id);
   const isTarget = isTargetDataset(dataset.id);
   const spotsCount = getSpotsCount(spotIds, spots);
+
+  /* Side Effects */
+
+  useUnsavedEdit(datasetName !== dataset.name);
 
   /* Event Handlers */
 

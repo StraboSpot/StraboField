@@ -6,6 +6,7 @@ import {getNewUUID, getTimestampFromId, isEmpty, isEqual} from '../../shared/hel
 import alert from '../../shared/ui/alert';
 import useForm from '../form/useForm';
 import {setActiveModal, setModalValues} from '../home/home.slice';
+import useUnsavedEdit from '../home/useUnsavedEdit';
 import {MAIN_MENU_ITEMS, SIDE_PANEL_VIEWS} from '../main-menu-panel/mainMenu.constants';
 import {setMenuSelectionPage, setSidePanelVisible} from '../main-menu-panel/mainMenuPanel.slice';
 import {PAGE_KEYS} from '../page/pageKeys.constants';
@@ -48,6 +49,8 @@ const useMemoModal = ({openSpotInNotebook}) => {
   const initialValues = isEmpty(memo) ? {} : memo;
 
   /* Side Effects */
+
+  useUnsavedEdit(hasUnsavedChanges);
 
   // Clear the values on the way out so the next memo doesn't open on top of this one's. The Memos page and this modal
   // share the 'memos' key, so leftover values would otherwise show a saved memo's title, buttons and checked Spots

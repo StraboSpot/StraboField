@@ -49,6 +49,8 @@ const initialConnectionsState = {
   isPendingImagesChanges: false,
   isProfileUploadNeeded: false,
   isProjectSyncNeeded: false,
+  // A sync the user started waits for their unsaved changes, and auto sync runs it once they are saved or discarded
+  isSyncAfterEditsRequested: false,
   isTransferringImages: false,
   isWifiOnlyForImages: true,
   // The name each dataset had the last time this device and the server agreed on it, by id, which tells which side
@@ -154,6 +156,7 @@ const connectionsSlice = createSlice({
       state.isLocalSaveNeeded = false;
       state.isPendingImagesChanges = false;
       state.isProjectSyncNeeded = false;
+      state.isSyncAfterEditsRequested = false;
       state.lastSyncedDatasetNames = {};
       state.lastSyncedDatasetTimestamps = {};
       state.lastSyncedProject = null;
@@ -266,6 +269,9 @@ const connectionsSlice = createSlice({
     setTransferringImages(state, action) {
       state.isTransferringImages = action.payload;
     },
+    setSyncAfterEditsRequested(state, action) {
+      state.isSyncAfterEditsRequested = action.payload;
+    },
     setWifiOnlyForImages(state, action) {
       state.isWifiOnlyForImages = action.payload;
     },
@@ -325,6 +331,7 @@ export const {
   setProjectSaveStatus,
   setProjectSyncNeeded,
   setSpotsUploadedTimestamp,
+  setSyncAfterEditsRequested,
   setTransferringImages,
   setWifiOnlyForImages,
   startedImageUpload,

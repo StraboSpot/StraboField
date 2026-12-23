@@ -1,4 +1,4 @@
-import React, {useLayoutEffect, useRef} from 'react';
+import React, {useLayoutEffect, useRef, useState} from 'react';
 
 import {useToast} from 'react-native-toast-notifications';
 import {useDispatch, useSelector} from 'react-redux';
@@ -10,6 +10,7 @@ import Form from '../form/Form';
 import {getLabel, hasErrors, validateForm} from '../form/form.helpers';
 import FormFlatList from '../form/FormFlatList';
 import FormikWrapper from '../form/FormikWrapper';
+import useUnsavedEdit from '../home/useUnsavedEdit';
 
 let timeout;
 
@@ -26,6 +27,8 @@ const ProjectDescription = () => {
   const descriptionFormRef = useRef(null);
   const hasSavedRef = useRef(false);
 
+  const [isFormDirty, setIsFormDirty] = useState(false);
+
   /* Derived Variables */
 
   const projectDescription = {
@@ -36,6 +39,8 @@ const ProjectDescription = () => {
   };
 
   /* Side Effects */
+
+  useUnsavedEdit(isFormDirty);
 
   useLayoutEffect(() => {
     // The pending save would fire against a form that no longer exists, and doCleanup saves what it was waiting on
@@ -95,6 +100,7 @@ const ProjectDescription = () => {
         formName={PROJECT_DESCRIPTION_FORM_NAME}
         initialValues={projectDescription}
         innerRef={descriptionFormRef}
+        setIsFormDirty={setIsFormDirty}
       >
         {formProps => (
           <Form

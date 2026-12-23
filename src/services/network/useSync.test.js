@@ -16,6 +16,8 @@ import connectionsReducer, {
   setLastSyncedDatasets,
   setProjectMissingOnServer,
 } from '../../modules/connections/connections.slice';
+import homeReducer, {setUnsavedEdit} from '../../modules/home/home.slice';
+import mapReducer from '../../modules/maps/maps.slice';
 import projectReducer, {addedDataset, addedSampleSpotIdToUpload} from '../../modules/project/projects.slice';
 import spotReducer from '../../modules/spots/spots.slice';
 import userReducer from '../../modules/user/userProfile.slice';
@@ -63,8 +65,8 @@ const renderHook = () => {
       spot: spotReducer(undefined, {type: 'init'}),
       user: {...userReducer(undefined, {type: 'init'}), encoded_login: 'login'},
     },
-    reducer: combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer,
-      user: userReducer}),
+    reducer: combineReducers({connections: connectionsReducer, home: homeReducer, map: mapReducer,
+      project: projectReducer, spot: spotReducer, user: userReducer}),
   });
   let api;
   const Probe = () => {
@@ -94,6 +96,16 @@ beforeEach(() => {
   Object.values(mockUpload).forEach(mockFn => mockFn.mockReset());
   Object.values(mockServer).forEach(mockFn => mockFn.mockReset());
   serverCheckFinds();
+});
+
+// Saved after a sync, they would go up over what it brought in
+it('doesn\'t start a sync the user asked for while something open has unsaved changes', async () => {
+  const getApi = renderHook();
+  ReactTestRenderer.act(() => {
+    mockStore.dispatch(setUnsavedEdit({id: 'memo', isUnsaved: true}));
+  });
+  expect(await getApi().syncProjectNow()).toEqual({status: SYNC_STATUS.UNSAVED_EDITS});
+  expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
 });
 
 describe('the project', () => {

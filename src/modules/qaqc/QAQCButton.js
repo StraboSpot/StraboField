@@ -46,6 +46,10 @@ const QAQCButton = ({dataset}) => {
     try {
       const result = await syncProjectNow();
       if (result.status === SYNC_STATUS.BUSY) return showError(result.busyMessage);
+      // QA/QC downloads the project over this device's copy, so it doesn't run by itself later as other syncs do
+      if (result.status === SYNC_STATUS.UNSAVED_EDITS) {
+        return showError('Save or discard your unsaved changes, then run QAQC again.');
+      }
       if (result.status === SYNC_STATUS.KEPT_ON_DEVICE) {
         return showError('This project is kept on this device only, so there is no copy on the server to check.');
       }

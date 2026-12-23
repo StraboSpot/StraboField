@@ -21,7 +21,7 @@ import {IconRow, TransferChecklist, TransferSummary} from '../../../shared/ui/Tr
 import {store} from '../../../store/ConfigureStore';
 import LottieAnimations from '../../../utils/animations/LottieAnimations';
 import {SYNC_STATUS, SYNC_STEP} from '../../connections/connections.constants';
-import {choseUploadProjectAgain} from '../../connections/connections.slice';
+import {choseUploadProjectAgain, setSyncAfterEditsRequested} from '../../connections/connections.slice';
 import {clearedStatusMessages, setIsProgressModalVisible} from '../../home/home.slice';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from '../backup/backup.constants';
 import {setIsImageTransferring} from '../projects.slice';
@@ -41,6 +41,7 @@ const getModalTitle = (syncState, hasSummary) => ({
   'kept on device': 'Not Synced',
   'not started': 'Sync Project',
   'syncing': 'Syncing',
+  'unsaved edits': 'Waiting to Sync',
   'waiting': 'Syncing',
 }[syncState]);
 
@@ -95,7 +96,7 @@ const SyncModal = ({
   // waits for the Spot it needs on the server (afterSyncActionSpotId), which a conflict can keep from going up.
   const isAfterSyncActionShown = syncState === 'complete' && !!onAfterSyncActionPressed && !isAfterSyncActionSpotUnsent;
 
-  const isEnded = syncState === 'complete' || syncState === 'error' || syncState === 'kept on device';
+  const isEnded = ['complete', 'error', 'kept on device', 'unsaved edits'].includes(syncState);
 
   // A dataset in conflict whole, or a project the server no longer has, stops the sync, which starts again by itself
   // once the last is decided, but can find another sync running and not start. Sync is offered then: with one left it
@@ -162,6 +163,11 @@ const SyncModal = ({
       }
       if (result.status === SYNC_STATUS.CONFLICTS || result.status === SYNC_STATUS.MISSING_ON_SERVER) {
         return handleResolveConflictsPressed();
+      }
+      // The changes are behind this modal, so auto sync runs the sync once they are saved or discarded
+      if (result.status === SYNC_STATUS.UNSAVED_EDITS) {
+        dispatch(setSyncAfterEditsRequested(true));
+        return setSyncState('unsaved edits');
       }
       if (result.status === SYNC_STATUS.KEPT_ON_DEVICE) return setSyncState('kept on device');
       if (result.status === SYNC_STATUS.PROJECT_CHANGED) throw Error('Another project was opened during the sync.');
@@ -304,6 +310,12 @@ const SyncModal = ({
     </View>
   );
 
+  const renderUnsavedEditsView = () => (
+    <Text style={[overlayStyles.contentText, {padding: 10}]}>
+      You have unsaved changes. The sync will start once you save or discard them.
+    </Text>
+  );
+
   /* View */
 
   return (
@@ -327,8 +339,9 @@ const SyncModal = ({
             <SyncConflictChoices onLastResolved={() => initiateSync()}/>
           )
           : syncState === 'kept on device' ? renderKeptOnDeviceView()
-            : syncState !== 'error' ? renderSyncProgress()
-              : renderErrorView()}
+            : syncState === 'unsaved edits' ? renderUnsavedEditsView()
+              : syncState !== 'error' ? renderSyncProgress()
+                : renderErrorView()}
     </ModalWrapper>
   );
 };

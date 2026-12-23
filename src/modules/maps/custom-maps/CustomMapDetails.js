@@ -25,6 +25,7 @@ import formStyles from '../../form/form.styles';
 import FormikWrapper from '../../form/FormikWrapper';
 import TextInputField from '../../form/inputs/TextInputField';
 import {openedOfflineMapsModalForMap} from '../../home/home.slice';
+import useUnsavedEdit from '../../home/useUnsavedEdit';
 import {MAIN_MENU_ITEMS, SIDE_PANEL_VIEWS} from '../../main-menu-panel/mainMenu.constants';
 import {setMenuSelectionPage, setSidePanelVisible} from '../../main-menu-panel/mainMenuPanel.slice';
 import SidePanelHeader from '../../main-menu-panel/side-panel/SidePanelHeader';
@@ -52,6 +53,7 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
 
   /* Local State */
 
+  const [isFormDirty, setIsFormDirty] = useState(false);
   const [isFormInvalid, setIsFormInvalid] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingModalVisible, setIsLoadingModalVisible] = useState(false);
@@ -68,6 +70,10 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
   // The stored map rather than the copy opened for editing, which misses an extent fetched since
   const savedCustomMap = customMaps[customMapToEdit?.id];
   const offlineMap = savedCustomMap && getOfflineMap(offlineMaps, savedCustomMap);
+
+  /* Side Effects */
+
+  useUnsavedEdit(isFormDirty);
 
   /* Event Handlers */
 
@@ -356,6 +362,7 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
     <FormikWrapper
       enableReinitialize={true}
       initialValues={initialCustomMapValues}
+      setIsFormDirty={setIsFormDirty}
       setIsFormInvalid={setIsFormInvalid}
       validate={validateCustomMap}
     >

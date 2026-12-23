@@ -1,4 +1,4 @@
-import React, {useRef} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import {ListItem} from '@rn-vui/base';
@@ -11,6 +11,7 @@ import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import FormikWrapper from '../form/FormikWrapper';
 import DateInputField from '../form/inputs/DateInputField';
 import TextInputField from '../form/inputs/TextInputField';
+import useUnsavedEdit from '../home/useUnsavedEdit';
 import {updatedProject} from '../project/projects.slice';
 
 // dailyNote is the note to edit, or {} to add a new one
@@ -24,10 +25,16 @@ const DailyNotesModal = ({closeModal, dailyNote}) => {
 
   const formRef = useRef(null);
 
+  const [isFormDirty, setIsFormDirty] = useState(false);
+
   /* Derived Variables */
 
   // Formik reads these only on mount, and the modal mounts once per note, so a new note keeps the date it opened with
   const initialValues = {...dailyNote, date: dailyNote.date || new Date().toISOString()};
+
+  /* Side Effects */
+
+  useUnsavedEdit(isFormDirty);
 
   /* Logic Helpers */
 
@@ -76,6 +83,7 @@ const DailyNotesModal = ({closeModal, dailyNote}) => {
         <FormikWrapper
           initialValues={initialValues}
           innerRef={formRef}
+          setIsFormDirty={setIsFormDirty}
         >
           <View>
             <ListItem containerStyle={commonStyles.listItemFormField}>

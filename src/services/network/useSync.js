@@ -12,6 +12,7 @@ import {
   setPendingImagesChanges,
   setProjectMissingOnServer,
 } from '../../modules/connections/connections.slice';
+import {selectHasUnsavedEdits} from '../../modules/home/useUnsavedEdit';
 import {setIsImageTransferring} from '../../modules/project/projects.slice';
 import {isSameId} from '../../shared/helpers';
 import {store} from '../../store/ConfigureStore';
@@ -232,8 +233,9 @@ const useSync = () => {
   // A sync the user asked for, as syncProject with isUserStarted. It holds the manual sync lock, so it never runs
   // beside another (the server can't take parallel dataset writes), and keeps the screen awake, releasing both however
   // it ends. Without syncing, it returns BUSY with a busyMessage when another sync the user asked for is running, or
-  // auto sync is.
+  // auto sync is. Nor does it sync while something open has unsaved changes, which it says with UNSAVED_EDITS.
   const syncProjectNow = async (options) => {
+    if (selectHasUnsavedEdits(store.getState())) return {status: SYNC_STATUS.UNSAVED_EDITS};
     const busyMessage = startManualSync();
     if (busyMessage) return {busyMessage: busyMessage, status: SYNC_STATUS.BUSY};
     activateKeepAwake();

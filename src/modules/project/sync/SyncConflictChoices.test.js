@@ -9,6 +9,8 @@ import SyncConflictChoices from './SyncConflictChoices';
 import {selectConflictCount} from '../../../services/files/syncConflicts.helpers';
 import {MISSING_PROJECT_STATUS} from '../../connections/connections.constants';
 import connectionsReducer from '../../connections/connections.slice';
+import homeReducer, {setUnsavedEdit} from '../../home/home.slice';
+import mapReducer from '../../maps/maps.slice';
 import spotReducer, {restoredSpots} from '../../spots/spots.slice';
 import projectReducer from '../projects.slice';
 
@@ -82,7 +84,8 @@ const renderChoices = (onLastResolved, {
       },
       spot: {...spotReducer(undefined, {type: 'init'}), spots: spots},
     },
-    reducer: combineReducers({connections: connectionsReducer, project: projectReducer, spot: spotReducer}),
+    reducer: combineReducers({connections: connectionsReducer, home: homeReducer, map: mapReducer,
+      project: projectReducer, spot: spotReducer}),
   });
   let renderer;
   ReactTestRenderer.act(() => {
@@ -396,6 +399,25 @@ it('waits for a running sync to finish before any choice can be made', () => {
 });
 
 // Spot 6 was deleted on the server, then here too before the user chose, so neither side has a copy left to keep
+// Saved after a choice, they would go over the copy just chosen
+it('waits for unsaved changes elsewhere before any choice can be made, and says so', () => {
+  const {renderer, store} = renderChoices(jest.fn(), {conflictedSpots: SPOT_CONFLICTS});
+  const getChoices = () => ['Upload It Again', 'Delete Here Too', 'Keep Device', 'Keep Server']
+    .flatMap(title => findButtons(renderer, title));
+  const getMessages = () => renderer.root.findAllByType(Text)
+    .filter(node => [node.props.children].flat().join('').includes('unsaved changes'));
+  const setUnsaved = isUnsaved => ReactTestRenderer.act(() => {
+    store.dispatch(setUnsavedEdit({id: 'page', isUnsaved: isUnsaved}));
+  });
+  expect(getChoices().some(button => button.props.disabled)).toBe(false);
+  expect(getMessages()).toHaveLength(0);
+  setUnsaved(true);
+  expect(getChoices().every(button => button.props.disabled)).toBe(true);
+  expect(getMessages()).toHaveLength(1);
+  setUnsaved(false);
+  expect(getChoices().some(button => button.props.disabled)).toBe(false);
+});
+
 describe('a Spot in conflict deleted on both sides', () => {
   const {6: deletedSpot, ...spotsLeft} = DEVICE_SPOTS;
 

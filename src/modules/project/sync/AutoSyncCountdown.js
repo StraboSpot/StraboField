@@ -4,11 +4,13 @@ import {Text} from 'react-native';
 import {useSelector} from 'react-redux';
 
 import useIsConnectionAvailable from '../../connections/useConnectionStatus';
+import {selectHasUnsavedEdits} from '../../home/useUnsavedEdit';
 
 const AutoSyncCountdown = () => {
 
   /* Data Hooks */
 
+  const hasUnsavedEdits = useSelector(selectHasUnsavedEdits);
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
   const isOnline = useIsConnectionAvailable();
   const nextAutoSyncTime = useSelector(state => state.connections.nextAutoSyncTime);
@@ -43,9 +45,10 @@ const AutoSyncCountdown = () => {
   return (
     <Text style={{paddingVertical: 5}}>
       {isAutoSyncing ? 'Auto syncing...'
-        : !syncFrequency ? 'Auto sync is off.'
-          : !isOnline ? 'Auto sync is paused while offline.'
-            : countdown !== null ? `Next auto sync in ${formatCountdown(countdown)}` : ''}
+        : hasUnsavedEdits ? 'Sync is waiting until you save or discard your unsaved changes.'
+          : !syncFrequency ? 'Auto sync is off.'
+            : !isOnline ? 'Auto sync is paused while offline.'
+              : countdown !== null ? `Next auto sync in ${formatCountdown(countdown)}` : ''}
     </Text>
   );
 };

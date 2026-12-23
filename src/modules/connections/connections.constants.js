@@ -1,7 +1,9 @@
 // Outcome of the project save the web listener middleware sends to the server, for callers that can't
 // use its toasts — a modal is painted over the toast layer, so toasts shown from one are never visible.
+// WAITING is for a save that goes up once the user's unsaved changes elsewhere are saved or discarded.
 export const PROJECT_SAVE_STATUS = {
   SAVING: 'saving',
+  WAITING: 'waiting',
   SAVED: 'saved',
   ERROR: 'error',
 };
@@ -17,8 +19,9 @@ export const MISSING_PROJECT_STATUS = {
 
 // How a sync ended (useSync's syncProject and syncProjectNow): ran to its end; didn't start, as another sync the user
 // asked for, or auto sync, was running; stopped before sending anything by a dataset in conflict whole, in a sync the
-// user asked for; stopped by a project the server no longer has, or one kept on this device only; or left off once
-// another project was opened, as what it checked belongs to the old one
+// user asked for; stopped by a project the server no longer has, or one kept on this device only; left off once
+// another project was opened, as what it checked belongs to the old one; or didn't start, as something open has unsaved
+// changes
 export const SYNC_STATUS = {
   DONE: 'done',
   BUSY: 'busy',
@@ -26,6 +29,7 @@ export const SYNC_STATUS = {
   MISSING_ON_SERVER: 'missingOnServer',
   KEPT_ON_DEVICE: 'keptOnDevice',
   PROJECT_CHANGED: 'projectChanged',
+  UNSAVED_EDITS: 'unsavedEdits',
 };
 
 // The steps of a sync, each said to be done (syncProject's onStepDone) as it ends: sending changes, uploading images,

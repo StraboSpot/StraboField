@@ -1,8 +1,13 @@
 import React from 'react';
 
+import {combineReducers, configureStore} from '@reduxjs/toolkit';
+import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
 import {LeavePageContext, useUnsavedFormChanges} from './LeavePageContext';
+import homeReducer from '../home/home.slice';
+import {selectHasUnsavedEdits} from '../home/useUnsavedEdit';
+import mapReducer from '../maps/maps.slice';
 
 // What a page tells the gate about its form. Getting it wrong either asks about changes already saved or thrown away,
 // or lets the page be left with changes nobody was asked about.
@@ -19,7 +24,9 @@ describe('useUnsavedFormChanges', () => {
         openPage = null;
       },
     };
+    const store = configureStore({reducer: combineReducers({home: homeReducer, map: mapReducer})});
     let hookApi;
+    let renderer;
     const Probe = () => {
       hookApi = useUnsavedFormChanges({
         formRef: {current: form},
@@ -32,9 +39,18 @@ describe('useUnsavedFormChanges', () => {
       return null;
     };
     ReactTestRenderer.act(() => {
-      ReactTestRenderer.create(<LeavePageContext.Provider value={leavePage}><Probe/></LeavePageContext.Provider>);
+      renderer = ReactTestRenderer.create(
+        <Provider store={store}>
+          <LeavePageContext.Provider value={leavePage}><Probe/></LeavePageContext.Provider>
+        </Provider>);
     });
-    return {form, getHook: () => hookApi, getOpenPage: () => openPage};
+    return {
+      form,
+      getHasUnsavedEdits: () => selectHasUnsavedEdits(store.getState()),
+      getHook: () => hookApi,
+      getOpenPage: () => openPage,
+      unmount: () => ReactTestRenderer.act(() => renderer.unmount()),
+    };
   };
 
   const type = (form, note) => {
@@ -49,6 +65,18 @@ describe('useUnsavedFormChanges', () => {
     expect(getOpenPage().getHasUnsavedChanges()).toBe(true);
     getHook().markSaved();
     expect(getOpenPage().getHasUnsavedChanges()).toBe(false);
+  });
+
+  it('holds syncs while the form is changed, until it is put back or the page closes', () => {
+    const {getHasUnsavedEdits, getHook, unmount} = renderHook();
+    expect(getHasUnsavedEdits()).toBe(false);
+    ReactTestRenderer.act(() => getHook().setIsFormDirty(true));
+    expect(getHasUnsavedEdits()).toBe(true);
+    ReactTestRenderer.act(() => getHook().setIsFormDirty(false));
+    expect(getHasUnsavedEdits()).toBe(false);
+    ReactTestRenderer.act(() => getHook().setIsFormDirty(true));
+    unmount();
+    expect(getHasUnsavedEdits()).toBe(false);
   });
 
   it('asks again about changes made after a save', () => {

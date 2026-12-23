@@ -41,6 +41,7 @@ import {
   requestedSyncNow,
 } from '../../connections/connections.slice';
 import useIsConnectionAvailable from '../../connections/useConnectionStatus';
+import {selectHasUnsavedEdits} from '../../home/useUnsavedEdit';
 import {getSpotsCount} from '../../spots/spots.helpers';
 import {BACKUP_ICON_NAMES, ICON_TYPE} from '../backup/backup.constants';
 import useDeleteDataset from '../datasets/useDeleteDataset';
@@ -59,6 +60,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
   const conflictedSpots = useSelector(selectConflictedSpots);
   const datasets = useSelector(state => state.project.datasets);
   const expectedServerTimestamps = useSelector(state => state.project.expectedServerTimestamps);
+  const hasUnsavedEdits = useSelector(selectHasUnsavedEdits);
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
   const isProjectMissingOnServer = useSelector(selectIsProjectMissingOnServer);
   const movedSpotsToUpload = useSelector(state => state.project.movedSpotsToUpload);
@@ -98,8 +100,8 @@ const SyncConflictChoices = ({onLastResolved}) => {
   const conflictCount = changeConflictCount + conflictedDatasetIds.length + (isProjectMissingOnServer ? 1 : 0);
   const projectName = project?.description?.project_name;
   // Each choice waits for one being made, and for a running sync, which can still find more conflicts and is sending
-  // what a dataset's choice would send
-  const isChoiceBlocked = !!resolvingId || isAutoSyncing;
+  // what a dataset's choice would send. Unsaved changes come first too, or saving them after would go over the copy chosen
+  const isChoiceBlocked = !!resolvingId || isAutoSyncing || hasUnsavedEdits;
   const isWeb = Platform.OS === 'web';
   // The name and Spots in conflict of each dataset, those with a name in conflict first, then in the order found
   const datasetIdsWithConflicts = [
@@ -437,6 +439,11 @@ const SyncConflictChoices = ({onLastResolved}) => {
 
   return (
     <>
+      {hasUnsavedEdits && conflictCount > 0 && (
+        <Text style={[commonStyles.listItemTitle, styles.intro]}>
+          You have unsaved changes. Save or discard them before resolving conflicts.
+        </Text>
+      )}
       {isProjectMissingOnServer && renderMissingProject()}
       {/* A dataset's choices need the server; the rest change only this device, and sync after */}
       {!isConnectionAvailable && conflictedDatasetIds.length > 0 && (

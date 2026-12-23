@@ -1,4 +1,4 @@
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 
 import {useToast} from 'react-native-toast-notifications';
 import {useDispatch, useSelector} from 'react-redux';
@@ -10,6 +10,7 @@ import Form from '../form/Form';
 import {validateForm} from '../form/form.helpers';
 import FormFlatList from '../form/FormFlatList';
 import FormikWrapper from '../form/FormikWrapper';
+import useUnsavedEdit from '../home/useUnsavedEdit';
 
 const NamingConventions = () => {
   /* Data Hooks */
@@ -24,7 +25,12 @@ const NamingConventions = () => {
   const formRef = useRef(null);
   const hasSavedRef = useRef(false);
 
+  const [isFormDirty, setIsFormDirty] = useState(false);
+
   /* Side Effects */
+
+  // A change is saved as it is made, so only a value in error stays unsaved
+  useUnsavedEdit(isFormDirty);
 
   // Every change is written as it is made, so confirm the visit once on the way out rather than field by field
   useEffect(() => {
@@ -61,6 +67,7 @@ const NamingConventions = () => {
         formName={formName}
         initialValues={preferences}
         innerRef={formRef}
+        setIsFormDirty={setIsFormDirty}
         validateOnChange={false}
       >
         {formProps => (

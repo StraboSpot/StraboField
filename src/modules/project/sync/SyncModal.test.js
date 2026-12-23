@@ -132,6 +132,14 @@ describe('a sync that leaves Spots in conflict', () => {
   });
 });
 
+it('says the sync waits for unsaved changes, and asks for it to run after them', async () => {
+  const sync = holdSync();
+  const renderer = await renderModal();
+  await act(async () => sync.finish({status: SYNC_STATUS.UNSAVED_EDITS}));
+  expect(getLines(renderer)).toContain('You have unsaved changes. The sync will start once you save or discard them.');
+  expect(mockStore.getState().connections.isSyncAfterEditsRequested).toBe(true);
+});
+
 // Whichever sync sends them, as the progress is the connections slice's rather than the hook's
 it('shows how much of the batch of images has gone up under its step', async () => {
   const sync = holdSync();

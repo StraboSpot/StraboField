@@ -13,11 +13,10 @@ import connectionsReducer, {
   setManualSyncRequested,
   setProjectSaveStatus,
   setProjectSyncNeeded,
+  setSyncAfterEditsRequested,
 } from '../../modules/connections/connections.slice';
-import homeReducer from '../../modules/home/home.slice';
-import {MapEditContext} from '../../modules/maps/MapEditContext';
-import mapReducer from '../../modules/maps/maps.slice';
-import {LeavePageContext} from '../../modules/notebook-panel/LeavePageContext';
+import homeReducer, {setUnsavedEdit} from '../../modules/home/home.slice';
+import mapReducer, {setIsMapEditing} from '../../modules/maps/maps.slice';
 import projectReducer, {addedDataset, addedProjectFromServer} from '../../modules/project/projects.slice';
 import spotReducer from '../../modules/spots/spots.slice';
 import userReducer, {setUserData} from '../../modules/user/userProfile.slice';
@@ -58,12 +57,11 @@ jest.mock('../files/useUpload', () => ({
 jest.mock('../files/useUploadImages', () => () => ({initializeImageUpload: jest.fn()}));
 jest.mock('../../store/ConfigureStore', () => ({store: {getState: () => mockStore.getState()}}));
 
-// Online with auto sync on, so the hook syncs as soon as it mounts (it counts that as coming online). Map editing
-// covers an interval drag too. A notebook page's unsaved changes are read as each sync is due, so the test can change
-// them through getHasUnsavedPageChanges.
+// Online with auto sync on, so the hook syncs as soon as it mounts (it counts that as coming online), unless a map
+// edit or something else open has unsaved changes
 const renderHook = ({
   conflictedDatasetIds = [],
-  getHasUnsavedPageChanges = () => false,
+  hasUnsavedEdit = false,
   isEndpointSelected = false,
   isInternetReachable = true,
   isMapEditing = false,
@@ -80,7 +78,8 @@ const renderHook = ({
         isOnline: {isConnected: true, isInternetReachable: isInternetReachable, type: 'wifi'},
         isProjectSyncNeeded: isProjectSyncNeeded,
       },
-      map: mapReducer(undefined, {type: 'init'}),
+      home: {...homeReducer(undefined, {type: 'init'}), unsavedEditIds: hasUnsavedEdit ? ['memo'] : []},
+      map: {...mapReducer(undefined, {type: 'init'}), isMapEditing: isMapEditing},
       project: {...projectReducer(undefined, {type: 'init'}), project: {id: 1, modified_timestamp: 1}},
       user: {...userReducer(undefined, {type: 'init'}), encoded_login: 'old login'},
     },
@@ -100,12 +99,7 @@ const renderHook = ({
   };
   return ReactTestRenderer.act(async () => {
     renderer = ReactTestRenderer.create(
-      <Provider store={store}>
-        <LeavePageContext.Provider value={{hasUnsavedPageChanges: getHasUnsavedPageChanges}}>
-          <MapEditContext.Provider value={{isMapEditing: () => isMapEditing}}><Probe/></MapEditContext.Provider>
-        </LeavePageContext.Provider>
-      </Provider>,
-    );
+      <Provider store={store}><Probe/></Provider>);
   });
 };
 
@@ -166,10 +160,49 @@ it('looks for the images of Spots a merge took from the server', async () => {
     expect.objectContaining({hasMergedSpots: true}));
 });
 
-it('waits while the map is being edited', async () => {
-  await renderHook({isMapEditing: true});
-  expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
-  expect(mockDownload.applyServerDownloads).not.toHaveBeenCalled();
+// Saved after a sync, unsaved changes would go up over what it brought in
+describe('with unsaved changes open', () => {
+  const dispatch = action => ReactTestRenderer.act(async () => {
+    mockStore.dispatch(action);
+  });
+  const endEdit = () => dispatch(setUnsavedEdit({id: 'memo', isUnsaved: false}));
+
+  it('waits for a map edit, then syncs once it ends', async () => {
+    await renderHook({isMapEditing: true});
+    expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+    await dispatch(setIsMapEditing(false));
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the last of them, then syncs once', async () => {
+    await renderHook({hasUnsavedEdit: true});
+    await dispatch(setUnsavedEdit({id: 'page', isUnsaved: true}));
+    await endEdit();
+    expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+    await dispatch(setUnsavedEdit({id: 'page', isUnsaved: false}));
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+  });
+
+  it('doesn\'t sync as they end when none came due meanwhile', async () => {
+    await renderHook();
+    mockUpload.classifyServerDatasets.mockClear();
+    await dispatch(setUnsavedEdit({id: 'memo', isUnsaved: true}));
+    await endEdit();
+    expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+  });
+
+  // Stops at a dataset in conflict, as only a sync the user started does
+  it('runs a sync the user started once they end, with auto sync off, as one they started', async () => {
+    mockUpload.classifyServerDatasets.mockResolvedValue(serverCheckResult({conflictIds: ['12']}));
+    await renderHook({hasUnsavedEdit: true, syncFrequency: 0});
+    await dispatch(addedDataset({id: 12, name: 'Default'}));
+    await dispatch(setSyncAfterEditsRequested(true));
+    expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+    await endEdit();
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+    expect(mockDownload.mergeServerProject).not.toHaveBeenCalled();
+    expect(mockStore.getState().connections.isSyncAfterEditsRequested).toBe(false);
+  });
 });
 
 it('waits while a manual sync runs', async () => {
@@ -441,16 +474,36 @@ describe('on the web', () => {
     expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);
   });
 
-  // Saved after a pull, the changes would go up over what it brought; saved first, the sync finds a Spot changed on both
-  it('waits while a notebook page has changes not yet saved', async () => {
-    let hasUnsavedPageChanges = true;
-    await renderHook({getHasUnsavedPageChanges: () => hasUnsavedPageChanges, syncFrequency: 0});
+  it('holds its pulls while something open has unsaved changes, and asks again after', async () => {
+    await renderHook({syncFrequency: 0});
+    await ReactTestRenderer.act(async () => mockStore.dispatch(setUnsavedEdit({id: 'page', isUnsaved: true})));
     mockUpload.classifyServerDatasets.mockClear();
     await advance(60000);
     expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
-    hasUnsavedPageChanges = false;
-    await advance(30000);
+    await ReactTestRenderer.act(async () => mockStore.dispatch(setUnsavedEdit({id: 'page', isUnsaved: false})));
+    await advance(1500);
     expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+    await advance(30000);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);
+  });
+
+  // The save that ends the wait has a sync of its own coming, so the one that waited is the same one
+  it('syncs once for a save that ends the wait', async () => {
+    await renderHook({hasUnsavedEdit: true, syncFrequency: 0});
+    await ReactTestRenderer.act(async () => {
+      mockStore.dispatch(setProjectSyncNeeded());
+      mockStore.dispatch(setUnsavedEdit({id: 'memo', isUnsaved: false}));
+    });
+    await advance(10000);
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+  });
+
+  // As loading tags does, with a notebook page changed behind it
+  it('tells a dialog waiting for its save that it waits for unsaved changes', async () => {
+    await renderHook({hasUnsavedEdit: true, syncFrequency: 0});
+    await change();
+    await advance(1500);
+    expect(mockStore.getState().connections.projectSaveStatus).toBe(PROJECT_SAVE_STATUS.WAITING);
   });
 
   // Nothing is lost, so there is nothing to say, but a change made while the server still can't be reached is reported
