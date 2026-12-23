@@ -29,11 +29,13 @@ const ProjectPrivacy = () => {
   const hasSavedRef = useRef(false);
 
   const [isFormDirty, setIsFormDirty] = useState(false);
+  const [isSaved, setIsSaved] = useState(true);
 
   /* Side Effects */
 
-  // A change is saved as it is made, so only a value in error stays unsaved
-  useUnsavedEdit(isFormDirty);
+  // A change is saved as it is made, so only a value in error stays unsaved. The form alone can't tell, as it stays dirty
+  // when what was saved of the text, trimmed, is what was there before.
+  useUnsavedEdit(isFormDirty && !isSaved);
 
   // Whether a project is public has consequences worth confirming, and the change is written as it is made, so
   // confirm the visit once on the way out
@@ -55,6 +57,7 @@ const ProjectPrivacy = () => {
       values: {...formRef.current.values, [name]: value},
     });
     formRef.current.setErrors(errors);
+    setIsSaved(isEmpty(errors));
     if (!isEmpty(errors)) return;
     console.log('Saving privacy preferences to Project ...', updatedValues);
     dispatch(updatedProject({field: 'preferences', value: updatedValues}));

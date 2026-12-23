@@ -28,6 +28,7 @@ const ProjectDescription = () => {
   const hasSavedRef = useRef(false);
 
   const [isFormDirty, setIsFormDirty] = useState(false);
+  const [isSaved, setIsSaved] = useState(true);
 
   /* Derived Variables */
 
@@ -40,7 +41,8 @@ const ProjectDescription = () => {
 
   /* Side Effects */
 
-  useUnsavedEdit(isFormDirty);
+  // The form alone can't tell, as it stays dirty when what was saved of the text, trimmed, is what was there before
+  useUnsavedEdit(isFormDirty && !isSaved);
 
   useLayoutEffect(() => {
     // The pending save would fire against a form that no longer exists, and doCleanup saves what it was waiting on
@@ -72,13 +74,17 @@ const ProjectDescription = () => {
   };
 
   const setFieldValueAndSaveAfterPause = async (name, value) => {
+    setIsSaved(false);
     await descriptionFormRef.current.setFieldValue(name, value);
     console.log('updated field value');
 
     // Wait 2000 milliseconds (2 seconds) from last change before saving
     if (timeout) clearTimeout(timeout);
     timeout = setTimeout(async () => {
-      if (!hasErrors(descriptionFormRef.current)) await saveForm(descriptionFormRef.current);
+      timeout = null;
+      if (hasErrors(descriptionFormRef.current)) return;
+      await saveForm(descriptionFormRef.current);
+      if (!timeout) setIsSaved(true);  // Unless changed again while it was saving
     }, 2000);
   };
 

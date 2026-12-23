@@ -98,10 +98,26 @@ it('holds syncs for the project description until it is saved', async () => {
   jest.useRealTimers();
 });
 
+// Trimmed, what is saved is what was there before, so the form still differs from it
+it('holds no sync once a space typed after the project name is saved without it', async () => {
+  jest.useFakeTimers();
+  const getHasUnsavedEdits = open(<ProjectDescription/>);
+  await type('North ', 'North');
+  expect(getHasUnsavedEdits()).toBe(true);
+  await ReactTestRenderer.act(async () => jest.advanceTimersByTimeAsync(2000));
+  expect(getHasUnsavedEdits()).toBe(false);
+  await type('North A', 'North ');
+  expect(getHasUnsavedEdits()).toBe(true);
+  await close();
+  jest.useRealTimers();
+});
+
 it('holds no sync for a preference, as it is saved as it is typed', async () => {
   const getHasUnsavedEdits = open(<NamingConventions/>);
   expect(getHasUnsavedEdits()).toBe(false);
   await type('AB');
+  expect(getHasUnsavedEdits()).toBe(false);
+  await type('AB ', 'AB');
   expect(getHasUnsavedEdits()).toBe(false);
   await close();
 });
