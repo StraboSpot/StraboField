@@ -15,14 +15,7 @@ tags: [server, sync]
 - runFlow: ../subflows/save-backup.yaml
 - runFlow: { file: ../subflows/restore-saved-backup.yaml, env: { BACKUP_NAME: ".*_${output.name}" } }
 # Move the Spot, then delete the dataset it was in, before either is synced
-- runFlow: { file: ../subflows/open-spot-from-list.yaml, env: { SPOT: "01" } }
-- tapOn: { point: "95%,24%" }   # the notebook's menu (three dots)
-- tapOn: "Show Metadata"
-- scrollUntilVisible:
-    element: { id: "move-to-dataset-Second" }
-    direction: DOWN
-- tapOn: { id: "move-to-dataset-Second" }
-- assertVisible: { id: "move-to-dataset-Second", checked: true }
+- runFlow: { file: ../subflows/move-spot-to-dataset.yaml, env: { SPOT: "01", DATASET: "Second" } }
 - runFlow: { file: ../subflows/delete-dataset.yaml, env: { DATASET: "Default" } }
 - runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Sent changes in Second\\." } }
 - assertNotVisible: "Resolve Conflicts"

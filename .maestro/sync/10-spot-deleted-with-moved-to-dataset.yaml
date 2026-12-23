@@ -1,0 +1,23 @@
+# A Spot moved into a dataset that is then deleted, before either is synced, is still in the dataset it left on the server.
+# The sync deletes it there too: downloading the project again doesn't bring it back. The save is opened only because it
+# leaves no dataset starred, and a starred one can't be deleted.
+appId: org.StraboSpot2
+name: Spot deleted with the dataset it was moved to stays deleted
+tags: [server, sync]
+---
+- evalScript: ${output.name = 'E2E-' + new Date().toISOString().replace(/[-:T]/g, '').slice(4, 12) + '-s10'}
+- runFlow: { file: ../subflows/start-signed-in-project.yaml, env: { PROJECT_NAME: "${output.name}" } }
+- runFlow: ../subflows/add-point-spot.yaml
+- runFlow: { file: ../subflows/add-dataset.yaml, env: { DATASET: "Second" } }
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Sent changes in .*" } }
+- tapOn: "OK"
+- runFlow: ../subflows/save-backup.yaml
+- runFlow: { file: ../subflows/restore-saved-backup.yaml, env: { BACKUP_NAME: ".*_${output.name}" } }
+- runFlow: { file: ../subflows/move-spot-to-dataset.yaml, env: { SPOT: "01", DATASET: "Second" } }
+- runFlow: { file: ../subflows/delete-dataset.yaml, env: { DATASET: "Second" } }
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Sent changes in Default\\." } }
+- assertNotVisible: "Resolve Conflicts"
+- tapOn: "OK"
+- runFlow: { file: ../subflows/download-server-copy.yaml, env: { NAME: "${output.name}" } }
+- runFlow: { file: ../subflows/assert-datasets.yaml, env: { LISTED: "Default", GONE: "Second" } }
+- runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "0" } }

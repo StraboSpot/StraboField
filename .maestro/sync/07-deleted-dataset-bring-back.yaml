@@ -1,5 +1,5 @@
 # A dataset deleted here that changed on the server since isn't deleted there: the sync asks, and Bring It Back brings the
-# server's copy down again.
+# server's copy down again, with its Spot back in its tag. Looked at in a fresh download, so on the server too.
 appId: org.StraboSpot2
 name: Deleted dataset changed on the server, Bring It Back
 tags: [server, sync]
@@ -13,3 +13,6 @@ tags: [server, sync]
 - assertNotVisible: "Resolve Conflicts"
 - tapOn: "OK"
 - runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "1" } }
+- runFlow: { file: ../subflows/download-server-copy.yaml, env: { NAME: "${output.name}" } }
+- runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "1" } }
+- runFlow: { file: ../subflows/assert-tag-spot-count.yaml, env: { TAG: "Tag A", COUNT: "1" } }

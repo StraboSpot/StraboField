@@ -1,10 +1,11 @@
-# One simulator plays two devices. A project with a Spot is synced and saved to the device, a note is written on the Spot
-# and synced, then the save is opened again and its dataset is deleted. The next sync finds the dataset deleted here and
-# changed on the server.
+# One simulator plays two devices. A project with a Spot, tagged Tag A, is synced and saved to the device, a note is
+# written on the Spot and synced, then the save is opened again and its dataset is deleted. The next sync finds the
+# dataset deleted here and changed on the server.
 appId: org.StraboSpot2
 ---
 - runFlow: { file: start-signed-in-project.yaml, env: { PROJECT_NAME: "${NAME}" } }
 - runFlow: add-point-spot.yaml
+- runFlow: { file: tag-spot.yaml, env: { TAG: "Tag A", SPOT: "01" } }
 - runFlow: { file: sync-now.yaml, env: { EXPECT: "Sent changes in Default\\." } }
 - tapOn: "OK"
 - runFlow: save-backup.yaml

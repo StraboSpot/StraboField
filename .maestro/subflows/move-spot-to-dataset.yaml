@@ -1,0 +1,11 @@
+# Open Spot ${SPOT} from the list -> its Metadata page -> pick the dataset ${DATASET}.
+appId: org.StraboSpot2
+---
+- runFlow: open-spot-from-list.yaml   # gets SPOT from here
+- tapOn: { point: "95%,24%" }   # the notebook's menu (three dots)
+- tapOn: "Show Metadata"
+- scrollUntilVisible:
+    element: { id: "move-to-dataset-${DATASET}" }
+    direction: DOWN
+- tapOn: { id: "move-to-dataset-${DATASET}" }
+- assertVisible: { id: "move-to-dataset-${DATASET}", checked: true }

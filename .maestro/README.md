@@ -51,16 +51,17 @@ These talk to the **live StraboSpot server** with whatever account is signed in 
 | `sync/04` | A Spot deleted and synced isn't put back by an older copy that still has it: the sync asks, and Keep Server deletes it there too |
 | `sync/05` | A tag, a memo, a template and a Spot deleted here and synced are gone from the server: downloading the project again brings none of them back |
 | `sync/06` | A dataset deleted here and synced is gone from the server: downloading the project again doesn't bring it back |
-| `sync/07` | A dataset deleted here that changed on the server isn't deleted there: the sync asks, and Bring It Back brings it down again |
+| `sync/07` | A dataset deleted here that changed on the server isn't deleted there: the sync asks, and Bring It Back brings it down again, with its Spot back in its tag |
 | `sync/08` | The same, and Delete There Too deletes it on the server |
 | `sync/09` | A Spot moved to another dataset isn't deleted with the one it left, when both go up in the same sync |
+| `sync/10` | A Spot moved into a dataset that is then deleted, before a sync, is gone from the server too |
 
 One simulator plays both devices: the project is saved to the device, changed and synced, and then the save is opened
 again, which is what a second device that hasn't synced yet would hold. A project opened from a save has no last sync to
 compare with, so every Spot that differs is asked about. Merging without asking takes two real devices, below.
 
 The notes for the server tests above apply here too: a signed-in simulator, run on their own, and each run leaves a
-project named `E2E-<MMDDhhmm>-s1` to `-s9` on the server and a save on the simulator.
+project named `E2E-<MMDDhhmm>-s1` to `-s10` on the server and a save on the simulator.
 
 ```bash
 maestro --device "<UDID>" test .maestro/sync/

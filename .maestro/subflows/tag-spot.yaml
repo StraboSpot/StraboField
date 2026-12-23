@@ -1,0 +1,25 @@
+# Create the tag ${TAG} from the Tags page and add Spot ${SPOT} to it.
+appId: org.StraboSpot2
+---
+- runFlow: open-main-menu.yaml
+- runFlow:   # the app remembers which menu sections were collapsed
+    when:
+      notVisible: "Tags"
+    commands:
+      - tapOn: "PROJECT DATA"
+- runFlow: { file: open-menu-page.yaml, env: { PAGE: "Tags", ADD: "Create New Tag" } }
+- tapOn: "Create New Tag"
+- tapOn: { id: "name" }
+- inputText: "${TAG}"
+- tapOn: "Dismiss"   # the keyboard covers Save
+- tapOn: "Save"
+- extendedWaitUntil: { visible: ".*${TAG}.*", timeout: 15000 }
+- tapOn: "${TAG}"
+- waitForAnimationToEnd
+- tapOn: { text: "Add/Remove", index: 0 }
+- waitForAnimationToEnd
+- tapOn: "${SPOT}"
+- waitForAnimationToEnd
+- tapOn: "${TAG}"   # back to the tag
+- extendedWaitUntil: { visible: "TAGGED SPOTS \\(1\\)", timeout: 15000 }
+- runFlow: close-side-panels.yaml

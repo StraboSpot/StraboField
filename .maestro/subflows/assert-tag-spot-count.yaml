@@ -1,0 +1,8 @@
+# Main menu -> Tags -> ${TAG}: check it holds ${COUNT} Spots (1 or more, as it shows no number for none), then close
+# the panels.
+appId: org.StraboSpot2
+---
+- runFlow: { file: open-menu-page.yaml, env: { PAGE: "Tags", ADD: "Create New Tag" } }
+- tapOn: "${TAG}"
+- extendedWaitUntil: { visible: "TAGGED SPOTS \\(${COUNT}\\)", timeout: 15000 }
+- runFlow: close-side-panels.yaml
