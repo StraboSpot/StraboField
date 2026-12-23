@@ -46,6 +46,9 @@ const initialConnectionsState = {
   isAutoSaving: false,
   isAutoSyncing: false,
   isForceOffline: false,
+  // Spots a sync merged or brought in can have images not on this device yet. Kept until they have been looked for, as
+  // the sync can stop before that, for unsaved changes or a lost connection, or images can be waiting for Wi-Fi.
+  isImageDownloadNeeded: false,
   isLocalSaveNeeded: false,
   isManualSyncRequested: false,
   isOnline: {},
@@ -158,6 +161,7 @@ const connectionsSlice = createSlice({
       state.conflictedProjectParts = [];
       state.conflictedSpots = [];
       state.incomingChanges = null;
+      state.isImageDownloadNeeded = false;
       state.isLocalSaveNeeded = false;
       state.isPendingImagesChanges = false;
       state.isProjectSyncNeeded = false;
@@ -220,6 +224,9 @@ const connectionsSlice = createSlice({
     },
     setForceOffline(state, action) {
       state.isForceOffline = action.payload;
+    },
+    setImageDownloadNeeded(state, action) {
+      state.isImageDownloadNeeded = action.payload;
     },
     setIncomingChanges(state, action) {
       state.incomingChanges = action.payload;
@@ -332,6 +339,7 @@ export const {
   setDatabaseIsSelected,
   setDatabaseVerify,
   setForceOffline,
+  setImageDownloadNeeded,
   setIncomingChanges,
   setLastSyncedDatasets,
   setLastSyncedProject,

@@ -12,6 +12,7 @@ import {DOWNLOAD_STEP} from '../../modules/connections/connections.constants';
 import {
   resetSyncState,
   setConflictedProjectParts,
+  setImageDownloadNeeded,
   setLocalSaveNeeded,
   setLastSyncedDatasets,
   setLastSyncedProject,
@@ -392,13 +393,11 @@ const useDownload = () => {
   /* Exported Functions */
 
   // Download + merge the given server datasets' spots. Callers pass only datasets that are safe to overwrite (no
-  // pending local edits). hasMergedSpots says Spots already came from the server another way (a dataset merged Spot by
-  // Spot), so their images are looked for too. isWifiOnlyIgnored gets images on any connection, for a sync the user
-  // asked for. Something open can have been edited since the sync began, and saved after this it would go over what came
-  // in, so then nothing is brought in (isHeld), for a sync after it is saved or discarded. areLinksRestored says whether
-  // a dataset the user brought back had its Spots go back in their tags and memos, which then has to go up.
-  const applyServerDownloads = async (serverDatasetsToPull,
-    {hasMergedSpots = false, isWifiOnlyIgnored = false} = {}) => {
+  // pending local edits). isWifiOnlyIgnored gets images on any connection, for a sync the user asked for. Something open
+  // can have been edited since the sync began, and saved after this it would go over what came in, so then nothing is
+  // brought in (isHeld), for a sync after it is saved or discarded. areLinksRestored says whether a dataset the user
+  // brought back had its Spots go back in their tags and memos, which then has to go up.
+  const applyServerDownloads = async (serverDatasetsToPull, {isWifiOnlyIgnored = false} = {}) => {
     // A download can replace the open project while this is fetching, and what was fetched belongs to the old one
     const projectId = project.id;
     const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
@@ -425,7 +424,10 @@ const useDownload = () => {
       datasetsToApply.forEach(serverDataset => dispatch(
         addedDatasetFromServer({...serverDataset, spotIds: serverSpots[serverDataset.id].map(spot => spot.properties.id)})));
       // Local now matches the server for these datasets - record them as the new base.
-      if (!isEmpty(datasetsToApply)) dispatch(setLastSyncedDatasets(datasetsToApply));
+      if (!isEmpty(datasetsToApply)) {
+        dispatch(setLastSyncedDatasets(datasetsToApply));
+        dispatch(setImageDownloadNeeded(true));
+      }
       const datasetsBroughtBack = datasetsToApply.filter(({id}) => store.getState().project.linksOfDeletedDatasets
         .some(({datasetId}) => isSameId(datasetId, id)));
       datasetsBroughtBack.forEach(({id}) => dispatch(restoredDatasetLinks(id)));
@@ -434,11 +436,11 @@ const useDownload = () => {
       dispatch(setLocalSaveNeeded());
     }
 
-    // Check for needed images when something downloaded, a prior attempt left some pending (retries transient
-    // failures) or the server may have a newer file than one here, which a failed download leaves for the next sync.
-    // Respect wifi-only since images are large/numerous.
+    // Check for needed images when Spots came from the server, now or in a sync that didn't get to their images, a prior
+    // attempt left some pending (retries transient failures) or the server may have a newer file than one here, which a
+    // failed download leaves for the next sync. Respect wifi-only since images are large/numerous.
     if (Platform.OS !== 'web' && (isWifiOnlyIgnored || connectionType === 'wifi' || !isWifiOnlyForImages)
-      && (serverDatasetsToPull.length || hasMergedSpots || isPendingImagesChanges || hasStaleImageFiles())) {
+      && (store.getState().connections.isImageDownloadNeeded || isPendingImagesChanges || hasStaleImageFiles())) {
       try {
         // Read live: addedSpotsFromServer above isn't reflected in the `spots` selector yet.
         const {project: liveProjectState, spot} = store.getState();
@@ -452,6 +454,7 @@ const useDownload = () => {
           }
           recordSavedFileVersions(savedIds, imageFiles);
         }
+        dispatch(setImageDownloadNeeded(false));
         // NOTE: don't touch isPendingImagesChanges here. That flag means "local images pending
         // UPLOAD" and is owned by the upload path. A failed download (e.g. an image referenced by
         // a spot but missing on both device and server) must not re-flag images as pending upload,

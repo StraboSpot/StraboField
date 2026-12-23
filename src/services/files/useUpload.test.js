@@ -309,6 +309,12 @@ describe('a dataset changed here and on the server', () => {
   });
 
   // For the sync's summary: it took Spot 2, which the server added, and dropped Spot 3, which the server deleted
+  // Its Spots can show images not here yet, and the sync can stop before looking for them
+  it('leaves the images of its Spots to be looked for', async () => {
+    const {store} = await checkMerge();
+    expect(store.getState().connections.isImageDownloadNeeded).toBe(true);
+  });
+
   it('counts as bringing in the server\'s changes', async () => {
     const {mergedReceivedIds} = await checkMerge();
     expect(mergedReceivedIds).toEqual(['12']);

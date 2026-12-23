@@ -153,14 +153,6 @@ it('keeps a conflict the server check still finds', async () => {
   expect(mockStore.getState().connections.conflictedDatasetIds).toEqual(['12']);
 });
 
-// Spots taken from the server in a merge can show images this device doesn't have yet
-it('looks for the images of Spots a merge took from the server', async () => {
-  mockUpload.classifyServerDatasets.mockResolvedValue(serverCheckResult({mergedIds: ['12']}));
-  await renderHook();
-  expect(mockDownload.applyServerDownloads).toHaveBeenCalledWith('old login', [],
-    expect.objectContaining({hasMergedSpots: true}));
-});
-
 // Saved after a sync, unsaved changes would go up over what it brought in
 describe('with unsaved changes open', () => {
   const dispatch = action => ReactTestRenderer.act(async () => {

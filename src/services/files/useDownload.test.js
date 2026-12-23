@@ -13,6 +13,7 @@ import connectionsReducer, {
   clearProjectSyncNeeded,
   setAutoSyncing,
   setLastSyncedProject,
+  setOnlineStatus,
 } from '../../modules/connections/connections.slice';
 import homeReducer, {setUnsavedEdit} from '../../modules/home/home.slice';
 import {CUSTOM_MAP_SOURCES} from '../../modules/maps/custom-maps/customMaps.constants';
@@ -709,6 +710,36 @@ describe('a Spot pulled with its image redrawn elsewhere', () => {
     expect(mockDevice.downloadImageAndSave.mock.calls).toEqual([[50]]);
     // The file is now the version its Spot gives, which is what a file with no record is taken to be
     expect(store.getState().connections.imageFileVersions).toEqual({});
+  });
+});
+
+// Images wait for Wi-Fi unless the user says otherwise, and a sync can stop before getting to them
+describe('the images of Spots brought in', () => {
+  const renderOn = (type) => {
+    const preloadedState = getPreloadedState();
+    preloadedState.connections.isOnline = {type: type};
+    return renderHook(preloadedState);
+  };
+  const applyDownloads = (getHook, datasets) => ReactTestRenderer.act(async () => {
+    await getHook().applyServerDownloads(datasets);
+  });
+  const isNeeded = store => store.getState().connections.isImageDownloadNeeded;
+
+  it('are looked for by the next sync that can get them', async () => {
+    const {getHook, store} = renderOn('cellular');
+    await applyDownloads(getHook, [{id: 12, modified_timestamp: 9, name: 'Open'}]);
+    expect(isNeeded(store)).toBe(true);
+    ReactTestRenderer.act(() => {
+      store.dispatch(setOnlineStatus({type: 'wifi'}));
+    });
+    await applyDownloads(getHook, []);
+    expect(isNeeded(store)).toBe(false);
+  });
+
+  it('are looked for once, not with every sync after', async () => {
+    const {getHook, store} = renderOn('wifi');
+    await applyDownloads(getHook, [{id: 12, modified_timestamp: 9, name: 'Open'}]);
+    expect(isNeeded(store)).toBe(false);
   });
 });
 

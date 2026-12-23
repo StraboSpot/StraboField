@@ -226,10 +226,7 @@ const useSync = () => {
 
     // Bring down what changed only on the server, and the images of Spots merged from it. The project's changes came in
     // with its merge.
-    const downloads = await applyServerDownloads(toPull, {
-      hasMergedSpots: mergedIds.length > 0,
-      isWifiOnlyIgnored: isUserStarted,
-    });
+    const downloads = await applyServerDownloads(toPull, {isWifiOnlyIgnored: isUserStarted});
     if (downloads?.isHeld) return {status: SYNC_STATUS.UNSAVED_EDITS};
     // Refused if the server's copy changed since the last upload, it goes up with the next sync, merged first
     if (downloads?.areLinksRestored && isSameProjectOpen()) {

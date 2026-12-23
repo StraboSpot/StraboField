@@ -20,6 +20,7 @@ import {
   setConflictedDatasetDeletes,
   setConflictedDatasetIds,
   setDatasetConflicts,
+  setImageDownloadNeeded,
   setLastSyncedDatasets,
   setLastSyncedProject,
   setLocalSaveNeeded,
@@ -224,6 +225,7 @@ const useUpload = () => {
       spotIds: spotIds,
     }));
     dispatch(setLastSyncedDatasets([serverDataset]));
+    dispatch(setImageDownloadNeeded(true));
     // Loads don't flag a device save (listenerMiddleware), but this lands in the open project
     dispatch(setLocalSaveNeeded());
     return {
