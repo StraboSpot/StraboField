@@ -7,7 +7,7 @@ import ReactTestRenderer from 'react-test-renderer';
 
 import SyncConflictChoices from './SyncConflictChoices';
 import {makeServerCopies} from '../../../../jest/serverCopies';
-import {selectConflictCount} from '../../../services/files/syncConflicts.helpers';
+import {compareDatasetsWithServer, selectConflictCount} from '../../../services/files/syncConflicts.helpers';
 import {MISSING_PROJECT_STATUS} from '../../connections/connections.constants';
 import connectionsReducer from '../../connections/connections.slice';
 import homeReducer, {setUnsavedEdit} from '../../home/home.slice';
@@ -61,13 +61,14 @@ const DEVICE_SPOTS = {
 
 // By default dataset 12 changed here and was deleted on the server, so it can only be kept whole
 const renderChoices = (onLastResolved, {
-  conflictedDatasetIds = ['12'], conflictedDatasetNames = [], conflictedProjectParts = [], conflictedSpots = [], isAutoSyncing = false,
-  isOnline = true, missingProjectStatus = null, projectState = {}, spots = DEVICE_SPOTS,
+  conflictedDatasetDeletes = [], conflictedDatasetIds = ['12'], conflictedDatasetNames = [], conflictedProjectParts = [],
+  conflictedSpots = [], isAutoSyncing = false, isOnline = true, missingProjectStatus = null, projectState = {}, spots = DEVICE_SPOTS,
 } = {}) => {
   const store = configureStore({
     preloadedState: {
       connections: {
         ...connectionsReducer(undefined, {type: 'init'}),
+        conflictedDatasetDeletes: conflictedDatasetDeletes,
         conflictedDatasetIds: conflictedDatasetIds,
         conflictedDatasetNames: conflictedDatasetNames,
         conflictedProjectParts: conflictedProjectParts,
@@ -510,6 +511,48 @@ describe('a Spot with several features in conflict', () => {
     const {renderer} = renderSeveral(jest.fn(), {name: 'Here', notes: 'Brown'});
     expect(findButtons(renderer, 'Keep Device')).toHaveLength(1);
     expect(findButtons(renderer, 'Keep Device for All')).toEqual([]);
+  });
+});
+
+// Dataset 14 was deleted here at 5, last synced at 4, and the server has it changed at 9
+describe('a dataset deleted here and changed on the server', () => {
+  const serverDataset = {id: 14, modified_timestamp: 9, name: 'Third Dataset'};
+  const renderDeleted = onLastResolved => renderChoices(onLastResolved, {
+    conflictedDatasetDeletes: [serverDataset],
+    conflictedDatasetIds: [],
+    isOnline: false,
+    projectState: {deletedDatasetsToUpload: [{datasetId: 14, deletedTimestamp: 5}]},
+  });
+  const compare = store => compareDatasetsWithServer(store.getState(), [serverDataset],
+    {isDatasetListReceived: true, projectId: 1});
+
+  it('comes back down with the next sync when brought back', async () => {
+    const onLastResolved = jest.fn();
+    const {renderer, store} = renderDeleted(onLastResolved);
+    await press(renderer, 'Bring It Back');
+    expect(selectConflictCount(store.getState())).toBe(0);
+    expect(onLastResolved).toHaveBeenCalledWith(true);
+    expect(compare(store)).toMatchObject({deleteConflicts: [], deleteIdsToSend: [], toPull: [serverDataset]});
+  });
+
+  it('is deleted there by the next sync, as of now, once the user confirms it', async () => {
+    answerWith('Delete');
+    const onLastResolved = jest.fn();
+    const {renderer, store} = renderDeleted(onLastResolved);
+    await press(renderer, 'Delete There Too');
+    expect(selectConflictCount(store.getState())).toBe(0);
+    expect(onLastResolved).toHaveBeenCalledWith(true);
+    expect(compare(store)).toMatchObject({deleteConflicts: [], deleteIdsToSend: [14], toPull: []});
+    expect(store.getState().project.deletedDatasetsToUpload[0].deletedTimestamp).toBeGreaterThan(9);
+  });
+
+  it('stays in conflict when the user cancels', async () => {
+    answerWith('Cancel');
+    const onLastResolved = jest.fn();
+    const {renderer, store} = renderDeleted(onLastResolved);
+    await press(renderer, 'Delete There Too');
+    expect(selectConflictCount(store.getState())).toBe(1);
+    expect(onLastResolved).not.toHaveBeenCalled();
   });
 });
 

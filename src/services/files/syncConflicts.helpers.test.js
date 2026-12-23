@@ -18,7 +18,7 @@ const makeState = ({
   readOnlyDatasetsIds = [],
   uncheckedDatasetTimestamps = {},
 } = {}) => ({
-  connections: {conflictedDatasetNames: [], conflictedDatasetIds, conflictedSpots, lastSyncedDatasetTimestamps, lastSyncedProjectTimestamp,
+  connections: {conflictedDatasetDeletes: [], conflictedDatasetNames: [], conflictedDatasetIds, conflictedSpots, lastSyncedDatasetTimestamps, lastSyncedProjectTimestamp,
     uncheckedDatasetTimestamps},
   project: {datasets, deletedDatasetsToUpload, deletedSpotsToUpload: [], expectedServerCopies: makeServerCopies({}),
     movedSpotsToUpload: [], project: {id: 1, modified_timestamp: 9}, readOnlyDatasetsIds},
@@ -63,7 +63,18 @@ describe('comparing the datasets with the server\'s', () => {
     const {changedThere, settledDeleteIds} = compare({deletedDatasetsToUpload},
       [{id: 12, modified_timestamp: 4}, {id: 14, modified_timestamp: 6}]);
     expect(settledDeleteIds).toEqual([13]);
-    expect(changedThere).toEqual([]);  // 14's delete goes up, so nothing of it comes down
+    expect(changedThere).toEqual([]);  // 14 was deleted here, so nothing of it comes down
+  });
+
+  // Deleting it there would take a change made on another device with it. With no base, nothing says it didn't change.
+  it('sends the delete of a dataset only while the server has it as this device last did', () => {
+    const {deleteConflicts, deleteIdsToSend} = compare({
+      datasets: {},
+      deletedDatasetsToUpload: [12, 13, 14].map(id => ({datasetId: id, deletedTimestamp: 7})),
+      lastSyncedDatasetTimestamps: {12: 4, 13: 4},
+    }, [{id: 12, modified_timestamp: 4}, {id: 13, modified_timestamp: 6}, {id: 14, modified_timestamp: 4}]);
+    expect(deleteIdsToSend).toEqual([12]);
+    expect(getIds(deleteConflicts)).toEqual([13, 14]);
   });
 
   it('deletes here a dataset gone from the server and unchanged here', () => {

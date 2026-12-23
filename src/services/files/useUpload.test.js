@@ -544,24 +544,64 @@ it('keeps a Spot in conflict when the server changes it again', async () => {
 describe('a dataset deleted here', () => {
   const checkThenSendDeletes = async (getHook) => {
     await ReactTestRenderer.act(async () => {
-      await getHook().classifyServerDatasets();
-      await getHook().uploadDatasetDeletes();
+      const {deleteIdsToSend} = await getHook().classifyServerDatasets();
+      await getHook().uploadDatasetDeletes(deleteIdsToSend);
     });
   };
 
   // Recorded with when it was deleted here, however long before the sync that was
   it('is deleted on the server, and not brought back down', async () => {
-    changedOnServer(13);
     const {getHook, store} = renderHook();
     store.dispatch(deletedDataset(13));
     const [{deletedTimestamp}] = store.getState().project.deletedDatasetsToUpload;
     await checkThenSendDeletes(getHook);
-    expect(mockServer.deleteDataset).toHaveBeenCalledWith(13);
+    expect(mockServer.deleteDataset.mock.calls).toEqual([[13]]);
     expect(store.getState().project.deletedDatasetsToUpload).toEqual([]);
     expect(store.getState().project.datasets[13]).toBeUndefined();
     // The delete itself records nothing, so an older copy sent later would bring the dataset back
     expect(store.getState().project.deletionsToUpload).toEqual(
       [{deleted_at: deletedTimestamp, id: 13, type: 'dataset'}]);
+  });
+
+  // As when another device added Spots to it while this one was offline
+  it('waits for the user when it changed on the server since, neither deleted there nor brought back', async () => {
+    changedOnServer(13);
+    const {getHook, store} = renderHook();
+    store.dispatch(deletedDataset(13));
+    await checkThenSendDeletes(getHook);
+    expect(mockServer.deleteDataset).not.toHaveBeenCalled();
+    const {connections, project} = store.getState();
+    expect(connections.conflictedDatasetDeletes).toEqual([{id: 13, modified_timestamp: 9}]);
+    expect(project.datasets[13]).toBeUndefined();
+    expect(project.deletedDatasetsToUpload.map(({datasetId}) => datasetId)).toEqual([13]);
+  });
+
+  // Still in the deleted dataset on the server, the Spot would be deleted there with it, and its image files too
+  it('waits while a Spot moved out of it is still to be moved on the server', async () => {
+    const {getHook, store} = renderHook();
+    store.dispatch(movedSpotIdBetweenDatasets({spotIds: [1], toDatasetId: 13}));
+    store.dispatch(deletedDataset(12));
+    await ReactTestRenderer.act(async () => {
+      const {deleteIdsToSend} = await getHook().classifyServerDatasets();
+      changedOnServer(13);  // So the dataset the Spot went to doesn't go up with this sync
+      await getHook().uploadDatasetsByIds([13]);
+      await getHook().uploadDatasetDeletes(deleteIdsToSend);
+    });
+    expect(mockServer.moveSpotToDataset).not.toHaveBeenCalled();
+    expect(mockServer.deleteDataset).not.toHaveBeenCalled();
+    expect(store.getState().project.deletedDatasetsToUpload.map(({datasetId}) => datasetId)).toEqual([12]);
+  });
+
+  it('is sent by the next sync when it was deleted after the server was checked', async () => {
+    const {getHook, store} = renderHook();
+    await ReactTestRenderer.act(async () => {
+      const {deleteIdsToSend} = await getHook().classifyServerDatasets();
+      store.dispatch(deletedDataset(13));
+      await getHook().uploadDatasetDeletes(deleteIdsToSend);
+    });
+    expect(mockServer.deleteDataset).not.toHaveBeenCalled();
+    await checkThenSendDeletes(getHook);
+    expect(mockServer.deleteDataset).toHaveBeenCalledTimes(1);
   });
 
   // Never uploaded, deleted there too, or deleted by a sync that never got the server's answer
@@ -579,8 +619,8 @@ describe('a dataset deleted here', () => {
     const {getHook, store} = renderHook();
     store.dispatch(deletedDataset(13));
     await ReactTestRenderer.act(async () => {
-      await getHook().classifyServerDatasets();
-      await expect(getHook().uploadDatasetDeletes()).rejects.toBeDefined();
+      const {deleteIdsToSend} = await getHook().classifyServerDatasets();
+      await expect(getHook().uploadDatasetDeletes(deleteIdsToSend)).rejects.toBeDefined();
     });
     expect(store.getState().project.deletedDatasetsToUpload.map(({datasetId}) => datasetId)).toEqual([13]);
   });
@@ -694,7 +734,7 @@ describe('a dataset unchanged here and deleted on the server', () => {
   const checkThenSendDeletes = async (getHook) => {
     const checked = await checkThenUploadDatasets(getHook);
     await ReactTestRenderer.act(async () => {
-      await getHook().uploadDatasetDeletes();
+      await getHook().uploadDatasetDeletes(checked.deleteIdsToSend);
     });
     return checked;
   };
@@ -824,8 +864,8 @@ describe('a dataset opened from the device and not yet checked', () => {
     expect(store.getState().connections.uncheckedDatasetTimestamps).toEqual({});
   });
 
-  // With no copy here to keep, a conflict could never be resolved. Its delete goes up instead of it coming back down.
-  it('is not a conflict once deleted here', async () => {
+  // With no copy here to keep, it isn't one in conflict whole. Its delete is, as the server's copy isn't the one opened.
+  it('is not brought back down once deleted here', async () => {
     changedOnServer(13, OPENED_TIMESTAMPS);
     const {conflictIds, pullIds, store} = await checkOpened(openedStore => openedStore.dispatch(deletedDataset(13)));
     expect(conflictIds).toEqual([]);

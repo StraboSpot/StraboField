@@ -360,7 +360,7 @@ const DatasetDetail = ({closeDetailView, dataset}) => {
         <RunQAQC dataset={dataset}/>
         {renderReadOnlyDatasetButton()}
         <LittleSpacer/>
-        {Platform.OS === 'web' && renderDeleteDatasetButton()}
+        {renderDeleteDatasetButton()}
       </FormFlatList>
 
       {/* Child Modal */}

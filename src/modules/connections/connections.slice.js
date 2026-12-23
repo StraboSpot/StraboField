@@ -8,6 +8,9 @@ const initialConnectionsState = {
     save: 60,
     sync: 0,
   },
+  // Datasets deleted here that changed on the server since, each as the server lists it. Their deletes aren't sent
+  // until the user chooses.
+  conflictedDatasetDeletes: [],
   // Datasets in conflict whole: gone from the server and not safe to delete here without asking, so the user uploads
   // them again or deletes them here too
   conflictedDatasetIds: [],
@@ -124,6 +127,7 @@ const connectionsSlice = createSlice({
     // the device, which would otherwise count as unchanged. The project slice drops its Spot deletes and moves with it,
     // as a project sent whole has none to send.
     preparedWholeProjectUpload(state) {
+      state.conflictedDatasetDeletes = [];
       state.conflictedDatasetNames = [];
       state.conflictedProjectParts = [];
       state.isProjectSyncNeeded = true;
@@ -148,6 +152,7 @@ const connectionsSlice = createSlice({
       },
     },
     resetSyncState(state) {
+      state.conflictedDatasetDeletes = [];
       state.conflictedDatasetIds = [];
       state.conflictedDatasetNames = [];
       state.conflictedProjectParts = [];
@@ -164,6 +169,10 @@ const connectionsSlice = createSlice({
       state.missingProjectStatus = null;
       state.uncheckedDatasetTimestamps = {};
     },
+    // The user chose whether a dataset stays deleted
+    resolvedDatasetDelete(state, action) {
+      state.conflictedDatasetDeletes = state.conflictedDatasetDeletes.filter(({id}) => !isSameId(id, action.payload));
+    },
     // The user chose which name to keep for a dataset
     resolvedDatasetName(state, action) {
       state.conflictedDatasetNames = state.conflictedDatasetNames.filter(
@@ -177,6 +186,9 @@ const connectionsSlice = createSlice({
     },
     setBackupFrequency(state, action) {
       state.backupFrequency = action.payload;
+    },
+    setConflictedDatasetDeletes(state, action) {
+      state.conflictedDatasetDeletes = action.payload;
     },
     setConflictedDatasetIds(state, action) {
       state.conflictedDatasetIds = action.payload;
@@ -252,6 +264,7 @@ const connectionsSlice = createSlice({
     setProjectMissingOnServer(state, action) {
       state.missingProjectStatus = action.payload ? MISSING_PROJECT_STATUS.MISSING : null;
       if (!action.payload) return;
+      state.conflictedDatasetDeletes = [];
       state.conflictedDatasetIds = [];
       state.conflictedDatasetNames = [];
       state.conflictedProjectParts = [];
@@ -306,10 +319,12 @@ export const {
   removedConflictedSpots,
   requestedSyncNow,
   resetSyncState,
+  resolvedDatasetDelete,
   resolvedDatasetName,
   setAutoSaving,
   setAutoSyncing,
   setBackupFrequency,
+  setConflictedDatasetDeletes,
   setConflictedDatasetIds,
   setConflictedProjectParts,
   setDatasetConflicts,

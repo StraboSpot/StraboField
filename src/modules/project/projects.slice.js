@@ -344,6 +344,12 @@ const projectSlice = createSlice({
       const {key, templates} = action.payload;
       setTemplateList(state.project.templates, key, templates);
     },
+    // The user chose to delete a dataset all the same after it changed on the server, so it is deleted as of now, or the
+    // server would take a copy with that change back
+    confirmedDatasetDelete(state, action) {
+      const deleted = state.deletedDatasetsToUpload.find(({datasetId}) => isSameId(datasetId, action.payload));
+      if (deleted) deleted.deletedTimestamp = Date.now();
+    },
     deletedDataset(state, action) {
       const {[action.payload]: deletedDataset, ...datasetsList} = state.datasets;  // Delete key with action.id from object
       state.datasets = datasetsList;
@@ -666,6 +672,11 @@ const projectSlice = createSlice({
       const {key, bool} = action.payload;
       setIsTemplateInUse(state.project.templates, key, bool);
     },
+    // The user chose to bring back a dataset deleted here that changed on the server, so the next sync brings it down
+    undidDatasetDelete(state, action) {
+      state.deletedDatasetsToUpload = state.deletedDatasetsToUpload.filter(
+        ({datasetId}) => !isSameId(datasetId, action.payload));
+    },
     updatedDatasetProperties(state, action) {
       console.log('UpdatedDataset', action.payload);
       state.datasets[action.payload.id].name = action.payload.name;
@@ -734,6 +745,7 @@ export const {
   addedSpotToTags,
   addedTagToSelectedSpot,
   addedTemplates,
+  confirmedDatasetDelete,
   deletedDataset,
   deletedSpotIdFromDataset,
   deletedTagIdFromMemos,
@@ -767,6 +779,7 @@ export const {
   setTestingMode,
   setUseContinuousTagging,
   setUseTemplate,
+  undidDatasetDelete,
   updatedDatasetProperties,
   updatedProject,
   updatedProjectPreference,

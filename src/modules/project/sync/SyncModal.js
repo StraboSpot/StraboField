@@ -12,7 +12,7 @@ import syncModalStyles from './syncModal.styles';
 import {selectConflictedSpots, selectIsProjectMissingOnServer} from '../../../services/files/syncConflicts.helpers';
 import useSync from '../../../services/network/useSync';
 import commonStyles from '../../../shared/common.styles';
-import {pluralize, toError} from '../../../shared/helpers';
+import {isEmpty, pluralize, toError} from '../../../shared/helpers';
 import {SMALL_TEXT_SIZE, WARNING_COLOR} from '../../../shared/styles.constants';
 import alert from '../../../shared/ui/alert';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
@@ -65,6 +65,7 @@ const SyncModal = ({
 
   const dispatch = useDispatch();
   const datasetConflictCount = useSelector(state => state.connections.conflictedDatasetIds.length);
+  const datasetDeleteConflictCount = useSelector(state => state.connections.conflictedDatasetDeletes.length);
   const datasetNameConflictCount = useSelector(state => state.connections.conflictedDatasetNames.length);
   const endpoint = useSelector(state => state.connections.databaseEndpoint);
   const isAfterSyncActionSpotUnsent = useSelector(
@@ -257,17 +258,18 @@ const SyncModal = ({
     </View>
   );
 
-  // Spots, dataset names and parts of the project changed here and on the server wait for the user whatever the sync,
-  // so they are chosen between here rather than in another modal: "2 Spots and 1 part of the project changed here and on
-  // the server."
+  // Spots, deleted datasets, dataset names and parts of the project changed here and on the server wait for the user
+  // whatever the sync, so they are chosen between here rather than in another modal: "2 Spots and 1 part of the project
+  // changed here and on the server."
   const renderChangeConflicts = () => {
-    if (!isEnded || spotConflictCount + datasetNameConflictCount + projectPartConflictCount === 0) return;
     const conflictTexts = [
       spotConflictCount && pluralize(spotConflictCount, 'Spot'),
+      datasetDeleteConflictCount && pluralize(datasetDeleteConflictCount, 'deleted dataset'),
       datasetNameConflictCount && pluralize(datasetNameConflictCount, 'dataset name'),
       projectPartConflictCount && `${projectPartConflictCount} ${projectPartConflictCount === 1 ? 'part' : 'parts'} of`
         + ' the project',
     ].filter(Boolean);
+    if (!isEnded || isEmpty(conflictTexts)) return;
     return (
       <View style={{alignItems: 'center', paddingTop: 16}}>
         <IconRow

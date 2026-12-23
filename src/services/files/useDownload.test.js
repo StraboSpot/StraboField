@@ -16,7 +16,7 @@ import connectionsReducer, {
 import homeReducer, {setUnsavedEdit} from '../../modules/home/home.slice';
 import {CUSTOM_MAP_SOURCES} from '../../modules/maps/custom-maps/customMaps.constants';
 import mapReducer, {addedCustomMapsFromBackup} from '../../modules/maps/maps.slice';
-import projectReducer, {addedProjectFromServer, updatedProject} from '../../modules/project/projects.slice';
+import projectReducer, {addedProjectFromServer, deletedDataset, updatedProject} from '../../modules/project/projects.slice';
 import spotReducer, {editedSpotProperties} from '../../modules/spots/spots.slice';
 import listenerMiddleware from '../../store/listenerMiddleware';
 import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps';
@@ -342,6 +342,22 @@ describe('an auto sync pull alongside a download', () => {
     expect(store.getState().spot.spots[1].properties.name).toBe('Edited here');
     expect(selectPendingUploadDatasetIds(store.getState())).toEqual(['12']);
   });
+});
+
+// Bringing it back down would undo the delete without a word
+it('leaves deleted a dataset deleted here while it was being pulled', async () => {
+  const {getHook, store} = renderHook();
+  mockServer.getDatasetSpots.mockImplementation(async () => {
+    store.dispatch(deletedDataset(12));
+    return {features: [makeSpot(3, 'Pulled')]};
+  });
+  await ReactTestRenderer.act(async () => {
+    await getHook().applyServerDownloads([{id: 12, modified_timestamp: 9, name: 'Open'}]);
+  });
+  const {connections, project} = store.getState();
+  expect(project.datasets).toEqual({});
+  expect(project.deletedDatasetsToUpload.map(({datasetId}) => datasetId)).toEqual([12]);
+  expect(connections.lastSyncedDatasetTimestamps[12]).toBe(1);  // So the next sync asks the user about the change there
 });
 
 // On strabospot.org, which lists the timestamps of a dataset's Spots. Most of them are as they were at the last sync.

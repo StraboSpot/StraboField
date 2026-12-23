@@ -12,11 +12,6 @@ export const DATASET_STATUS = {IN_SYNC: 'in-sync', CONFLICT: 'conflict', PULL: '
 
 /* Internal Functions */
 
-// Whether a dataset was deleted here and its delete is still to go up. Takes the project slice's
-// deletedDatasetsToUpload.
-const isDatasetDeletedHere = (deletedDatasetsToUpload, datasetId) => deletedDatasetsToUpload
-  .some(deleted => isSameId(deleted.datasetId, datasetId));
-
 // Whether the server still has a Spot changed here as this device last had it, so the change can go up over it. With
 // no record of what it had (changed before the app kept one), a Spot made after the dataset was last synced is new
 // here, and a copy there from no later than that sync is the one this device had.
@@ -45,9 +40,9 @@ export const classifyDatasetChange = ({serverTimestamp, base, isPendingLocalEdit
 };
 
 // Compares this device's datasets with the server's to say what a sync does with each: pull, merge, record a base,
-// settle a delete, or for one gone from the server, delete here or leave to the user. Also which changed there, for
-// the check for incoming changes. projectId is the project the server was asked about. isDatasetListReceived is false
-// for an empty reply, which says nothing of which datasets the server has, so none counts as gone.
+// send or settle a delete, or for one gone from the server, delete here or leave to the user. Also which changed there,
+// for the check for incoming changes. projectId is the project the server was asked about. isDatasetListReceived is
+// false for an empty reply, which says nothing of which datasets the server has, so none counts as gone.
 export const compareDatasetsWithServer = (state, serverDatasets, {isDatasetListReceived, projectId}) => {
   const {connections, project: projectState, spot: {spots}} = state;
   const {datasets: localDatasets, deletedDatasetsToUpload, deletedSpotsToUpload, expectedServerCopies,
@@ -68,6 +63,9 @@ export const compareDatasetsWithServer = (state, serverDatasets, {isDatasetListR
   const comparison = {
     changedThere: [],
     checkedDatasets: [],
+    // Deleted here, and changed on the server since this device last had it, or with no base to tell by
+    deleteConflicts: [],
+    deleteIdsToSend: [],
     goneConflictIds: [],
     goneDeleteIds: [],
     // A dataset deleted here that the server doesn't have, never uploaded or deleted there too, has no delete to send
@@ -79,8 +77,13 @@ export const compareDatasetsWithServer = (state, serverDatasets, {isDatasetListR
   serverDatasets.forEach((serverDataset) => {
     const id = String(serverDataset.id);
     const localDataset = localDatasets[id];
-    // Its delete goes up with this sync, so nothing of it is brought back down
-    if (!localDataset && isDatasetDeletedHere(deletedDatasetsToUpload, id)) return;
+    // Its delete goes up with this sync, or waits for the user, so nothing of it is brought back down
+    if (!localDataset && isDatasetDeletedHere(deletedDatasetsToUpload, id)) {
+      const isUnchangedThere = serverDataset.modified_timestamp === getDatasetBase(connections, id);
+      if (isUnchangedThere) comparison.deleteIdsToSend.push(serverDataset.id);
+      else comparison.deleteConflicts.push(serverDataset);
+      return;
+    }
     // Here with no base from a sync: opened from the device, or the app updated from a build that kept none. The copy
     // opened, or with none the copy here, stands in for the base and counts as an edit the server may not have, so
     // any other copy there is a conflict rather than pulled over it.
@@ -162,16 +165,22 @@ export const getIncomingChanges = (state, {serverDatasets, serverProjectTimestam
 };
 
 // Whether the project has changes still to go up that a sync can send: not those of a dataset in conflict, which wait
-// for the user, nor any of a project kept on this device only, which nothing sends
+// for the user, nor the delete of one, nor any of a project kept on this device only, which nothing sends
 export const hasChangesToSend = (state) => {
-  const {conflictedDatasetIds, isProjectSyncNeeded} = state.connections;
+  const {conflictedDatasetDeletes, conflictedDatasetIds, isProjectSyncNeeded} = state.connections;
   if (selectIsProjectKeptOnDevice(state)) return false;
-  return isProjectSyncNeeded || state.project.deletedDatasetsToUpload.length > 0
+  return isProjectSyncNeeded || state.project.deletedDatasetsToUpload.some(
+    ({datasetId}) => !conflictedDatasetDeletes.some(({id}) => isSameId(id, datasetId)))
     || selectPendingUploadDatasetIds(state).some(id => !isDatasetInConflict(conflictedDatasetIds, id));
 };
 
 // Whether anything here is not on the server yet: changes to send, or ones in conflict waiting for the user
 export const hasUnsentChanges = state => hasChangesToSend(state) || selectConflictCount(state) > 0;
+
+// Whether a dataset was deleted here and its delete is still to go up. Takes the project slice's
+// deletedDatasetsToUpload.
+export const isDatasetDeletedHere = (deletedDatasetsToUpload, datasetId) => deletedDatasetsToUpload
+  .some(deleted => isSameId(deleted.datasetId, datasetId));
 
 // Whether a dataset is in conflict whole, gone from the server and not safe to delete here without asking, so it waits
 // for the user to choose. Takes the connections slice's conflictedDatasetIds.
@@ -258,9 +267,10 @@ export const mergeDatasetSpots = ({
   };
 };
 
-// How many choices the user has to make: whole datasets, dataset names, single Spots, parts of the project, and a
-// project the server no longer has
+// How many choices the user has to make: whole datasets, dataset deletes, dataset names, single Spots, parts of the
+// project, and a project the server no longer has
 export const selectConflictCount = state => state.connections.conflictedDatasetIds.length
+  + state.connections.conflictedDatasetDeletes.length
   + state.connections.conflictedDatasetNames.length + selectConflictedSpots(state).length
   + state.connections.conflictedProjectParts.length + (selectIsProjectMissingOnServer(state) ? 1 : 0);
 

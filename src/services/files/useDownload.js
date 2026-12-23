@@ -5,7 +5,7 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import {APP_DIRECTORIES} from './directories.constants';
 import {getPartValue, isSamePart, mergeProject, setPartValues} from './projectMerge.helpers';
-import {selectPendingUploadDatasetIds} from './syncConflicts.helpers';
+import {isDatasetDeletedHere, selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
 import useServerSpots from './useServerSpots';
 import {DOWNLOAD_STEP} from '../../modules/connections/connections.constants';
@@ -410,10 +410,11 @@ const useDownload = () => {
       }
       if (!isSameProjectOpen()) return;
       if (selectHasUnsavedEdits(store.getState())) return {isHeld: true};
-      // Re-read live: a local edit may have changed one of these since it was found safe, and its Spots stay too
+      // Re-read live: one of these may have been edited or deleted here since it was found safe, and its Spots stay too
       const livePendingIds = selectPendingUploadDatasetIds(store.getState());
+      const {deletedDatasetsToUpload} = store.getState().project;
       const datasetsToApply = serverDatasetsToPull
-        .filter(serverDataset => !livePendingIds.includes(String(serverDataset.id)))
+        .filter(({id}) => !livePendingIds.includes(String(id)) && !isDatasetDeletedHere(deletedDatasetsToUpload, id))
         .map(serverDataset => (
           {...serverDataset, modified_timestamp: serverDataset.modified_timestamp || Date.now()}));
       dispatch(addedSpotsFromServer(datasetsToApply.flatMap(({id}) => serverSpots[id])));

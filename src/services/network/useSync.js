@@ -131,7 +131,8 @@ const useSync = () => {
     // Read before the server check, which can change the project by merging what it finds
     const hasProjectChanges = store.getState().connections.isProjectSyncNeeded;
     const {
-      conflictIds, deletedDatasetNames, isHeld, isProjectOnServer, mergedIds, mergedReceivedIds, mergedSpotNames, toPull,
+      conflictIds, deletedDatasetNames, deleteIdsToSend, isHeld, isProjectOnServer, mergedIds, mergedReceivedIds,
+      mergedSpotNames, toPull,
     } = await classifyServerDatasets();
     if (!isSameProjectOpen()) return {status: SYNC_STATUS.PROJECT_CHANGED};
     if (isHeld) return {status: SYNC_STATUS.UNSAVED_EDITS};
@@ -192,7 +193,7 @@ const useSync = () => {
     // as when its only change is a Spot held in conflict. It counts as sent only if one of its Spots went up.
     const sentIds = pushableIds.filter(id => !unsentIds.includes(id)
       && (!mergedIds.includes(id) || spotChangeSentIds.includes(id)));
-    await uploadDatasetDeletes();
+    await uploadDatasetDeletes(deleteIdsToSend);
     // The Spots the datasets' uploads deleted, and the datasets just deleted
     await uploadDeletions();
     onStepDone?.(SYNC_STEP.SEND);

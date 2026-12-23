@@ -11,6 +11,7 @@ import {
   ProjectPartComparison,
   SpotConflictComparison,
 } from './SyncConflictComparison';
+import useDatasetDeleteConflicts from './useDatasetDeleteConflicts';
 import useDatasetNameConflicts from './useDatasetNameConflicts';
 import useProjectConflicts from './useProjectConflicts';
 import useSpotConflicts from './useSpotConflicts';
@@ -53,6 +54,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
+  const conflictedDatasetDeletes = useSelector(state => state.connections.conflictedDatasetDeletes);
   const conflictedDatasetIds = useSelector(state => state.connections.conflictedDatasetIds);
   const conflictedDatasetNames = useSelector(state => state.connections.conflictedDatasetNames);
   const conflictedProjectParts = useSelector(state => state.connections.conflictedProjectParts);
@@ -66,6 +68,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
   const project = useSelector(state => state.project.project);
   const spots = useSelector(state => state.spot.spots);
 
+  const {bringBackDataset, keepDatasetDeleted} = useDatasetDeleteConflicts();
   const {keepDeviceName, keepServerName} = useDatasetNameConflicts();
   const {deleteDataset, getDatasetDeleteCheck} = useDeleteDataset();
   const isConnectionAvailable = useIsConnectionAvailable();
@@ -96,7 +99,8 @@ const SyncConflictChoices = ({onLastResolved}) => {
   const shownSpotConflicts = conflictedSpots.filter(isShown);
   const changeConflictCount = conflictedProjectParts.length + shownNameConflicts.length + shownSpotConflicts.length;
   // Every choice left, so we know when the last one is made
-  const conflictCount = changeConflictCount + conflictedDatasetIds.length + (isProjectMissingOnServer ? 1 : 0);
+  const conflictCount = changeConflictCount + conflictedDatasetDeletes.length + conflictedDatasetIds.length
+    + (isProjectMissingOnServer ? 1 : 0);
   const projectName = project?.description?.project_name;
   // Each choice waits for one being made, and for a running sync, which can still find more conflicts and is sending
   // what a dataset's choice would send. Unsaved changes come first too, or saving them after would go over the copy chosen
@@ -168,6 +172,22 @@ const SyncConflictChoices = ({onLastResolved}) => {
           clearProject();
           finishChoices();
         },
+      }]);
+  };
+
+  // Changes only this device, so it needs no connection and nothing to wait for
+  const handleResolveDatasetDelete = (serverDataset, choose) => {
+    choose(serverDataset);
+    isSyncNeededRef.current = true;
+    if (conflictCount <= 1) finishChoices();
+  };
+
+  // Asked first, as the changes made on the server go with it
+  const handleKeepDatasetDeletedPressed = (serverDataset) => {
+    alert('Delete It There Too?',
+      `${serverDataset.name} will be deleted from the server, with the changes made to it there. This can't be undone.`,
+      [{text: 'Cancel', style: 'cancel'}, {
+        text: 'Delete', style: 'destructive', onPress: () => handleResolveDatasetDelete(serverDataset, keepDatasetDeleted),
       }]);
   };
 
@@ -280,6 +300,34 @@ const SyncConflictChoices = ({onLastResolved}) => {
 
   const renderDatasetDivider = datasetId => (
     renderConflictDivider('Dataset: ' + (datasets[datasetId]?.name || datasetId)));
+
+  const renderDeletedDataset = serverDataset => (
+    <View key={'deleted-' + serverDataset.id}>
+      {renderConflictDivider('Dataset: ' + serverDataset.name)}
+      <Text style={[commonStyles.listItemTitle, styles.intro]}>
+        {'This dataset was deleted on this device, but it has changed on the server since. Bring it back to keep the '
+          + 'server\'s copy, or delete it there too.'}
+      </Text>
+      <View style={styles.missingButtonRow}>
+        <Button
+          buttonStyle={styles.button}
+          disabled={isChoiceBlocked}
+          onPress={() => handleResolveDatasetDelete(serverDataset, bringBackDataset)}
+          title={'Bring It Back'}
+          titleStyle={styles.buttonTitle}
+          type={'outline'}
+        />
+        <Button
+          buttonStyle={styles.button}
+          disabled={isChoiceBlocked}
+          onPress={() => handleKeepDatasetDeletedPressed(serverDataset)}
+          title={'Delete There Too'}
+          titleStyle={styles.buttonTitle}
+          type={'outline'}
+        />
+      </View>
+    </View>
+  );
 
   // One that can't be deleted says why in a toast, which a modal would hide, so it is said here instead, with only the
   // upload offered
@@ -449,6 +497,7 @@ const SyncConflictChoices = ({onLastResolved}) => {
         <ConnectionRequiredMessage actionText={'resolve conflicts'}/>
       )}
       {conflictedDatasetIds.map(renderMissingDataset)}
+      {conflictedDatasetDeletes.map(renderDeletedDataset)}
       {changeConflictCount > 0 && (
         <Text style={[commonStyles.listItemTitle, styles.intro]}>
           These items were changed on both this device and the server. Choose which copy to keep for each.

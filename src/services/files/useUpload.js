@@ -17,6 +17,7 @@ import useServerSpots from './useServerSpots';
 import {
   clearConflictedDatasetId,
   clearProjectSyncNeeded,
+  setConflictedDatasetDeletes,
   setConflictedDatasetIds,
   setDatasetConflicts,
   setLastSyncedDatasets,
@@ -422,21 +423,24 @@ const useUpload = () => {
     const {project: projectState, user: liveUser} = store.getState();
     if (!liveUser.encoded_login || isEmpty(projectState.project)) {
       return {
-        conflictIds: [], isProjectOnServer: true, mergedIds: [], mergedReceivedIds: [], mergedSpotNames: [], toPull: [],
+        conflictIds: [], deleteIdsToSend: [], isProjectOnServer: true, mergedIds: [], mergedReceivedIds: [],
+        mergedSpotNames: [], toPull: [],
       };
     }
     // Only the server saying so counts: an empty reply is no sign the project has gone. A project not yet uploaded
     // isn't on the server, so nothing there can have changed. Its upload creates it.
     const serverReply = await getServerDatasets(projectState.project.id, liveUser.encoded_login);
     // Read once the server has answered, so an edit made while it was asked is counted
-    const {checkedDatasets, goneConflictIds, goneDeleteIds, settledDeleteIds, toMerge, toPull}
-      = compareDatasetsWithServer(store.getState(), serverReply || [], {
-        // An empty reply lists none, so it says nothing of which datasets the server has
-        isDatasetListReceived: Array.isArray(serverReply),
-        projectId: projectState.project.id,
-      });
+    const {
+      checkedDatasets, deleteConflicts, deleteIdsToSend, goneConflictIds, goneDeleteIds, settledDeleteIds, toMerge, toPull,
+    } = compareDatasetsWithServer(store.getState(), serverReply || [], {
+      // An empty reply lists none, so it says nothing of which datasets the server has
+      isDatasetListReceived: Array.isArray(serverReply),
+      projectId: projectState.project.id,
+    });
     if (!isEmpty(goneDeleteIds) && selectHasUnsavedEdits(store.getState())) return {isHeld: true};
     if (!isEmpty(checkedDatasets)) dispatch(setLastSyncedDatasets(checkedDatasets));
+    dispatch(setConflictedDatasetDeletes(deleteConflicts));
     settledDeleteIds.forEach(datasetId => dispatch(removedDatasetDeleteUploaded({datasetId: datasetId})));
     // Read before they go, for the sync's summary
     const deletedDatasetNames = goneDeleteIds.map(id => store.getState().project.datasets[id].name);
@@ -458,6 +462,7 @@ const useUpload = () => {
     return {
       conflictIds: goneConflictIds,
       deletedDatasetNames,
+      deleteIdsToSend,
       isProjectOnServer: serverReply !== null,
       mergedIds,
       mergedReceivedIds,
@@ -536,10 +541,13 @@ const useUpload = () => {
   };
 
   // Sent after the datasets are uploaded: a Spot moved out of a deleted one goes up with the dataset it moved to, and
-  // deleting its old one there first would delete it too.
-  const uploadDatasetDeletes = async () => {
+  // deleting its old one there first would delete it too. Only those the server check found unchanged there
+  // (deleteIdsToSend): one deleted here since waits for the next sync to check it. All wait while a Spot move does, as
+  // the Spot can still be in one of them there.
+  const uploadDatasetDeletes = async (datasetIds) => {
+    if (!isEmpty(store.getState().project.movedSpotsToUpload)) return;
     const projectId = store.getState().project.project?.id;
-    for (const {datasetId} of store.getState().project.deletedDatasetsToUpload) {
+    for (const datasetId of datasetIds) {
       if (!isProjectStillOpen(projectId)) return;
       await deleteDataset(datasetId);
       dispatch(removedDatasetDeleteUploaded({datasetId: datasetId}));
