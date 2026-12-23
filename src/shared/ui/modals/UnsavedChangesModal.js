@@ -30,7 +30,7 @@ const UnsavedChangesModal = ({headerTitle, isSaveDisabled, isVisible, message, o
       overlayStyleOverride={{height: 'auto', maxWidth: '95%', width: MAX_CONTENT_WIDTH}}
       showDeleteButton
     >
-      <Text style={overlayStyles.statusMessageText}>{message}</Text>
+      <Text style={[overlayStyles.statusMessageText, {paddingVertical: 40}]}>{message}</Text>
     </ModalWrapper>
   );
 };
