@@ -21,6 +21,7 @@ import {
   setLocalSaveNeeded,
   setSpotsUploadedTimestamp,
 } from '../../modules/connections/connections.slice';
+import {selectHasUnsavedEdits} from '../../modules/home/useUnsavedEdit';
 import {stripMapboxTokenFromProject} from '../../modules/maps/custom-maps/customMaps.helpers';
 import {closeMapsHeldBySpots, deleteDatasetWithSamples} from '../../modules/project/datasets/useDeleteDataset';
 import {
@@ -146,6 +147,7 @@ const useUpload = () => {
   // feature by feature. What both sides changed, the name included, stays as it is here, in conflict for the user.
   const mergeServerDataset = async (serverDataset, encodedLogin) => {
     const featureCollection = await getDatasetSpots(serverDataset.id, encodedLogin);
+    if (selectHasUnsavedEdits(store.getState())) return {isHeld: true};
     // Read once the server has answered, so a change made meanwhile is counted
     const {connections, project: projectState, spot: spotState} = store.getState();
     const id = String(serverDataset.id);
@@ -395,7 +397,8 @@ const useUpload = () => {
   /* Exported Functions */
 
   // Asks the server for its datasets and does with each what compareDatasetsWithServer says. Reads the store live, as a
-  // stale closure could misjudge one or send a login since replaced.
+  // stale closure could misjudge one or send a login since replaced. Something open can have been edited since the sync
+  // began, and saved after this it would go over what came in, so it stops before changing anything here (isHeld).
   const classifyServerDatasets = async () => {
     const {project: projectState, user: liveUser} = store.getState();
     if (!liveUser.encoded_login || isEmpty(projectState.project)) {
@@ -413,6 +416,7 @@ const useUpload = () => {
         isDatasetListReceived: Array.isArray(serverReply),
         projectId: projectState.project.id,
       });
+    if (!isEmpty(goneDeleteIds) && selectHasUnsavedEdits(store.getState())) return {isHeld: true};
     if (!isEmpty(checkedDatasets)) dispatch(setLastSyncedDatasets(checkedDatasets));
     settledDeleteIds.forEach(datasetId => dispatch(removedDatasetDeleteUploaded(datasetId)));
     goneDeleteIds.forEach(deleteDatasetGoneFromServer);
@@ -423,8 +427,9 @@ const useUpload = () => {
       // A project opened meanwhile has none of these datasets, so there is nothing left to merge them into
       if (store.getState().project.project?.id !== projectState.project.id) break;
       const id = String(serverDataset.id);
-      const {isServerChangeTaken, mergedSpotNames: names}
+      const {isHeld, isServerChangeTaken, mergedSpotNames: names}
         = await mergeServerDataset(serverDataset, liveUser.encoded_login);
+      if (isHeld) return {isHeld: true};
       mergedSpotNames.push(...names);
       mergedIds.push(id);
       if (isServerChangeTaken) mergedReceivedIds.push(id);

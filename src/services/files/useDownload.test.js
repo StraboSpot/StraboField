@@ -13,7 +13,7 @@ import connectionsReducer, {
   setAutoSyncing,
   setLastSyncedProject,
 } from '../../modules/connections/connections.slice';
-import homeReducer from '../../modules/home/home.slice';
+import homeReducer, {setUnsavedEdit} from '../../modules/home/home.slice';
 import {CUSTOM_MAP_SOURCES} from '../../modules/maps/custom-maps/customMaps.constants';
 import mapReducer, {addedCustomMapsFromBackup} from '../../modules/maps/maps.slice';
 import projectReducer, {addedProjectFromServer, updatedProject} from '../../modules/project/projects.slice';
@@ -293,6 +293,23 @@ describe('an auto sync pull alongside a download', () => {
     expect(isDownloadRunning()).toBe(false);
   });
 
+  // Saved after the pull, the edit would go over what it brought in
+  it('is left for later when an edit was started while it was fetching', async () => {
+    const {getHook, store} = renderHook();
+    mockServer.getDatasetSpots.mockImplementation(async () => {
+      store.dispatch(setUnsavedEdit({id: 'page', isUnsaved: true}));
+      return {features: [makeSpot(1, 'From server')]};
+    });
+    const {spot} = store.getState();
+    let result;
+    await ReactTestRenderer.act(async () => {
+      result = await getHook().applyServerDownloads([{id: 12, modified_timestamp: 9, name: 'Open'}]);
+    });
+    expect(result).toEqual({isHeld: true});
+    expect(store.getState().spot).toEqual(spot);
+    expect(store.getState().connections.lastSyncedDatasetTimestamps[12]).toBe(1);
+  });
+
   it('is dropped when a download replaced the project while it was fetching', async () => {
     const pullSpots = deferred();
     mockServer.getDatasetSpots.mockImplementation(id => (id === 12 ? pullSpots.promise
@@ -467,6 +484,22 @@ describe('merging the server\'s project', () => {
       await mergeServer(getHook);
       expect(getConflicts(store)).toEqual([]);
     });
+  });
+
+  // Saved after the merge, the edit would go over what it brought in
+  it('merges nothing with an edit started while the server is asked, unless nothing changed there', async () => {
+    const {getHook, store} = renderSynced();
+    const before = store.getState().project.project;
+    const answerWithEdit = timestamp => mockServer.getProject.mockImplementation(async () => {
+      store.dispatch(setUnsavedEdit({id: 'memo', isUnsaved: true}));
+      return {...syncedProject, description: {project_name: 'Renamed'}, modified_timestamp: timestamp};
+    });
+    answerWithEdit(7);
+    expect(await mergeServer(getHook)).toEqual({isHeld: true});
+    expect(store.getState().project.project).toBe(before);
+    expect(store.getState().connections.lastSyncedProjectTimestamp).toBe(1);
+    answerWithEdit(1);
+    expect(await mergeServer(getHook)).toEqual({isSendNeeded: false});
   });
 
   // The maps shown are a copy of the project's, so a merge has to reach both

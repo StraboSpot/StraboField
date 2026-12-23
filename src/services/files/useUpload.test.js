@@ -15,7 +15,8 @@ import connectionsReducer, {
   setLastSyncedDatasets,
   setLastSyncedProject,
 } from '../../modules/connections/connections.slice';
-import homeReducer from '../../modules/home/home.slice';
+import homeReducer, {setUnsavedEdit} from '../../modules/home/home.slice';
+import mapReducer from '../../modules/maps/maps.slice';
 import projectReducer, {
   addedDatasetFromServer,
   addedDatasets,
@@ -90,6 +91,7 @@ const renderHook = (lastSyncedDatasetTimestamps = SYNCED_TIMESTAMPS) => {
     reducer: propagateModifiedTimestamps(combineReducers({
       connections: connectionsReducer,
       home: homeReducer,
+      map: mapReducer,
       project: projectReducer,
       spot: spotReducer,
       user: (state = {encoded_login: 'login'}) => state,
@@ -931,6 +933,44 @@ it('refuses a manual sync while auto sync is running', () => {
   store.dispatch(setAutoSyncing(true));
   expect(getHook().startManualSync()).toMatch('A sync with the server is running');
   expect(isManualSyncRunning()).toBe(false);
+});
+
+// Saved after the merge, an edit started while the sync ran would go over what it brought in
+describe('with an edit started while the server answers', () => {
+  const classifyWithEdit = async (mockFn, reply, lastSyncedDatasetTimestamps) => {
+    const {getHook, store} = renderHook(lastSyncedDatasetTimestamps);
+    mockFn.mockImplementation(async () => {
+      store.dispatch(setUnsavedEdit({id: 'page', isUnsaved: true}));
+      return reply;
+    });
+    const before = store.getState();
+    let result;
+    await ReactTestRenderer.act(async () => {
+      result = await getHook().classifyServerDatasets();
+    });
+    return {after: store.getState(), before, result};
+  };
+
+  it('merges no dataset, stopping there', async () => {
+    serverHas({12: 9, 13: 5});
+    const {after, before, result} = await classifyWithEdit(mockServer.getDatasetSpots, {features: [makeSpot(1, 9)]});
+    expect(result.isHeld).toBe(true);
+    expect(after.spot.spots).toEqual(before.spot.spots);
+    expect(after.project.datasets).toEqual(before.project.datasets);
+    expect(after.connections.lastSyncedDatasetTimestamps).toEqual(before.connections.lastSyncedDatasetTimestamps);
+  });
+
+  it('deletes no dataset gone from the server', async () => {
+    const {after, result} = await classifyWithEdit(mockServer.getDatasets, {datasets: [{id: 12, modified_timestamp: 4}]});
+    expect(result.isHeld).toBe(true);
+    expect(Object.keys(after.project.datasets)).toEqual(['12', '13']);
+  });
+
+  it('goes on when there is nothing to bring in', async () => {
+    const {result} = await classifyWithEdit(mockServer.getDatasets,
+      {datasets: [{id: 12, modified_timestamp: 4}, {id: 13, modified_timestamp: 5}]});
+    expect(result.isHeld).toBeFalsy();
+  });
 });
 
 it('marks a manual sync as running until it ends', () => {

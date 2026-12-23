@@ -1,4 +1,4 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {AppState, Platform} from 'react-native';
 
 import {Toast} from 'react-native-toast-notifications';
@@ -43,6 +43,7 @@ const useAutoSync = () => {
   const isOnline = useIsConnectionAvailable();
   const hasUnsavedEdits = useSelector(selectHasUnsavedEdits);
   const isProjectSyncNeeded = useSelector(state => state.connections.isProjectSyncNeeded);
+  const isSyncAfterEditsRequested = useSelector(state => state.connections.isSyncAfterEditsRequested);
   const nextAutoSyncTime = useSelector(state => state.connections.nextAutoSyncTime);
   const projectId = useSelector(state => state.project.project?.id);
   const projectTimestamp = useSelector(state => state.project.project?.modified_timestamp);
@@ -60,8 +61,6 @@ const useAutoSync = () => {
   const isMissingReportedRef = useRef(false);
   const webPullTimerRef = useRef(null);
   const webSyncTimerRef = useRef(null);
-  // A sync came due while something open had unsaved changes, so it runs once they are saved or discarded
-  const isSyncHeldRef = useRef(false);
   const isSyncingRef = useRef(false);
   // A Sync Now asked for while a sync runs, kept to run once that one ends
   const isSyncNowWaitingRef = useRef(false);
@@ -73,6 +72,9 @@ const useAutoSync = () => {
   const trySyncRef = useRef(null);
   const pullFromServerRef = useRef(null);
   const checkIncomingRef = useRef(null);
+
+  // A sync came due, or was stopped, while something open had unsaved changes, so it runs once they are saved or discarded
+  const [isSyncHeld, setIsSyncHeld] = useState(false);
 
   /* Derived Variables */
 
@@ -95,6 +97,14 @@ const useAutoSync = () => {
   const scheduleWebPull = () => {
     clearTimeout(webPullTimerRef.current);
     webPullTimerRef.current = setTimeout(() => pullFromServerRef.current(), WEB_PULL_INTERVAL_MS);
+  };
+
+  // Waits for unsaved changes to be saved or discarded. A web dialog waiting for its save can't be left waiting on changes
+  // somewhere behind it, so it is told.
+  const holdSync = () => {
+    setIsSyncHeld(true);
+    const isSaveWaiting = store.getState().connections.projectSaveStatus === PROJECT_SAVE_STATUS.SAVING;
+    if (isWeb && isSaveWaiting) dispatch(setProjectSaveStatus(PROJECT_SAVE_STATUS.WAITING));
   };
 
   // Web only: a hidden page waits until it is seen again, which syncs as it is
@@ -139,8 +149,8 @@ const useAutoSync = () => {
   const trySync = async () => {
     // Capture live: this cycle may have been triggered by the user pressing "Sync Now", which works with auto sync off
     // or by the end of the unsaved changes a sync the user started was waiting for
-    const {isManualSyncRequested, isSyncAfterEditsRequested} = store.getState().connections;
-    const isManualSync = isManualSyncRequested || isSyncAfterEditsRequested;
+    const {isManualSyncRequested, isSyncAfterEditsRequested: isUserStarted} = store.getState().connections;
+    const isManualSync = isManualSyncRequested || isUserStarted;
     // Asked for while a sync runs, as with Sync Now pressed during an automatic one, or the conflict screen closed
     // while one that started after a choice runs: what it is to send can have changed after that sync began, so it
     // runs once that one ends rather than being dropped
@@ -160,18 +170,14 @@ const useAutoSync = () => {
     // Waits for unsaved changes, whoever asked for it: saved after a sync, they would go up as the newer copy over what
     // it brought in, where saved first, the sync merges them with the server's. An interval drag moves its Spots live,
     // and Cancel puts them back unrecorded, so a push during one could send canceled positions.
-    if (selectHasUnsavedEdits(store.getState())) {
-      isSyncHeldRef.current = true;
-      // A web dialog waiting for its save can't be left waiting on changes somewhere behind it
-      const isSaveWaiting = store.getState().connections.projectSaveStatus === PROJECT_SAVE_STATUS.SAVING;
-      if (isWeb && isSaveWaiting) dispatch(setProjectSaveStatus(PROJECT_SAVE_STATUS.WAITING));
-      return;
-    }
-    if (isSyncAfterEditsRequested) dispatch(setSyncAfterEditsRequested(false));
+    if (selectHasUnsavedEdits(store.getState())) return holdSync();
+    if (isUserStarted) dispatch(setSyncAfterEditsRequested(false));
     isSyncingRef.current = true;
     // This sync pulls, and the next pull is counted from when it ends
     clearTimeout(webPullTimerRef.current);
     let isSynced = false;
+    // Stopped before bringing something in, as something open was edited since it began
+    let isStoppedByEdits = false;
     // Nothing reached the server: the sync failed, or the server no longer has the project
     let isSaveFailed = false;
     let hasUnsentDatasets = false;
@@ -181,12 +187,14 @@ const useAutoSync = () => {
       // Now is pressed there, so opening them here as well would cover the button with what it opens.
       const result = await syncProject({
         // One the user started that waited sends images on any connection, as it would have then
-        isUserStarted: isSyncAfterEditsRequested,
+        isUserStarted: isUserStarted,
         // A web dialog that changed the project waits to hear the save is done, as it can't see the toasts
         onProjectSent: () => isWeb && dispatch(setProjectSaveStatus(PROJECT_SAVE_STATUS.SAVED)),
       });
       // A project opened, imported or deleted meanwhile ends the cycle, since what was checked belongs to the old one
       if (result.status === SYNC_STATUS.PROJECT_CHANGED) return;
+      isStoppedByEdits = result.status === SYNC_STATUS.UNSAVED_EDITS;
+      if (isStoppedByEdits) return holdSync();
       const isProjectMissing = result.status === SYNC_STATUS.MISSING_ON_SERVER;
       isSaveFailed = isProjectMissing;
       if (isWeb && isProjectMissing) reportWebProjectMissing();
@@ -208,7 +216,9 @@ const useAutoSync = () => {
       // save: one that did has said so already (onProjectSent), and a change made meanwhile waits for its own sync.
       const isSaveWaiting = store.getState().connections.projectSaveStatus === PROJECT_SAVE_STATUS.SAVING;
       if (isWeb && isSaveFailed && isSaveWaiting) dispatch(setProjectSaveStatus(PROJECT_SAVE_STATUS.ERROR));
-      if (isManualSync) dispatch(setManualSyncRequested(false));
+      // One stopped by edits is still asked for, and runs again after them
+      if (isManualSync) dispatch(setManualSyncRequested(isStoppedByEdits));
+      if (isUserStarted && isStoppedByEdits) dispatch(setSyncAfterEditsRequested(true));
       dispatch(setAutoSyncing(false));
       isSyncingRef.current = false;
       if (isSyncNowWaitingRef.current) {
@@ -277,16 +287,14 @@ const useAutoSync = () => {
     return () => window.removeEventListener('beforeunload', warnOfUnsentChanges);
   }, []);
 
-  // Runs the sync that waited for unsaved changes once the last of them is saved or discarded. The web runs it with the
-  // sync of the change just saved.
+  // Runs the sync that waited for unsaved changes once the last of them is saved or discarded, which can be before the
+  // sync they stopped has ended. The web runs it with the sync of the change just saved.
   useEffect(() => {
-    if (hasUnsavedEdits) return;
-    const isSyncHeld = isSyncHeldRef.current || store.getState().connections.isSyncAfterEditsRequested;
-    isSyncHeldRef.current = false;
-    if (!isSyncHeld) return;
+    if (hasUnsavedEdits || !(isSyncHeld || isSyncAfterEditsRequested)) return;
+    setIsSyncHeld(false);
     if (isWeb) scheduleWebSync(WEB_SYNC_DELAY_MS);
     else trySync();
-  }, [hasUnsavedEdits]);
+  }, [hasUnsavedEdits, isSyncAfterEditsRequested, isSyncHeld]);
 
   // Sync on reconnect
   useEffect(() => {

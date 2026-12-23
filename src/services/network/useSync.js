@@ -116,7 +116,8 @@ const useSync = () => {
   // with each of its steps (a SYNC_STEP) as it ends. Returns how it ended (a SYNC_STATUS) and, once it ran to its end,
   // whether a dataset was turned down as changed on the server meanwhile, how the image upload went, what of the
   // changes made here was sent and what was brought in, the names of the Spots merged from both sides, and how many
-  // choices it left the user (selectConflictCount).
+  // choices it left the user (selectConflictCount). It stops with UNSAVED_EDITS where it would bring something in under
+  // something open edited since it began, sending nothing that the server's copy was still to be merged into.
   const syncProject = async ({isUserStarted = false, onProjectSent, onStepDone} = {}) => {
     syncStartCount += 1;
     const projectId = store.getState().project.project?.id;
@@ -124,9 +125,10 @@ const useSync = () => {
     if (selectIsProjectKeptOnDevice(store.getState())) return {status: SYNC_STATUS.KEPT_ON_DEVICE};
     // Read before the server check, which can change the project by merging what it finds
     const hasProjectChanges = store.getState().connections.isProjectSyncNeeded;
-    const {conflictIds, isProjectOnServer, mergedIds, mergedReceivedIds, mergedSpotNames, toPull}
+    const {conflictIds, isHeld, isProjectOnServer, mergedIds, mergedReceivedIds, mergedSpotNames, toPull}
       = await classifyServerDatasets();
     if (!isSameProjectOpen()) return {status: SYNC_STATUS.PROJECT_CHANGED};
+    if (isHeld) return {status: SYNC_STATUS.UNSAVED_EDITS};
     // Deleted on the server, or lost there: putting it back could undo a delete made on purpose, and sending only what
     // changed here would leave part of it, so neither happens without the user. One never synced goes up whole.
     // The user choosing to upload it again lets it go up as one never synced.
@@ -148,8 +150,10 @@ const useSync = () => {
     if (isUserStarted && hasLiveConflicts) return {status: SYNC_STATUS.CONFLICTS};
     // Merged before anything goes up, so what goes up has the server's changes in it. Not on the server, it goes up
     // whole.
-    const {isSendNeeded: isProjectSendNeeded} = isProjectOnServer ? await mergeServerProject() : {isSendNeeded: true};
+    const {isHeld: isProjectHeld, isSendNeeded: isProjectSendNeeded} = isProjectOnServer ? await mergeServerProject()
+      : {isSendNeeded: true};
     if (!isSameProjectOpen()) return {status: SYNC_STATUS.PROJECT_CHANGED};
+    if (isProjectHeld) return {status: SYNC_STATUS.UNSAVED_EDITS};
 
     const unsentSamples = isUserStarted ? getUnsentSamples() : {datasetIds: [], spotIds: new Set()};
     const pendingIds = selectPendingUploadDatasetIds(store.getState());
@@ -208,10 +212,11 @@ const useSync = () => {
 
     // Bring down what changed only on the server, and the images of Spots merged from it. The project's changes came in
     // with its merge.
-    await applyServerDownloads(toPull, {
+    const downloads = await applyServerDownloads(toPull, {
       hasMergedSpots: mergedIds.length > 0,
       isWifiOnlyIgnored: isUserStarted,
     });
+    if (downloads?.isHeld) return {status: SYNC_STATUS.UNSAVED_EDITS};
     onStepDone?.(SYNC_STEP.BRING_IN);
     // Brought in, all but what waits for the user, which shows as a conflict
     if (isSameProjectOpen()) dispatch(setIncomingChanges(null));

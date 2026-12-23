@@ -34,6 +34,7 @@ import {
   setProjectDownloadDatasets,
   setStatusMessageModalTitle,
 } from '../../modules/home/home.slice';
+import {selectHasUnsavedEdits} from '../../modules/home/useUnsavedEdit';
 import {
   getDiscardedFileVersions,
   getDiscardedIdsWithNoServerFile,
@@ -392,7 +393,8 @@ const useDownload = () => {
   // Download + merge the given server datasets' spots. Callers pass only datasets that are safe to overwrite (no
   // pending local edits). hasMergedSpots says Spots already came from the server another way (a dataset merged Spot by
   // Spot), so their images are looked for too. isWifiOnlyIgnored gets images on any connection, for a sync the user
-  // asked for.
+  // asked for. Something open can have been edited since the sync began, and saved after this it would go over what came
+  // in, so then nothing is brought in (isHeld), for a sync after it is saved or discarded.
   const applyServerDownloads = async (serverDatasetsToPull,
     {hasMergedSpots = false, isWifiOnlyIgnored = false} = {}) => {
     // A download can replace the open project while this is fetching, and what was fetched belongs to the old one
@@ -402,6 +404,7 @@ const useDownload = () => {
       const buffer = {datasets: {}, spots: []};
       for (const serverDataset of serverDatasetsToPull) await downloadSpots(serverDataset, encodedLogin, buffer);
       if (!isSameProjectOpen()) return;
+      if (selectHasUnsavedEdits(store.getState())) return {isHeld: true};
       // Re-read live: a local edit may have changed one of these since it was found safe, and its Spots stay too
       const livePendingIds = selectPendingUploadDatasetIds(store.getState());
       const datasetsToApply = serverDatasetsToPull
@@ -458,7 +461,8 @@ const useDownload = () => {
   // the project as it was then, so a change made on either side is kept: the server takes whatever copy it is sent
   // whole. A part changed on both sides keeps this device's value and is recorded for the user to choose between.
   // Gives whether the server lacks something of the merged project, which then has to go up. Unchanged on the server
-  // since the last sync, nothing comes in.
+  // since the last sync, nothing comes in. Nor does it with something open edited since the sync began (isHeld), as
+  // saved after this it would go over what came in, and then the project isn't to go up either.
   const mergeServerProject = async () => {
     const projectId = store.getState().project.project.id;
     const response = await getProject(projectId, encodedLogin);
@@ -468,6 +472,7 @@ const useDownload = () => {
     // Filled in as a project loaded here is, so a default it lacks doesn't read as a change made on the server
     const serverProject = normalizeProject(response);
     if (serverProject.modified_timestamp === connections.lastSyncedProjectTimestamp) return {isSendNeeded: false};
+    if (selectHasUnsavedEdits(store.getState())) return {isHeld: true};
     const {conflicts, project: merged} = mergeProject(
       {base: connections.lastSyncedProject, device: liveProject, server: serverProject});
     // Found in conflict before and not chosen between yet, so still in conflict while the two sides differ, whatever

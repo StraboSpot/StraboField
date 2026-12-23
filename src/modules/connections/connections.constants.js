@@ -20,8 +20,8 @@ export const MISSING_PROJECT_STATUS = {
 // How a sync ended (useSync's syncProject and syncProjectNow): ran to its end; didn't start, as another sync the user
 // asked for, or auto sync, was running; stopped before sending anything by a dataset in conflict whole, in a sync the
 // user asked for; stopped by a project the server no longer has, or one kept on this device only; left off once
-// another project was opened, as what it checked belongs to the old one; or didn't start, as something open has unsaved
-// changes
+// another project was opened, as what it checked belongs to the old one; or didn't start, or stopped
+// before bringing something in, as something open has unsaved changes
 export const SYNC_STATUS = {
   DONE: 'done',
   BUSY: 'busy',

@@ -108,6 +108,34 @@ it('doesn\'t start a sync the user asked for while something open has unsaved ch
   expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
 });
 
+// Sent without merging the server's copy first, the project would write over it
+describe('stopped by an edit started while it ran', () => {
+  const sync = async (getApi) => {
+    let result;
+    await ReactTestRenderer.act(async () => {
+      result = await getApi().syncProject();
+    });
+    return result;
+  };
+
+  it.each([
+    ['datasets', () => serverCheckFinds({isHeld: true})],
+    ['project', () => mockMergeServerProject.mockResolvedValue({isHeld: true})],
+  ])('sends nothing when the %s couldn\'t be merged', async (_, hold) => {
+    hold();
+    expect(await sync(renderHook())).toEqual({status: SYNC_STATUS.UNSAVED_EDITS});
+    expect(mockUpload.uploadProject).not.toHaveBeenCalled();
+    expect(mockUpload.uploadDeletions).not.toHaveBeenCalled();
+    expect(mockUpload.uploadDatasetsByIds).not.toHaveBeenCalled();
+  });
+
+  it('says so when it sent the changes here but couldn\'t bring the server\'s in', async () => {
+    mockApplyServerDownloads.mockResolvedValue({isHeld: true});
+    expect(await sync(renderHook())).toEqual({status: SYNC_STATUS.UNSAVED_EDITS});
+    expect(mockUpload.uploadProject).toHaveBeenCalled();
+  });
+});
+
 describe('the project', () => {
   // Nothing of this device's waiting to go up: no project change flagged, and dataset 12 as last synced
   const renderWithNothingToSend = () => {

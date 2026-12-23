@@ -9,6 +9,7 @@ import useAutoSync from './useAutoSync';
 import {PROJECT_SAVE_STATUS} from '../../modules/connections/connections.constants';
 import connectionsReducer, {
   clearProjectSyncNeeded,
+  requestedSyncNow,
   setLastSyncedProject,
   setManualSyncRequested,
   setProjectSaveStatus,
@@ -189,6 +190,42 @@ describe('with unsaved changes open', () => {
     await dispatch(setUnsavedEdit({id: 'memo', isUnsaved: true}));
     await endEdit();
     expect(mockUpload.classifyServerDatasets).not.toHaveBeenCalled();
+  });
+
+  // The sync had begun, so it stops where it would have brought something in
+  it.each([['saved after it stopped', false], ['saved before it stopped', true]])(
+    'runs again once an edit started during it is %s', async (_, isSavedBeforeStop) => {
+      let stopSync;
+      mockUpload.classifyServerDatasets.mockImplementationOnce(() => new Promise((resolve) => {
+        stopSync = () => resolve(serverCheckResult({isHeld: true}));
+      }));
+      await renderHook();
+      await dispatch(setUnsavedEdit({id: 'memo', isUnsaved: true}));
+      if (isSavedBeforeStop) await endEdit();
+      await ReactTestRenderer.act(async () => stopSync());
+      if (!isSavedBeforeStop) {
+        expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+        await endEdit();
+      }
+      expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);
+      expect(mockStore.getState().connections.isAutoSyncing).toBe(false);
+    });
+
+  it('runs a Sync Now stopped by an edit again after it, with auto sync off', async () => {
+    await renderHook({syncFrequency: 0});
+    mockUpload.classifyServerDatasets.mockImplementationOnce(async () => {
+      mockStore.dispatch(setUnsavedEdit({id: 'memo', isUnsaved: true}));
+      return serverCheckResult({isHeld: true});
+    });
+    // Sync Now runs on a timer set for now
+    await ReactTestRenderer.act(async () => {
+      mockStore.dispatch(requestedSyncNow());
+      await new Promise(resolve => setTimeout(resolve, 20));
+    });
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(1);
+    await endEdit();
+    expect(mockUpload.classifyServerDatasets).toHaveBeenCalledTimes(2);
+    expect(mockStore.getState().connections.isManualSyncRequested).toBe(false);
   });
 
   // Stops at a dataset in conflict, as only a sync the user started does
