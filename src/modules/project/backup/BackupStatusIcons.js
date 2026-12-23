@@ -18,35 +18,33 @@ import useSyncModal from '../sync/useSyncModal';
 
 const useBounceAnimation = (isActive) => {
   const bounceValue = useRef(new Animated.Value(0)).current;
-  const animationRef = useRef(null);
 
   useEffect(() => {
-    if (isActive) {
-      animationRef.current = Animated.loop(
-        Animated.sequence([
-          Animated.timing(bounceValue, {
-            duration: 300,
-            easing: Easing.out(Easing.quad),
-            toValue: -5,
-            useNativeDriver: true,
-          }),
-          Animated.timing(bounceValue, {
-            duration: 300,
-            easing: Easing.in(Easing.quad),
-            toValue: 0,
-            useNativeDriver: true,
-          }),
-        ]),
-      );
-      animationRef.current.start();
-    }
-    else {
-      animationRef.current?.stop();
-      animationRef.current = null;
+    if (!isActive) {
       // stopAnimation's callback fires after the native stop settles, so resetting to 0 here
       // avoids a residual offset that would leave the icon stuck slightly elevated.
       bounceValue.stopAnimation(() => bounceValue.setValue(0));
+      return;
     }
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bounceValue, {
+          duration: 300,
+          easing: Easing.out(Easing.quad),
+          toValue: -5,
+          useNativeDriver: true,
+        }),
+        Animated.timing(bounceValue, {
+          duration: 300,
+          easing: Easing.in(Easing.quad),
+          toValue: 0,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    animation.start();
+    // Unmounting only stops it by itself while its icon shows, which it doesn't for every sync on the web
+    return () => animation.stop();
   }, [isActive]);
 
   return bounceValue;

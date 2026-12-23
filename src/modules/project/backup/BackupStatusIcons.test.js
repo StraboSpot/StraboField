@@ -18,6 +18,13 @@ jest.mock('../sync/SyncConflictModal', () => () => null);
 jest.mock('../sync/SyncModal', () => () => null);
 jest.mock('../sync/useSyncModal', () => () => ({isSyncModalVisible: false, isSyncPending: false}));
 
+const renderers = [];
+
+// An icon bounces for as long as it shows a running sync, which would keep Jest from exiting
+afterEach(() => {
+  ReactTestRenderer.act(() => renderers.splice(0).forEach(renderer => renderer.unmount()));
+});
+
 // Nothing waiting to save or send, with auto sync on and a project open unless they are given
 const renderIcons = ({connections = {}, project = {id: 1}} = {}) => {
   const store = configureStore({
@@ -31,6 +38,7 @@ const renderIcons = ({connections = {}, project = {id: 1}} = {}) => {
   ReactTestRenderer.act(() => {
     renderer = ReactTestRenderer.create(<Provider store={store}><BackupStatusIcons/></Provider>);
   });
+  renderers.push(renderer);
   return renderer;
 };
 
