@@ -8,7 +8,7 @@ import {CUSTOM_MAP_SOURCES} from './customMaps.constants';
 import useCustomMap from './useCustomMap';
 import connectionsReducer from '../../connections/connections.slice';
 import mainMenuPanelReducer from '../../main-menu-panel/mainMenuPanel.slice';
-import projectReducer from '../../project/projects.slice';
+import projectReducer, {updatedProject} from '../../project/projects.slice';
 import mapReducer from '../maps.slice';
 import offlineMapReducer from '../offline-maps/offlineMaps.slice';
 import useMap from '../useMap';
@@ -52,11 +52,22 @@ const renderHook = () => {
   ReactTestRenderer.act(() => {
     ReactTestRenderer.create(<Provider store={store}><Probe/></Provider>);
   });
-  return {getHook: () => hookApi, getOtherMaps: () => store.getState().project.project.other_maps};
+  return {getHook: () => hookApi, getOtherMaps: () => store.getState().project.project.other_maps, store};
 };
 
 beforeEach(() => {
   mockGetBbox.mockReset();
+});
+
+// Shown under its short id, whichever the project holds
+it('deletes a Mapbox style the project holds by its full URL', async () => {
+  const {getHook, getOtherMaps, store} = renderHook();
+  const style = {id: 'mapbox://styles/me/abc', source: CUSTOM_MAP_SOURCES.MAPBOX_STYLES, title: 'Style'};
+  ReactTestRenderer.act(() => {
+    store.dispatch(updatedProject({field: 'other_maps', value: [style, lastMap]}));
+  });
+  await ReactTestRenderer.act(async () => getHook().deleteMap('me/abc'));
+  expect(getOtherMaps()).toEqual([lastMap]);
 });
 
 it('keeps the project\'s other maps, in their order, when one is edited', async () => {

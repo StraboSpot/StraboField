@@ -3,7 +3,13 @@ import {Platform} from 'react-native';
 import {useDispatch, useSelector, useStore} from 'react-redux';
 
 import {CUSTOM_MAP_SOURCES} from './customMaps.constants';
-import {canReachMapTiles, findCustomMap, normalizeCustomMapId, saveInOtherMaps} from './customMaps.helpers';
+import {
+  canReachMapTiles,
+  findCustomMap,
+  normalizeCustomMapId,
+  saveInOtherMaps,
+  withoutCustomMaps,
+} from './customMaps.helpers';
 import {STRABO_APIS} from '../../../services/network/urls.constants';
 import useServerRequests from '../../../services/network/useServerRequests';
 import {isEmpty} from '../../../shared/helpers';
@@ -78,12 +84,11 @@ const useCustomMap = () => {
       await deleteThumbnail(customMaps[mapId]).catch(
         err => console.warn('Error deleting the saved thumbnail for map', mapId, err));
     }
-    const projectCopy = {...project};
     const customMapsCopy = {...customMaps};
     delete customMapsCopy[mapId];
-    if (projectCopy.other_maps) {
-      const filteredCustomMaps = projectCopy.other_maps.filter(map => map.id !== mapId);
-      dispatch(updatedProject({field: 'other_maps', value: filteredCustomMaps})); // Deletes map from project
+    if (project.other_maps) {
+      // Deletes map from project
+      dispatch(updatedProject({field: 'other_maps', value: withoutCustomMaps(project.other_maps, [mapId])}));
     }
     dispatch(deletedCustomMap(customMapsCopy)); // replaces customMaps with updated object
     dispatch(setSidePanelVisible({bool: false}));
@@ -138,11 +143,8 @@ const useCustomMap = () => {
         await setDefaultBasemap();
       }
       if (project.other_maps) {
-        const otherMapsInProject = project.other_maps;
-        const otherMapsInProjectFiltered = otherMapsInProject.filter(
-          m => m.id !== savedCustomMap.id && m.id !== previousId);
-        dispatch(updatedProject(
-          {field: 'other_maps', value: [...otherMapsInProjectFiltered, savedCustomMap]}));
+        const otherMaps = withoutCustomMaps(project.other_maps, [savedCustomMap.id, previousId]);
+        dispatch(updatedProject({field: 'other_maps', value: [...otherMaps, savedCustomMap]}));
       }
       else dispatch(updatedProject({field: 'other_maps', value: [savedCustomMap]}));
       // Drop the old key first — addedCustomMap merges, so it would otherwise leave the map listed under both ids.
