@@ -1244,6 +1244,59 @@ describe('sending Spots', () => {
       expect(Object.keys(store.getState().project.expectedServerCopies.spots)).toEqual(['1']);
     });
 
+  // Changed or deleted on the server between the sync's check and the upload, so the server keeps its own
+  describe('with one the server refuses', () => {
+    const refuse = (code, timestamp) => mockServer.updateProjectDatasetsSpots.mockResolvedValue(
+      {refused: [{code: code, id: '1', modified_timestamp: timestamp, type: 'spot'}]});
+
+    const editThenUpload = async () => {
+      const {getHook, store} = renderHook();
+      ReactTestRenderer.act(() => {
+        store.dispatch(editedSpotProperties({field: 'notes', spotId: 1, value: 'Edited'}));
+        store.dispatch(addedSampleSpotIdToUpload(1));
+      });
+      let sentIds;
+      await ReactTestRenderer.act(async () => {
+        sentIds = await getHook().uploadDatasetsByIds([12]);
+      });
+      return {getHook, sentIds, store};
+    };
+
+    it('keeps it as still to go up, with its dataset', async () => {
+      refuse('older', 9);
+      const {sentIds, store} = await editThenUpload();
+      expect(sentIds).toEqual([]);
+      expect(getPendingIds(store)).toEqual(['12']);
+      expect(getRecordedTimestamps(store.getState().project)).toEqual({1: 5});
+      expect(store.getState().project.sampleSpotIdsToUpload).toEqual([1]);
+    });
+
+    it.each([['changed', 'older', [makeSpot(1, 9)]], ['deleted', 'deleted', []]])(
+      'leaves it to the user at the next sync when it was %s there', async (_, code, serverSpots) => {
+        refuse(code, serverSpots[0]?.properties.modified_timestamp ?? null);
+        const {getHook, store} = await editThenUpload();
+        // The server took the dataset itself, so it has the timestamp sent
+        serverHas({...SYNCED_TIMESTAMPS, 12: store.getState().project.datasets[12].modified_timestamp});
+        serverSpotsAre(serverSpots.map(spot => ({...spot, properties: {...spot.properties, notes: 'There'}})));
+        await checkServer(getHook);
+        expect(store.getState().connections.conflictedSpots.map(({spotId}) => spotId)).toEqual([1]);
+        expect(store.getState().spot.spots[1].properties.notes).toBe('Edited');
+      });
+
+    it('counts the others as sent', async () => {
+      refuse('older', 9);
+      const {getHook, store} = renderHook();
+      ReactTestRenderer.act(() => {
+        store.dispatch(addedSpotsFromDevice({1: makeSpot(1), 2: makeSpot(2)}));
+        store.dispatch(addedDatasets({...store.getState().project.datasets,
+          12: {...store.getState().project.datasets[12], spotIds: [1, 2]}}));
+        store.dispatch(recordedNewSpots(['1', '2']));
+      });
+      await uploadDataset12(getHook);
+      expect(Object.keys(store.getState().project.expectedServerCopies.spots)).toEqual(['1']);
+    });
+  });
+
   // The server takes the project sent with them over its own, so a part in conflict sent with this device's value would
   // be written over there before the user chooses, and then read the same on both sides
   describe('with a part of the project in conflict', () => {

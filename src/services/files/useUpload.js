@@ -236,8 +236,10 @@ const useUpload = () => {
       if (resJSON.modified_on_server) {
         console.log(dataset.name + ': Dataset that was uploaded:', resJSON);
         await addDatasetToProject(projectId, dataset.id);
-        const isSpotChangeSent = await uploadSpots(dataset, projectId, spotOptions);
+        const {isSpotChangeSent, isSpotRefused} = await uploadSpots(dataset, projectId, spotOptions);
         if (!isProjectStillOpen(projectId)) return false;
+        // With the base left as it was, the next sync finds the dataset changed on both sides and merges it
+        if (isSpotRefused) return isSpotChangeSent;
         // Server stores our timestamp verbatim, so it now has this copy - record it as the new base. An edit made while
         // this was going up changed the timestamp, so the dataset still has changes to upload.
         dispatch(setLastSyncedDatasets([datasetToSend]));
@@ -320,9 +322,12 @@ const useUpload = () => {
   };
 
   // The server leaves the dataset's other Spots as they are, so deletes and moves are sent on their own. Returns
-  // whether anything went up.
+  // whether anything went up (isSpotChangeSent) and whether the server refused a Spot (isSpotRefused), as it does one
+  // changed or deleted there since the sync's check. One refused still has its change to send.
   const uploadSpots = async (dataset, projectId, {isSendingAllSpots = false, sampleSpotIds = new Set()} = {}) => {
     let datasetSpots;
+    let isSpotRefused = false;
+    let isSpotSent = false;
     if (dataset.spotIds) {
       // Read live, not from the last render, whose copy can belong to the project open before. Matched as strings,
       // since a numeric id can arrive as one.
@@ -340,7 +345,7 @@ const useUpload = () => {
     }
     try {
       const isMoveSent = await uploadMovesInto(dataset, projectId);
-      if (!isProjectStillOpen(projectId)) return isMoveSent;
+      if (!isProjectStillOpen(projectId)) return {isSpotChangeSent: isMoveSent, isSpotRefused: isSpotRefused};
       if (!isEmpty(datasetSpots)) {
         const spotCollection = {
           type: 'FeatureCollection',
@@ -349,21 +354,27 @@ const useUpload = () => {
         console.log(dataset.name + ': Uploading Spots...', spotCollection);
         // The whole project goes too: one sent without some fields loses them on the server
         const projectToSend = getProjectToSend();
-        await updateProjectDatasetsSpots(
+        const res = await updateProjectDatasetsSpots(
           {project: {...projectToSend, datasets: [{...getDatasetToSend(dataset), spots: spotCollection}]}});
         if (isProjectStillOpen(projectId)) recordProjectSentWithDataset(projectToSend);
+        const refusedSpots = (res?.refused ?? []).filter(({type}) => type === 'spot');
+        if (!isEmpty(refusedSpots)) console.log(dataset.name + ': Spots the server refused:', refusedSpots);
+        const sentSpots = datasetSpots.filter(
+          spot => !refusedSpots.some(({id}) => isSameId(id, spot.properties.id)));
+        isSpotRefused = !isEmpty(refusedSpots);
+        isSpotSent = !isEmpty(sentSpots);
         // A Spot edited again while it was going up still has changes the server has not seen
         const liveSpots = store.getState().spot.spots;
-        const uploadedSpotIds = datasetSpots
+        const uploadedSpotIds = sentSpots
           .filter(spot => liveSpots[spot.properties.id]?.properties.modified_timestamp
             === spot.properties.modified_timestamp)
           .map(spot => spot.properties.id);
         dispatch(removedSampleSpotIdsToUpload(uploadedSpotIds));
         dispatch(removedExpectedServerSpots(uploadedSpotIds));
-        dispatch(setSpotsUploadedTimestamp(Date.now()));
+        if (isSpotSent) dispatch(setSpotsUploadedTimestamp(Date.now()));
       }
       const isDeleteSent = await uploadDeletesFrom(dataset, projectId);
-      return isMoveSent || !isEmpty(datasetSpots) || isDeleteSent;
+      return {isSpotChangeSent: isMoveSent || isSpotSent || isDeleteSent, isSpotRefused: isSpotRefused};
     }
     catch (err) {
       console.error(dataset.name + ': Error Uploading Project Spots.', err);

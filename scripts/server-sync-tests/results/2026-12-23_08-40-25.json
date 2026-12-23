@@ -1,0 +1,218 @@
+{
+  "ranAt": "2026-12-23T15:40:25.413Z",
+  "testsRun": [
+    "6",
+    "12",
+    "14",
+    "15",
+    "18",
+    "20",
+    "26",
+    "29",
+    "31",
+    "32"
+  ],
+  "results": {
+    "6": {
+      "result": {
+        "descriptionKept": true,
+        "preferencesKept": true,
+        "tagsKept": true
+      },
+      "title": "A project sent without some fields, through /projectdatasetsspots"
+    },
+    "12": {
+      "result": {
+        "refusedSpot": {
+          "projectdatasetsspotsStatus": 201,
+          "projectdatasetsspotsResponseShows": "the refused copy, as if taken",
+          "datasetsinglespotStatus": 200,
+          "datasetsinglespotResponseShows": "the refused copy, as if taken",
+          "stored": "newer"
+        },
+        "equalTimestampWithOtherNotesTaken": true,
+        "sameSaveTwice": {
+          "firstStatus": 201,
+          "secondStatus": 201,
+          "spotsInDataset": 1
+        }
+      },
+      "title": "Whether a refused Spot is reported, an equal timestamp, and sending the same save twice"
+    },
+    "14": {
+      "result": {
+        "olderCopyCameBackThrough": {
+          "datasetsinglespot": true,
+          "datasetspots": true,
+          "projectdatasetsspots": true
+        },
+        "newerCopyCameBackThrough": {
+          "datasetsinglespot": true,
+          "projectdatasetsspots": true
+        }
+      },
+      "title": "A deleted Spot sent again from a device that has an older copy"
+    },
+    "15": {
+      "result": {
+        "modifiedOnServer": true,
+        "datasetExistsAgain": true,
+        "stillInProject": false
+      },
+      "title": "A deleted dataset sent again from a device that has an older copy"
+    },
+    "18": {
+      "result": {
+        "uploadStatuses": {
+          "newer": 201,
+          "older": 201
+        },
+        "storedFile": "older",
+        "listedTimestamp": "older"
+      },
+      "title": "An older image uploaded after a newer one"
+    },
+    "20": {
+      "result": {
+        "status": 201,
+        "inFromDataset": "sent under to",
+        "inToDataset": "missing"
+      },
+      "title": "/projectdatasetsspots with a Spot sent under another dataset than the server has it in"
+    },
+    "26": {
+      "result": {
+        "beforeFile": {
+          "type": "number",
+          "value": "sent"
+        },
+        "uploadStatus": 201,
+        "afterFile": {
+          "type": "number",
+          "value": "uploaded"
+        },
+        "afterSpotSentWithNewerImage": "uploaded"
+      },
+      "title": "What a Spot gives back for an image's modified_timestamp, before and after its file is uploaded"
+    },
+    "29": {
+      "result": {
+        "projectdatasetsspots": {
+          "statuses": {
+            "saved": 201,
+            "refused": 201
+          },
+          "fieldsThatDiffer": {
+            "project.modified_timestamp": {
+              "saved": 1798040375088,
+              "refused": 1798040375089
+            },
+            "project.datasets.0.modified_timestamp": {
+              "saved": 1798040375088,
+              "refused": 1798040375089
+            },
+            "project.datasets.0.date": {
+              "saved": "2026-12-23T15:39:35.088Z",
+              "refused": "2026-12-23T15:39:35.089Z"
+            },
+            "project.datasets.0.spots.features.0.properties.date": {
+              "saved": "2026-12-23T15:39:35.088Z",
+              "refused": "2026-12-23T15:34:35.088Z"
+            },
+            "project.datasets.0.spots.features.0.properties.modified_timestamp": {
+              "saved": 1798040375088,
+              "refused": 1798040075088
+            },
+            "project.datasets.0.spots.features.0.properties.notes": {
+              "saved": "newer",
+              "refused": "older"
+            },
+            "refused.0.type": {
+              "saved": "missing",
+              "refused": "spot"
+            },
+            "refused.0.id": {
+              "saved": "missing",
+              "refused": 17980403750887
+            },
+            "refused.0.code": {
+              "saved": "missing",
+              "refused": "older"
+            },
+            "refused.0.modified_timestamp": {
+              "saved": "missing",
+              "refused": 1798040375088
+            }
+          }
+        },
+        "datasetsinglespot": {
+          "statuses": {
+            "saved": 200,
+            "refused": 200
+          },
+          "fieldsThatDiffer": {
+            "properties.date": {
+              "saved": "2026-12-23T15:39:35.090Z",
+              "refused": "2026-12-23T15:39:35.087Z"
+            },
+            "properties.modified_timestamp": {
+              "saved": 1798040375090,
+              "refused": 1798040375087
+            },
+            "properties.notes": {
+              "saved": "newest",
+              "refused": "older"
+            },
+            "refused.0.type": {
+              "saved": "missing",
+              "refused": "spot"
+            },
+            "refused.0.id": {
+              "saved": "missing",
+              "refused": 17980403750887
+            },
+            "refused.0.code": {
+              "saved": "missing",
+              "refused": "older"
+            },
+            "refused.0.modified_timestamp": {
+              "saved": "missing",
+              "refused": 1798040375090
+            }
+          }
+        }
+      },
+      "title": "The whole reply to a refused Spot, beside the reply to a saved one"
+    },
+    "31": {
+      "result": {
+        "projectdatasetsspots": {
+          "status": 201,
+          "olderCopyTaken": true,
+          "storedTimestamp": "older"
+        },
+        "projectdatasetdeletespot": {
+          "status": 201,
+          "olderCopyTaken": true,
+          "storedTimestamp": "older"
+        }
+      },
+      "title": "An older copy of the project, through /projectdatasetsspots and /projectdatasetdeletespot"
+    },
+    "32": {
+      "result": {
+        "record": {
+          "status": 200,
+          "body": "{\"recorded\":3,\"restored\":0,\"removed\":1,\"refused\":[],\"marked\":0}"
+        },
+        "tagGoneAfterRecord": true,
+        "olderCopyCameBack": {
+          "datasetspots": false,
+          "projectdatasetsspots": false,
+          "tagThroughProject": false
+        }
+      },
+      "title": "Deletes recorded through /projectDeletions, then older copies sent again"
+    }
+  }
+}

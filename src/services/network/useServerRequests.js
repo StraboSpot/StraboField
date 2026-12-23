@@ -256,7 +256,8 @@ const useServerRequests = () => {
 
   // Adds or updates the Spots sent, leaving the dataset's others as they are, and turns down an older copy of one. Takes
   // {project: {...project, datasets: [{...dataset, spots}]}}, with the whole project: one sent without some fields loses
-  // them. A large dataset can outrun the helpers' one-minute default on a slow connection.
+  // them. Answers with what it was sent and what it turned down, refused: [{code, id, modified_timestamp, type}]. A large
+  // dataset can outrun the helpers' one-minute default on a slow connection.
   const updateProjectDatasetsSpots = body =>
     postRequest(`${baseUrl}/projectdatasetsspots`, body, basicAuth(), {}, 300000);
 
