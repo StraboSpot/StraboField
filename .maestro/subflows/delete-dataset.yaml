@@ -1,0 +1,17 @@
+# Main menu -> Datasets -> ${DATASET} -> Delete Dataset, confirmed. The dataset can't be the target (starred) one: after a
+# save is opened, none is.
+appId: org.StraboSpot2
+---
+- runFlow: open-main-menu.yaml
+- tapOn: "Datasets.*"
+- tapOn: "(.*, )?${DATASET}(, [\\s\\S]*)?"
+- scrollUntilVisible:
+    element: "Delete Dataset"
+    direction: DOWN
+- tapOn: "Delete Dataset"
+- assertVisible: "Are you sure you want to delete Dataset[\\s\\S]*"
+- tapOn: "Delete"
+- extendedWaitUntil:
+    notVisible: "Delete Dataset"
+    timeout: 15000
+- runFlow: close-side-panels.yaml

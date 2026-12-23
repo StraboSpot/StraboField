@@ -1,0 +1,18 @@
+# A dataset deleted here that changed on the server since isn't deleted there until the user says so: the sync asks, and
+# Delete There Too, once confirmed, deletes it there.
+appId: org.StraboSpot2
+name: Deleted dataset changed on the server, Delete There Too
+tags: [server, sync]
+---
+- evalScript: ${output.name = 'E2E-' + new Date().toISOString().replace(/[-:T]/g, '').slice(4, 12) + '-s8'}
+- runFlow: { file: ../subflows/make-deleted-dataset-conflict.yaml, env: { NAME: "${output.name}" } }
+- tapOn: "Delete There Too"
+- assertVisible: "Delete It There Too\\?"
+- tapOn: "Delete"
+- extendedWaitUntil:
+    visible: "OK"
+    timeout: 120000
+- assertNotVisible: "Resolve Conflicts"
+- tapOn: "OK"
+- runFlow: { file: ../subflows/download-server-copy.yaml, env: { NAME: "${output.name}" } }
+- runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "0" } }

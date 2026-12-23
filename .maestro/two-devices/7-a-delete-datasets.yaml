@@ -1,0 +1,20 @@
+# Phone A, which hasn't synced since: deletes Second and Third. Its sync deletes Second on the server and asks about Third,
+# which phone B renamed. Bring It Back brings it down with phone B's name.
+appId: org.StraboSpot2
+name: Two devices 7, phone A deletes both and is asked about the one phone B changed
+tags: [two-devices]
+---
+- runFlow: { file: ../subflows/delete-dataset.yaml, env: { DATASET: "Second" } }
+- runFlow: { file: ../subflows/delete-dataset.yaml, env: { DATASET: "Third" } }
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "1 deleted dataset changed here and on the server\\." } }
+- tapOn: "Resolve Conflicts"
+- extendedWaitUntil:
+    visible: "Bring It Back"
+    timeout: 15000
+- takeScreenshot: two-devices-deleted-dataset
+- tapOn: "Bring It Back"
+- extendedWaitUntil:
+    visible: "Brought in changes to Third B\\."
+    timeout: 120000
+- tapOn: "OK"
+- runFlow: { file: ../subflows/assert-datasets.yaml, env: { LISTED: "Third B", GONE: "Second" } }

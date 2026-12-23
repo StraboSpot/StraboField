@@ -1,0 +1,10 @@
+# Replace the open project with a scratch one, then download ${NAME}, so that only the server's copy is left to look at.
+appId: org.StraboSpot2
+---
+- runFlow: { file: start-signed-in-project.yaml, env: { PROJECT_NAME: "E2E-scratch" } }
+- runFlow: { file: open-server-project.yaml, env: { PROJECT_NAME: "${NAME}" } }
+- tapOn: "Overwrite Project"
+- extendedWaitUntil:
+    visible: "Show Datasets"
+    timeout: 120000
+- tapOn: { point: "93%,9%" }   # the Status dialog's close (X)

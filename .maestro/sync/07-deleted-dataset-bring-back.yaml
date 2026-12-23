@@ -1,0 +1,15 @@
+# A dataset deleted here that changed on the server since isn't deleted there: the sync asks, and Bring It Back brings the
+# server's copy down again.
+appId: org.StraboSpot2
+name: Deleted dataset changed on the server, Bring It Back
+tags: [server, sync]
+---
+- evalScript: ${output.name = 'E2E-' + new Date().toISOString().replace(/[-:T]/g, '').slice(4, 12) + '-s7'}
+- runFlow: { file: ../subflows/make-deleted-dataset-conflict.yaml, env: { NAME: "${output.name}" } }
+- tapOn: "Bring It Back"
+- extendedWaitUntil:
+    visible: "Brought in changes to Default\\."
+    timeout: 120000
+- assertNotVisible: "Resolve Conflicts"
+- tapOn: "OK"
+- runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "1" } }

@@ -1,0 +1,19 @@
+# A dataset deleted here is deleted on the server by the next sync: downloading the project again brings none of it back.
+# The save is opened only because it leaves no dataset starred, and a starred one can't be deleted.
+appId: org.StraboSpot2
+name: Deleted dataset is deleted on the server
+tags: [server, sync]
+---
+- evalScript: ${output.name = 'E2E-' + new Date().toISOString().replace(/[-:T]/g, '').slice(4, 12) + '-s6'}
+- runFlow: { file: ../subflows/start-signed-in-project.yaml, env: { PROJECT_NAME: "${output.name}" } }
+- runFlow: ../subflows/add-point-spot.yaml
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Sent changes in Default\\." } }
+- tapOn: "OK"
+- runFlow: ../subflows/save-backup.yaml
+- runFlow: { file: ../subflows/restore-saved-backup.yaml, env: { BACKUP_NAME: ".*_${output.name}" } }
+- runFlow: { file: ../subflows/delete-dataset.yaml, env: { DATASET: "Default" } }
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "OK" } }
+- assertNotVisible: "Resolve Conflicts"
+- tapOn: "OK"
+- runFlow: { file: ../subflows/download-server-copy.yaml, env: { NAME: "${output.name}" } }
+- runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "0" } }

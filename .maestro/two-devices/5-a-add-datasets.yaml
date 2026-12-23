@@ -1,0 +1,9 @@
+# Phone A: adds the datasets Second and Third and syncs them.
+appId: org.StraboSpot2
+name: Two devices 5, phone A adds two datasets
+tags: [two-devices]
+---
+- runFlow: { file: ../subflows/add-dataset.yaml, env: { DATASET: "Second" } }
+- runFlow: { file: ../subflows/add-dataset.yaml, env: { DATASET: "Third" } }
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Sent changes in Second and Third\\." } }
+- tapOn: "OK"

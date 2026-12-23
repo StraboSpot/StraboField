@@ -1,0 +1,18 @@
+# Phone B: brings both datasets in, renames Third to Third B and syncs that.
+appId: org.StraboSpot2
+name: Two devices 6, phone B renames a dataset
+tags: [two-devices]
+---
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Brought in changes to .*" } }
+- tapOn: "OK"
+- runFlow: ../subflows/open-main-menu.yaml
+- tapOn: "Datasets.*"
+- tapOn: "(.*, )?Third(, [\\s\\S]*)?"
+- tapOn: { id: "name" }
+- eraseText: 20
+- inputText: "Third B"
+- tapOn: { text: "Dismiss", optional: true }
+- tapOn: ".*Datasets \\(Save Changes\\).*"
+- runFlow: ../subflows/close-side-panels.yaml
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Sent changes in Third B\\." } }
+- tapOn: "OK"

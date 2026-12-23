@@ -50,13 +50,17 @@ These talk to the **live StraboSpot server** with whatever account is signed in 
 | `sync/03` | The same, and Keep Device keeps this device's |
 | `sync/04` | A Spot deleted and synced isn't put back by an older copy that still has it: the sync asks, and Keep Server deletes it there too |
 | `sync/05` | A tag, a memo, a template and a Spot deleted here and synced are gone from the server: downloading the project again brings none of them back |
+| `sync/06` | A dataset deleted here and synced is gone from the server: downloading the project again doesn't bring it back |
+| `sync/07` | A dataset deleted here that changed on the server isn't deleted there: the sync asks, and Bring It Back brings it down again |
+| `sync/08` | The same, and Delete There Too deletes it on the server |
+| `sync/09` | A Spot moved to another dataset isn't deleted with the one it left, when both go up in the same sync |
 
 One simulator plays both devices: the project is saved to the device, changed and synced, and then the save is opened
 again, which is what a second device that hasn't synced yet would hold. A project opened from a save has no last sync to
 compare with, so every Spot that differs is asked about. Merging without asking takes two real devices, below.
 
 The notes for the server tests above apply here too: a signed-in simulator, run on their own, and each run leaves a
-project named `E2E-<MMDDhhmm>-s1` to `-s5` on the server and a save on the simulator.
+project named `E2E-<MMDDhhmm>-s1` to `-s9` on the server and a save on the simulator.
 
 ```bash
 maestro --device "<UDID>" test .maestro/sync/
@@ -65,7 +69,9 @@ maestro --device "<UDID>" test .maestro/sync/
 ### Two devices (`two-devices/`, two simulators signed in to the same account)
 
 Phone A sends a project with two Spots, phone B downloads it and changes Spot 01, then phone A changes Spot 02 without
-having synced. Both end up with both changes, and neither is asked anything. `run.sh` runs the four flows in turn:
+having synced. Both end up with both changes, and neither is asked anything. Then phone A deletes two datasets, one of
+which phone B has renamed. The other is deleted on both, and phone A is asked about the renamed one and brings it back.
+`run.sh` runs the eight flows in turn:
 
 ```bash
 .maestro/two-devices/run.sh "<phone A UDID>" "<phone B UDID>"
@@ -108,6 +114,7 @@ Prefer `testID`s over screen coordinates or display text. Added for these tests:
   so `open-project-switcher` falls back to its screen position)
 - `notebook-footer-<pageKey>`, e.g. `notebook-footer-notes` (notebook footer icons)
 - `modal-delete-button` (the trash icon at the bottom of a modal, such as a tag's or memo's)
+- `add-dataset-button` (the + on the Datasets page) and `move-to-dataset-<name>` (a Spot's Metadata page)
 - every form text field gets its form field `name`, e.g. `project_name`, `note`
 
 `IconButton` now passes `testID` through, so other icon buttons only need the prop.

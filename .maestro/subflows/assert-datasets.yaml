@@ -1,0 +1,8 @@
+# Main menu -> Datasets: check ${LISTED} is there and ${GONE} isn't, then close the panels.
+appId: org.StraboSpot2
+---
+- runFlow: open-main-menu.yaml
+- tapOn: "Datasets.*"
+- assertVisible: "(.*, )?${LISTED}(, [\\s\\S]*)?"
+- assertNotVisible: "(.*, )?${GONE}(, [\\s\\S]*)?"
+- runFlow: close-side-panels.yaml

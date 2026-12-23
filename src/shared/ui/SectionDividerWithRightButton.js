@@ -6,7 +6,9 @@ import SectionDivider from './SectionDivider';
 import styles from './ui.styles';
 import {PRIMARY_ACCENT_COLOR} from '../styles.constants';
 
-const SectionDividerWithRightButton = ({buttonTitle, disabled, dividerText, iconName, leftIcon, onPress, subtitle}) => {
+const SectionDividerWithRightButton = ({
+  buttonTitle, disabled, dividerText, iconName, leftIcon, onPress, subtitle, testID,
+}) => {
   return (
     <View style={styles.sectionDividerWithButtonContainer}>
       {/* Shrinks so a long title wraps rather than running under the button */}
@@ -16,6 +18,7 @@ const SectionDividerWithRightButton = ({buttonTitle, disabled, dividerText, icon
           disabled={disabled}
           onPress={onPress}
           size={'sm'}
+          testID={testID}
           title={buttonTitle}
         />
       ) : (
@@ -30,6 +33,7 @@ const SectionDividerWithRightButton = ({buttonTitle, disabled, dividerText, icon
           }}
           onPress={onPress}
           size={'sm'}
+          testID={testID}
         />
       )}
     </View>

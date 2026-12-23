@@ -17,6 +17,7 @@ const DatasetsOverview = ({isAddDatasetModalVisible, setIsAddDatasetModalVisible
         <SectionDividerWithRightButton
           dividerText={'Datasets'}
           onPress={() => setIsAddDatasetModalVisible(true)}
+          testID={'add-dataset-button'}
         />
         <DatasetList setDatasetToView={setDatasetToView}/>
       </View>

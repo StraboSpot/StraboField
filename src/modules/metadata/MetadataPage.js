@@ -97,6 +97,7 @@ const MetadataPage = ({isReadOnly, page}) => {
           disabledStyle={{opacity: 0.5}}
           iconType={'material-community'}
           onPress={() => handleDatasetChecked(dataset)}
+          testID={`move-to-dataset-${dataset.name}`}
           uncheckedIcon={'radiobox-blank'}
         />
       </ListItem>

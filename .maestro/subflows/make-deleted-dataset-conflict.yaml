@@ -1,0 +1,22 @@
+# One simulator plays two devices. A project with a Spot is synced and saved to the device, a note is written on the Spot
+# and synced, then the save is opened again and its dataset is deleted. The next sync finds the dataset deleted here and
+# changed on the server.
+appId: org.StraboSpot2
+---
+- runFlow: { file: start-signed-in-project.yaml, env: { PROJECT_NAME: "${NAME}" } }
+- runFlow: add-point-spot.yaml
+- runFlow: { file: sync-now.yaml, env: { EXPECT: "Sent changes in Default\\." } }
+- tapOn: "OK"
+- runFlow: save-backup.yaml
+- runFlow: { file: open-spot-from-list.yaml, env: { SPOT: "01" } }
+- runFlow: { file: add-note.yaml, env: { NOTE: "Note from the server" } }
+- runFlow: { file: sync-now.yaml, env: { EXPECT: "Sent changes in Default\\." } }
+- tapOn: "OK"
+- runFlow: { file: restore-saved-backup.yaml, env: { BACKUP_NAME: ".*_${NAME}" } }
+- runFlow: { file: delete-dataset.yaml, env: { DATASET: "Default" } }
+- runFlow: { file: sync-now.yaml, env: { EXPECT: "1 deleted dataset changed here and on the server\\." } }
+- tapOn: "Resolve Conflicts"
+- extendedWaitUntil:
+    visible: "Bring It Back"
+    timeout: 15000
+- takeScreenshot: sync-deleted-dataset-conflict

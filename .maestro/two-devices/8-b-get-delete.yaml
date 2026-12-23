@@ -1,0 +1,9 @@
+# Phone B: its next sync deletes Second here too, with nothing to ask as phone B never changed it, and Third B stays.
+appId: org.StraboSpot2
+name: Two devices 8, phone B gets the delete
+tags: [two-devices]
+---
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Deleted Second here too, to match the server\\." } }
+- assertNotVisible: "Resolve Conflicts"
+- tapOn: "OK"
+- runFlow: { file: ../subflows/assert-datasets.yaml, env: { LISTED: "Third B", GONE: "Second" } }

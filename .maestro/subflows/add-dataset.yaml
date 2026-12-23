@@ -1,0 +1,15 @@
+# Main menu -> Datasets -> + -> name it ${DATASET} -> Save. It isn't turned on or starred.
+appId: org.StraboSpot2
+---
+- runFlow: open-main-menu.yaml
+- tapOn: "Datasets.*"
+- tapOn: { id: "add-dataset-button" }
+- assertVisible: "Add a Dataset"
+- tapOn: ".*Enter text here.*"
+- inputText: "${DATASET}"
+- tapOn: { text: "Dismiss", optional: true }   # the keyboard can cover Save
+- tapOn: "Save"
+- extendedWaitUntil:
+    notVisible: "Add a Dataset"
+    timeout: 15000
+- runFlow: close-side-panels.yaml

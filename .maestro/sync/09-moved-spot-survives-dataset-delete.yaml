@@ -1,0 +1,34 @@
+# A Spot moved to another dataset isn't deleted with the one it left: after both go up in one sync, downloading the project
+# again brings the Spot down in its new dataset. The save is opened only because it leaves no dataset starred, and a
+# starred one can't be deleted.
+appId: org.StraboSpot2
+name: Moved Spot survives deleting the dataset it left
+tags: [server, sync]
+---
+- evalScript: ${output.name = 'E2E-' + new Date().toISOString().replace(/[-:T]/g, '').slice(4, 12) + '-s9'}
+- runFlow: { file: ../subflows/start-signed-in-project.yaml, env: { PROJECT_NAME: "${output.name}" } }
+- runFlow: ../subflows/add-point-spot.yaml
+- runFlow: { file: ../subflows/add-note.yaml, env: { NOTE: "Note on the moved Spot" } }
+- runFlow: { file: ../subflows/add-dataset.yaml, env: { DATASET: "Second" } }
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Sent changes in .*" } }
+- tapOn: "OK"
+- runFlow: ../subflows/save-backup.yaml
+- runFlow: { file: ../subflows/restore-saved-backup.yaml, env: { BACKUP_NAME: ".*_${output.name}" } }
+# Move the Spot, then delete the dataset it was in, before either is synced
+- runFlow: { file: ../subflows/open-spot-from-list.yaml, env: { SPOT: "01" } }
+- tapOn: { point: "95%,24%" }   # the notebook's menu (three dots)
+- tapOn: "Show Metadata"
+- scrollUntilVisible:
+    element: { id: "move-to-dataset-Second" }
+    direction: DOWN
+- tapOn: { id: "move-to-dataset-Second" }
+- assertVisible: { id: "move-to-dataset-Second", checked: true }
+- runFlow: { file: ../subflows/delete-dataset.yaml, env: { DATASET: "Default" } }
+- runFlow: { file: ../subflows/sync-now.yaml, env: { EXPECT: "Sent changes in Second\\." } }
+- assertNotVisible: "Resolve Conflicts"
+- tapOn: "OK"
+- runFlow: { file: ../subflows/download-server-copy.yaml, env: { NAME: "${output.name}" } }
+- runFlow: { file: ../subflows/assert-datasets.yaml, env: { LISTED: "Second", GONE: "Default" } }
+- runFlow: { file: ../subflows/assert-dataset-spot-count.yaml, env: { COUNT: "1" } }
+- runFlow: { file: ../subflows/open-spot-from-list.yaml, env: { SPOT: "01" } }
+- assertVisible: "Note on the moved Spot"

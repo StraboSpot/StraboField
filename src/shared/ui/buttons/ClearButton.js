@@ -4,7 +4,7 @@ import {Button} from '@rn-vui/base';
 
 import buttonStyles from './buttons.styles';
 
-const ClearButton = ({disabled, icon, isLoading, onPress, size, title, titleProps}) => {
+const ClearButton = ({disabled, icon, isLoading, onPress, size, testID, title, titleProps}) => {
   return (
     <Button
       buttonStyle={buttonStyles.standardButton}
@@ -13,6 +13,7 @@ const ClearButton = ({disabled, icon, isLoading, onPress, size, title, titleProp
       loading={isLoading}
       onPress={onPress}
       size={size}
+      testID={testID}
       title={title}
       titleProps={titleProps}
       titleStyle={buttonStyles.standardButtonText}
