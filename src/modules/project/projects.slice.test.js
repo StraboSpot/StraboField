@@ -1,6 +1,7 @@
 import {combineReducers} from '@reduxjs/toolkit';
 
 import projectSliceReducer, {
+  addedDataset,
   addedProjectFromServer,
   addedTagToSelectedSpot,
   addedTemplates,
@@ -10,6 +11,7 @@ import projectSliceReducer, {
   migrateMemoTimestamps,
   movedSpotIdBetweenDatasets,
   PROJECT_STATE_RESTORED_ON_OPEN,
+  restoredSpotReferences,
   setActiveDatasets,
   setActiveDatasetsMultiple,
   setActiveTemplates,
@@ -309,6 +311,75 @@ describe('deleting Spots', () => {
       expect(project.tags[0].spots).toBeUndefined();
       expect(project.tags[0].features).toBeUndefined();
       expect(project.tags[1].spots).toBeUndefined();
+    });
+  });
+
+  // Only the Spot comes back. What the user changed since stays.
+  describe('then undoing it after something else changed', () => {
+    const memo = {id: 'm1', spots: [spotId]};
+    const tag = {id: 't1', spots: [spotId, otherSpotId]};
+    const getState = () => ({
+      ...getDatasetsState(),
+      activeDatasetsIds: [],
+      project: {modified_timestamp: 1, reports: [memo], tags: [tag]},
+      selectedTag: {},
+    });
+    const deleted = deleteSpots(getState(), deletedSpot(spotId));
+    const undo = (state, snapshot = {}) => projectReducer(state, restoredSpotReferences(
+      {datasets: getState().datasets, memos: [memo], spotIds: [spotId], tags: [tag], ...snapshot}));
+
+    it('puts the Spot back where it was in its dataset, tags and memos', () => {
+      const undone = undo(deleted);
+      expect(undone.datasets[12].spotIds).toEqual([spotId, otherSpotId]);
+      expect(undone.project.tags[0].spots).toEqual([spotId, otherSpotId]);
+      expect(undone.project.reports[0].spots).toEqual([spotId]);
+    });
+
+    it('leaves another Spot deleted since deleted', () => {
+      const undone = undo(deleteSpots(deleted, deletedSpot(otherSpotId)));
+      expect(undone.datasets[12].spotIds).toEqual([spotId]);
+      expect(undone.project.tags[0].spots).toEqual([spotId]);
+    });
+
+    it('keeps a dataset, tag and memo added since', () => {
+      const added = [
+        addedDataset({id: 14, name: 'Dataset 3', spotIds: []}),
+        updatedProject({field: 'tags', value: [...deleted.project.tags, {id: 't2'}]}),
+        updatedProject({field: 'reports', value: [...deleted.project.reports, {id: 'm2'}]}),
+      ].reduce(projectReducer, deleted);
+      const undone = undo(added);
+      expect(Object.keys(undone.datasets)).toEqual(['12', '13', '14']);
+      expect(undone.project.tags.map(({id}) => id)).toEqual(['t1', 't2']);
+      expect(undone.project.reports.map(({id}) => id)).toEqual(['m1', 'm2']);
+    });
+
+    it('passes over an empty entry among the tags and memos', () => {
+      const withEmpty = deleteSpots(
+        {...getState(), project: {modified_timestamp: 1, reports: [null, memo], tags: [null, tag]}}, deletedSpot(spotId));
+      const undone = undo(withEmpty, {memos: [null, memo], tags: [null, tag]});
+      expect(undone.project.tags).toEqual([null, expect.objectContaining({spots: [spotId, otherSpotId]})]);
+      expect(undone.project.reports).toEqual([null, expect.objectContaining({spots: [spotId]})]);
+    });
+
+    it('leaves a tag deleted since deleted', () => {
+      const undone = undo(projectReducer(deleted, updatedProject({field: 'tags', value: []})));
+      expect(undone.project.tags).toEqual([]);
+    });
+
+    it('puts nothing back when the dataset has been deleted since', () => {
+      const undone = undo(projectReducer(deleted, deletedDataset(12)));
+      expect(Object.keys(undone.datasets)).toEqual(['13']);
+      expect(undone.project.tags[0].spots).toEqual([otherSpotId]);
+    });
+
+    // The tag pages save from the selected tag, so a Spot missing from it would be taken out of the tag again
+    it('puts the Spot\'s tagged features back, in the selected tag too', () => {
+      const featureTag = {features: {[spotId]: ['f1']}, id: 't1'};
+      const deletedFeatures = deleteSpots({...getState(), project: {modified_timestamp: 1, tags: [featureTag]},
+        selectedTag: featureTag}, deletedSpot(spotId));
+      const undone = undo(deletedFeatures, {tags: [featureTag]});
+      expect(undone.project.tags[0].features).toEqual({[spotId]: ['f1']});
+      expect(undone.selectedTag.features).toEqual({[spotId]: ['f1']});
     });
   });
 });

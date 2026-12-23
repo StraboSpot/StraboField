@@ -3,7 +3,13 @@ import {createSlice} from '@reduxjs/toolkit';
 import {DEFAULT_GEOLOGIC_TYPES, DEFAULT_RELATIONSHIP_TYPES} from './project.constants';
 import {getNewId, isEmpty, isEqual, isSameId} from '../../shared/helpers';
 import {setNotebookPageVisible} from '../notebook-panel/notebook.slice';
-import {canMoveSpotIdsToDataset, isReadOnlyDatasetId, isSpotIdInDataset} from '../spots/spots.helpers';
+import {
+  canMoveSpotIdsToDataset,
+  getDatasetWithSpotId,
+  isReadOnlyDatasetId,
+  isSpotIdInDataset,
+  putBackItems,
+} from '../spots/spots.helpers';
 import {deletedSpot, deletedSpots} from '../spots/spots.slice';
 import {
   deleteTemplateKey,
@@ -268,12 +274,41 @@ const projectSlice = createSlice({
     resetProjectState() {
       return initialProjectState;
     },
+    // Undoes the delete of the Spots given: each goes back in the dataset, tags and memos that held it, given as they
+    // were before the delete. Everything else stays as it is now, as it can have changed since. A Spot whose dataset has
+    // been deleted since stays deleted.
     restoredSpotReferences(state, action) {
-      // Undo delete: put the datasets/memos/tags back exactly as they were before the Spot was deleted.
-      const {datasets, memos, tags} = action.payload;
-      state.datasets = datasets;
-      if (memos) state.project.reports = memos;
-      if (tags) state.project.tags = tags;
+      const {datasets, memos = [], spotIds, tags = []} = action.payload;
+      const isInDataset = spotId => !!getDatasetWithSpotId(state.datasets, spotId);
+      const deletedSpotIds = spotIds.filter(spotId => !isInDataset(spotId));
+      const isDeletedId = id => deletedSpotIds.some(spotId => isSameId(spotId, id));
+      Object.values(datasets).filter(datasetBefore => datasetBefore.spotIds?.some(isDeletedId)).forEach((datasetBefore) => {
+        const dataset = state.datasets[datasetBefore.id];
+        if (dataset) dataset.spotIds = putBackItems(dataset.spotIds, datasetBefore.spotIds, isDeletedId);
+      });
+      const restoredSpotIds = deletedSpotIds.filter(isInDataset);
+      const isRestoredId = id => restoredSpotIds.some(spotId => isSameId(spotId, id));
+
+      const timestamp = Date.now();
+      // Puts the Spots back in the tag or memo, if it is still there
+      const putBackIn = (record, recordBefore) => {
+        const spotIdsHeld = recordBefore.spots?.filter(isRestoredId) || [];
+        const featureSpotIds = Object.keys(recordBefore.features || {}).filter(isRestoredId);
+        if (!record || (isEmpty(spotIdsHeld) && isEmpty(featureSpotIds))) return;
+        if (!isEmpty(spotIdsHeld)) record.spots = putBackItems(record.spots, recordBefore.spots, isRestoredId);
+        featureSpotIds.forEach((spotId) => {
+          record.features = {...record.features, [spotId]: recordBefore.features[spotId]};
+        });
+        record.modified_timestamp = timestamp;
+      };
+      memos.filter(Boolean).forEach((memoBefore) => {
+        putBackIn(state.project.reports?.find(memo => memo?.id === memoBefore.id), memoBefore);
+      });
+      tags.filter(Boolean).forEach((tagBefore) => {
+        putBackIn(state.project.tags?.find(tag => tag?.id === tagBefore.id), tagBefore);
+        // The tag pages save from this copy
+        if (state.selectedTag?.id === tagBefore.id) putBackIn(state.selectedTag, tagBefore);
+      });
     },
     // Compared with isSameId, as a dataset id can be held as a string
     setActiveDatasets(state, action) {

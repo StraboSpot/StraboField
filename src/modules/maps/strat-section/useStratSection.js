@@ -1,11 +1,13 @@
 import * as turf from '@turf/turf';
 import {useToast} from 'react-native-toast-notifications';
-import {useDispatch, useSelector} from 'react-redux';
+import {useDispatch, useSelector, useStore} from 'react-redux';
 
+import {getSpotsToReopenGap} from './stratSection.helpers';
 import useStratSectionCalculations from './useStratSectionCalculations';
 import {getNewUUID, isEmpty, isSameId} from '../../../shared/helpers';
 import useForm from '../../form/useForm';
 import {setActiveDatasets} from '../../project/projects.slice';
+import {editedOrCreatedSpots} from '../../spots/spots.slice';
 import useSpots from '../../spots/useSpots';
 import {clearedSpotsInMapExtentIds} from '../maps.slice';
 
@@ -15,12 +17,14 @@ const useStratSection = () => {
   const dispatch = useDispatch();
   const activeDatasetsIds = useSelector(state => state.project.activeDatasetsIds);
   const datasets = useSelector(state => state.project.datasets) || {};
+  const store = useStore();
   const stratSection = useSelector(state => state.map.stratSection);
 
   const {getSurvey} = useForm();
   const {
     deleteSpot,
     getAllIntervalSpotsOnStratSection,
+    getAllSpotsOnStratSection,
     getReadOnlyDeleteMessage,
     getSpotWithThisStratSection,
   } = useSpots();
@@ -124,25 +128,30 @@ const useStratSection = () => {
 
   // Move intervals and Spots in column to close gap after target interval deleted. The gap is closed first, from the
   // column as it stands, so only for an interval that deleteSpot will go on to delete - otherwise the column would
-  // shift around an interval still in place.
+  // shift around an interval still in place. Undoing the delete opens the gap again.
   const deleteInterval = (targetInterval) => {
     // deleteSpot refuses when getReadOnlyDeleteMessage has a reason
     const isDeleteAllowed = !getReadOnlyDeleteMessage(targetInterval);
+    const stratSectionId = targetInterval.properties.strat_section_id;
+    let onUndone;
     if (isDeleteAllowed && turf.getGeom(targetInterval)) {
       const targetIntervalExtent = turf.bbox(targetInterval);
       const targetIntervalHeight = targetIntervalExtent[3] - targetIntervalExtent[1];
+      const isCore = isNegativeColumn();
+      const spotsBefore = getAllSpotsOnStratSection(stratSectionId);
       // For core: move spots below the deleted interval up (less negative) to close the gap.
       // For normal: move spots above the deleted interval down to close the gap.
-      if (isNegativeColumn()) {
-        moveSpotsUpOrDownByPixels(targetInterval.properties.strat_section_id, targetIntervalExtent[1],
-          targetIntervalHeight, targetInterval.properties.id);
-      }
-      else {
-        moveSpotsUpOrDownByPixels(targetInterval.properties.strat_section_id, targetIntervalExtent[3],
-          -targetIntervalHeight, targetInterval.properties.id);
-      }
+      const movedSpotIds = moveSpotsUpOrDownByPixels(stratSectionId, targetIntervalExtent[isCore ? 1 : 3],
+        isCore ? targetIntervalHeight : -targetIntervalHeight, targetInterval.properties.id);
+      onUndone = () => {
+        const spotsNow = Object.values(store.getState().spot.spots)
+          .filter(spot => isSameId(spot.properties.strat_section_id, stratSectionId));
+        dispatch(editedOrCreatedSpots(
+          getSpotsToReopenGap({interval: targetInterval, isCore, movedSpotIds, spotsBefore, spotsNow})));
+      };
     }
-    deleteSpot(targetInterval);  // Called either way: when the delete isn't allowed, it is what tells the user why
+    // Called either way: when the delete isn't allowed, it is what tells the user why
+    deleteSpot(targetInterval, {onUndone: onUndone});
   };
 
   const getStratSectionSettings = (stratSectionId) => {
