@@ -22,7 +22,7 @@ import {
 } from '../../modules/project/projects.slice';
 import {addedSpotsFromDevice} from '../../modules/spots/spots.slice';
 import {isEmpty} from '../../shared/helpers';
-import {persistor, store} from '../../store/ConfigureStore';
+import {store} from '../../store/ConfigureStore';
 import useResetState from '../../store/useResetState';
 import useDevice from '../device/useDevice';
 
@@ -230,7 +230,6 @@ const useImport = () => {
   };
 
   const loadProjectData = async (dataFile) => {
-    if (!isEmpty(project)) await persistor.purge();
     const {projectDb, spotsDb} = dataFile;
     if (!isEmpty(project.id)) clearProject();
     dispatch(addedSpotsFromDevice(spotsDb));
