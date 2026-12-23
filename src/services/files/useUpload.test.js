@@ -153,11 +153,12 @@ const serverHas = timestamps => mockServer.getDatasets.mockResolvedValue({
 // Dataset 12 is the one edited here, so changed on the server too it is a conflict; 13 changed there alone is older here
 const changedOnServer = (datasetId, timestamps = SYNCED_TIMESTAMPS) => serverHas({...timestamps, [datasetId]: 9});
 
-// The server check alone, with the ids of the datasets to pull
+// The server check, then the deletes it finds, with the ids of the datasets to pull
 const checkServer = async (getHook) => {
   let checked;
   await ReactTestRenderer.act(async () => {
     checked = await getHook().classifyServerDatasets();
+    checked = {...checked, ...getHook().deleteDatasetsGoneFromServer(checked.serverDatasets)};
   });
   return {...checked, pullIds: checked.toPull.map(dataset => String(dataset.id))};
 };
@@ -786,6 +787,17 @@ describe('a dataset unchanged here and deleted on the server', () => {
     expect(mockServer.deleteDataset).not.toHaveBeenCalled();
   });
 
+  it('stays when it was edited while the project was merging', async () => {
+    serverHas({12: 4});
+    const {getHook, store} = renderWithSpots();
+    await ReactTestRenderer.act(async () => {
+      const {serverDatasets} = await getHook().classifyServerDatasets();
+      store.dispatch(editedSpotProperties({field: 'notes', spotId: 2, value: 'Just now'}));
+      expect(getHook().deleteDatasetsGoneFromServer(serverDatasets).deletedDatasetNames).toEqual([]);
+    });
+    expect(store.getState().project.datasets[13]).toBeDefined();
+  });
+
   // So no sample is left without a parent, as when the user deletes a dataset
   it('first moves a sample taken at a Spot in another dataset to that dataset', async () => {
     serverHas({12: 4});
@@ -1117,6 +1129,7 @@ describe('with an edit started while the server answers', () => {
     let result;
     await ReactTestRenderer.act(async () => {
       result = await getHook().classifyServerDatasets();
+      if (!result.isHeld) result = getHook().deleteDatasetsGoneFromServer(result.serverDatasets);
     });
     return {after: store.getState(), before, result};
   };

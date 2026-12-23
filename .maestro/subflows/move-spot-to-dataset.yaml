@@ -8,4 +8,4 @@ appId: org.StraboSpot2
     element: { id: "move-to-dataset-${DATASET}" }
     direction: DOWN
 - tapOn: { id: "move-to-dataset-${DATASET}" }
-- assertVisible: { id: "move-to-dataset-${DATASET}", checked: true }
+- assertVisible: { id: "move-to-dataset-${DATASET}", text: "checkbox, checked" }   # iOS doesn't report it as checked

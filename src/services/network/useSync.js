@@ -51,6 +51,7 @@ const useSync = () => {
   const {
     backupStatusMessage,
     classifyServerDatasets,
+    deleteDatasetsGoneFromServer,
     endManualSync,
     getServerDatasets,
     startManualSync,
@@ -131,8 +132,8 @@ const useSync = () => {
     // Read before the server check, which can change the project by merging what it finds
     const hasProjectChanges = store.getState().connections.isProjectSyncNeeded;
     const {
-      conflictIds, deletedDatasetNames, deleteIdsToSend, isHeld, isProjectOnServer, mergedIds, mergedReceivedIds,
-      mergedSpotNames, toPull,
+      conflictIds, deleteIdsToSend, goneDeleteIds, isHeld, isProjectOnServer, mergedIds, mergedReceivedIds,
+      mergedSpotNames, serverDatasets, toPull,
     } = await classifyServerDatasets();
     if (!isSameProjectOpen()) return {status: SYNC_STATUS.PROJECT_CHANGED};
     if (isHeld) return {status: SYNC_STATUS.UNSAVED_EDITS};
@@ -160,11 +161,14 @@ const useSync = () => {
     let projectMerge = isProjectOnServer ? await mergeServerProject() : {isSendNeeded: true};
     if (!isSameProjectOpen()) return {status: SYNC_STATUS.PROJECT_CHANGED};
     if (projectMerge.isHeld) return {status: SYNC_STATUS.UNSAVED_EDITS};
+    const {deletedDatasetNames, isHeld: isDeleteHeld} = deleteDatasetsGoneFromServer(serverDatasets);
+    if (isDeleteHeld) return {status: SYNC_STATUS.UNSAVED_EDITS};
 
     const unsentSamples = isUserStarted ? getUnsentSamples() : {datasetIds: [], spotIds: new Set()};
     const pendingIds = selectPendingUploadDatasetIds(store.getState());
     const pushableIds = [...new Set([...pendingIds, ...unsentSamples.datasetIds])]
-      .filter(id => !conflictIds.includes(id));
+      // One gone from the server but edited since it was checked waits too, for the next sync to ask about
+      .filter(id => !conflictIds.includes(id) && !goneDeleteIds.includes(id));
     // Up with changes made here, with what the merge left the server lacking, or with a dataset push, as only this moves
     // the project's timestamp there. uploadProject records what the server then has as the new base.
     const shouldPushProject = store.getState().connections.isProjectSyncNeeded || projectMerge.isSendNeeded

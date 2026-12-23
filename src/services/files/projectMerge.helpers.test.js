@@ -232,6 +232,22 @@ describe('memos and custom maps', () => {
   const map = {id: 'map-1', title: 'Outcrop photo'};
   const base = {other_maps: [map], reports: [memo]};
 
+  // The server gives a memo an empty list of comments the second time its project is saved
+  it('takes this device\'s edit of a memo the server only gave an empty list', () => {
+    const device = {...memo, modified_timestamp: 5, notes: 'Day 3, AM'};
+    const {conflicts, project} = mergeProject({base, device: {reports: [device]}, server: {reports: [{...memo, comments: []}]}});
+    expect(conflicts).toEqual([]);
+    expect(project.reports).toEqual([device]);
+  });
+
+  // As when each took the Spots of a deleted dataset out of it
+  it('takes the server\'s copy of a memo changed alike on both sides, at different times', () => {
+    const [device, server] = [5, 6].map(timestamp => ({...memo, modified_timestamp: timestamp, notes: 'Same'}));
+    const {conflicts, project} = mergeProject({base, device: {reports: [device]}, server: {reports: [server]}});
+    expect(conflicts).toEqual([]);
+    expect(project.reports).toEqual([server]);
+  });
+
   it('conflicts on a memo edited on both sides', () => {
     const {conflicts} = merge({
       base, device: {reports: [{...memo, notes: 'Day 3, AM'}]}, server: {reports: [{...memo, notes: 'Day 3, PM'}]},
