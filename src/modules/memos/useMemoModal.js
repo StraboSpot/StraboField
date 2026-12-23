@@ -4,6 +4,8 @@ import {useDispatch, useSelector} from 'react-redux';
 
 import {getNewUUID, getTimestampFromId, isEmpty, isEqual} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
+import {UNSAVED_CHANGES_CHOICES} from '../../shared/ui/modals/unsavedChanges.constants';
+import useUnsavedChangesPrompt from '../../shared/ui/modals/useUnsavedChangesPrompt';
 import useForm from '../form/useForm';
 import {setActiveModal, setModalValues} from '../home/home.slice';
 import {MAIN_MENU_ITEMS, SIDE_PANEL_VIEWS} from '../main-menu-panel/mainMenu.constants';
@@ -21,6 +23,7 @@ const useMemoModal = ({openSpotInNotebook}) => {
   const {name: userName, straboUserId} = useSelector(state => state.user);
 
   const {submitAndShowErrors} = useForm();
+  const {askAboutUnsavedChanges, promptProps} = useUnsavedChangesPrompt();
 
   /* Local State */
 
@@ -68,7 +71,7 @@ const useMemoModal = ({openSpotInNotebook}) => {
       + 'Continue to the sample, press Add Data to Sample at the bottom of the notebook, then add it here.',
       [
         {text: 'Cancel', style: 'cancel'},
-        {text: 'Open Sample', onPress: () => checkMemoChanged('Sample', () => goToSample(sample, parentSpot))},
+        {text: 'Open Sample', onPress: () => checkMemoChanged(() => goToSample(sample, parentSpot))},
       ],
       {cancelable: false},
     );
@@ -83,30 +86,14 @@ const useMemoModal = ({openSpotInNotebook}) => {
     );
   };
 
-  const checkMemoChanged = (itemText, go) => {
-    const isImageObjChanged = !isEqual(memoImages, updatedImages);
-    const isSpotsObjChanged = !isEqual(memoSpots, checkedSpotsIds);
-    const isTagsObjChanged = !isEqual(memoTags, checkedTagsIds);
-    if (isFormDirty || isImageObjChanged || isSpotsObjChanged || isTagsObjChanged) {
-      alert(
-        'Unsaved Changes',
-        'Would you like to save your memo before ' + (itemText ? 'navigating to this ' + itemText : 'continuing') + '?',
-        [{
-          text: 'No',
-          style: 'cancel',
-          onPress: go,
-        },
-          {
-            text: 'Yes',
-            onPress: async () => {
-              if (await saveMemo()) go();
-            },
-          },
-        ],
-        {cancelable: false},
-      );
+  // Asks as the notebook does before leaving a page
+  const checkMemoChanged = async (go) => {
+    if (hasUnsavedChanges) {
+      const choice = await askAboutUnsavedChanges();
+      if (choice === UNSAVED_CHANGES_CHOICES.KEEP_EDITING) return;
+      if (choice === UNSAVED_CHANGES_CHOICES.SAVE && !await saveMemo()) return;
     }
-    else go();
+    go();
   };
 
   const closeModal = () => dispatch(setActiveModal({modal: null}));
@@ -136,9 +123,9 @@ const useMemoModal = ({openSpotInNotebook}) => {
     else dispatch(setMenuSelectionPage({name: MAIN_MENU_ITEMS.PROJECT_DATA.TAGS}));
   };
 
-  const handleSpotPressedCont = spot => checkMemoChanged(getSpotLabel(spot), () => goToSpot(spot));
+  const handleSpotPressedCont = spot => checkMemoChanged(() => goToSpot(spot));
 
-  const handleTagPressedCont = tag => checkMemoChanged('Tag', () => goToTag(tag));
+  const handleTagPressedCont = tag => checkMemoChanged(() => goToTag(tag));
 
   // Reports whether the memo was saved. A save refused for a field in error has already alerted about it, so the
   // caller stays where it is for that field to be fixed rather than carrying on and losing the edit.
@@ -180,7 +167,7 @@ const useMemoModal = ({openSpotInNotebook}) => {
     if (!isEmpty(updatedImages)) return 'Remove all images from this memo before deleting.';
   };
 
-  const confirmCloseModal = () => checkMemoChanged(null, closeModal);
+  const confirmCloseModal = () => checkMemoChanged(closeModal);
 
   const deleteMemo = () => {
     closeModal();
@@ -229,6 +216,7 @@ const useMemoModal = ({openSpotInNotebook}) => {
     handleTagPressed,
     hasUnsavedChanges,
     initialValues,
+    promptProps,
     setIsFormDirty,
     setUpdatedImages,
     updatedImages,
