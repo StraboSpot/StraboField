@@ -63,6 +63,7 @@ const styles = StyleSheet.create({
   loadingMapContentContainer: {
     flex: 2,
     justifyContent: 'center',
+    paddingHorizontal: 20,
   },
   loadingMapModalContainer: {
     height: 250,
@@ -70,6 +71,7 @@ const styles = StyleSheet.create({
   loadingMapModalContentText: {
     fontSize: themes.MEDIUM_TEXT_SIZE,
     fontWeight: themes.TEXT_WEIGHT_500,
+    textAlign: 'center',
   },
   loadingMapModalTitleContainer: {
     flex: 1,
