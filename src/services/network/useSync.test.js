@@ -29,6 +29,7 @@ const mockInitializeImageUpload = jest.fn();
 const mockMergeServerProject = jest.fn();
 const mockUpload = {
   classifyServerDatasets: jest.fn(),
+  deleteDatasetsGoneFromServer: jest.fn(),
   getServerDatasets: jest.fn(),
   uploadDatasetDeletes: jest.fn(),
   uploadDatasetsByIds: jest.fn(),
@@ -81,7 +82,7 @@ const renderHook = () => {
 
 // What the server check finds, by default nothing changed there
 const serverCheckFinds = found => mockUpload.classifyServerDatasets.mockResolvedValue(
-  {conflictIds: [], isProjectOnServer: true, mergedIds: [], mergedReceivedIds: [], toPull: [], ...found});
+  {conflictIds: [], goneDeleteIds: [], isProjectOnServer: true, mergedIds: [], mergedReceivedIds: [], toPull: [], ...found});
 
 const getMissingProjectStatus = () => mockStore.getState().connections.missingProjectStatus;
 
@@ -94,6 +95,7 @@ beforeEach(() => {
   mockInitializeImageUpload.mockReset().mockResolvedValue({failed: 0, success: 2});
   mockMergeServerProject.mockReset().mockResolvedValue({isSendNeeded: false});
   Object.values(mockUpload).forEach(mockFn => mockFn.mockReset());
+  mockUpload.deleteDatasetsGoneFromServer.mockReturnValue({deletedDatasetNames: []});
   Object.values(mockServer).forEach(mockFn => mockFn.mockReset());
   serverCheckFinds();
 });
@@ -230,6 +232,24 @@ describe('the project', () => {
     expect(calls).toEqual(['deletes', 'project', 'datasets', 'dataset deletes', 'deletes']);
   });
 
+  // Deleting one takes its Spots out of the tags and memos, which the merge would take for changes made here
+  it('is merged before the datasets gone from the server are deleted, and sent after', async () => {
+    const calls = [];
+    mockMergeServerProject.mockImplementation(async () => {
+      calls.push('merge');
+      return {isSendNeeded: true};
+    });
+    mockUpload.deleteDatasetsGoneFromServer.mockImplementation(() => {
+      calls.push('delete');
+      return {deletedDatasetNames: ['Gone']};
+    });
+    mockUpload.uploadProject.mockImplementation(async () => {
+      calls.push('send');
+    });
+    await sync(renderHook());
+    expect(calls).toEqual(['merge', 'delete', 'send']);
+  });
+
   // Its Spots go back in their tags and memos only once they are here, after the project went up
   it('goes up again when a dataset brought back put its Spots back in their tags', async () => {
     mockApplyServerDownloads.mockResolvedValue({areLinksRestored: true});
@@ -283,7 +303,8 @@ it('doesn\'t say to retry a dataset the server refused as deleted, which waits f
 // For the summary at the end of a sync the user asked for. A dataset merged brought in the server's changes too, and
 // one the server turned down wasn't sent.
 it('reports the datasets sent, brought in and deleted', async () => {
-  serverCheckFinds({deletedDatasetNames: ['Gone'], mergedIds: ['13'], mergedReceivedIds: ['13'],
+  mockUpload.deleteDatasetsGoneFromServer.mockReturnValue({deletedDatasetNames: ['Gone']});
+  serverCheckFinds({mergedIds: ['13'], mergedReceivedIds: ['13'],
     toPull: [{id: 14, modified_timestamp: 5}]});
   const getApi = renderHook();
   ReactTestRenderer.act(() => {

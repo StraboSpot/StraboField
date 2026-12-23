@@ -432,8 +432,8 @@ const useUpload = () => {
     const {project: projectState, user: liveUser} = store.getState();
     if (!liveUser.encoded_login || isEmpty(projectState.project)) {
       return {
-        conflictIds: [], deleteIdsToSend: [], isProjectOnServer: true, mergedIds: [], mergedReceivedIds: [],
-        mergedSpotNames: [], toPull: [],
+        conflictIds: [], deleteIdsToSend: [], goneDeleteIds: [], isProjectOnServer: true, mergedIds: [],
+        mergedReceivedIds: [], mergedSpotNames: [], toPull: [],
       };
     }
     // Only the server saying so counts: an empty reply is no sign the project has gone. A project not yet uploaded
@@ -447,16 +447,12 @@ const useUpload = () => {
       isDatasetListReceived: Array.isArray(serverReply),
       projectId: projectState.project.id,
     });
-    if (!isEmpty(goneDeleteIds) && selectHasUnsavedEdits(store.getState())) return {isHeld: true};
     if (!isEmpty(checkedDatasets)) dispatch(setLastSyncedDatasets(checkedDatasets));
     // An empty reply doesn't say whether the server still has a dataset deleted here, so its delete waits
     if (serverReply !== undefined) {
       dispatch(setConflictedDatasetDeletes(deleteConflicts));
       settledDeleteIds.forEach(datasetId => dispatch(removedDatasetDeleteUploaded({datasetId: datasetId})));
     }
-    // Read before they go, for the sync's summary
-    const deletedDatasetNames = goneDeleteIds.map(id => store.getState().project.datasets[id].name);
-    goneDeleteIds.forEach(deleteDatasetGoneFromServer);
     const mergedIds = [];
     const mergedReceivedIds = [];  // Merged and took something from the server, for the sync's summary
     const mergedSpotNames = [];
@@ -473,14 +469,28 @@ const useUpload = () => {
     }
     return {
       conflictIds: goneConflictIds,
-      deletedDatasetNames,
       deleteIdsToSend,
+      goneDeleteIds,
       isProjectOnServer: serverReply !== null,
       mergedIds,
       mergedReceivedIds,
       mergedSpotNames,
+      serverDatasets: serverReply,
       toPull,
     };
+  };
+
+  // Deletes the datasets the server no longer has (serverDatasets is its list, from classifyServerDatasets). Called once
+  // the project is merged with the server's: it takes their Spots out of the tags and memos, which would pass for
+  // changes the user made to them. They are worked out again, as one can have been edited since, which then stays.
+  // Something open and unsaved holds it, as it does a merge (isHeld).
+  const deleteDatasetsGoneFromServer = (serverDatasets) => {
+    const state = store.getState();
+    const {goneDeleteIds} = compareDatasetsWithServer(state, serverDatasets || [],
+      {isDatasetListReceived: Array.isArray(serverDatasets), projectId: state.project.project?.id});
+    if (!isEmpty(goneDeleteIds) && selectHasUnsavedEdits(state)) return {isHeld: true};
+    goneDeleteIds.forEach(deleteDatasetGoneFromServer);
+    return {deletedDatasetNames: goneDeleteIds.map(id => state.project.datasets[id].name)};  // As they were before
   };
 
   const endManualSync = () => {
@@ -695,6 +705,7 @@ const useUpload = () => {
   return {
     backupStatusMessage,
     classifyServerDatasets,
+    deleteDatasetsGoneFromServer,
     endManualSync,
     getServerDatasets,
     settleIfBackOnServer,

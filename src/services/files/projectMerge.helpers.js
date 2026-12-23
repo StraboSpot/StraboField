@@ -12,7 +12,7 @@ import {
   setIsTemplateInUse,
   setTemplateList,
 } from '../../modules/templates/templates.helpers';
-import {isEqual} from '../../shared/helpers';
+import {isEmpty, isEqual} from '../../shared/helpers';
 
 // The parts of the project a conflict can be about, each the smallest part with its own meaning to the user
 export const PROJECT_PART = {
@@ -97,6 +97,17 @@ export const mergeList = ({base, device, getKey, isBaseKnown, mergeItem = mergeV
   });
   return merged;
 };
+
+// A memo's own content, to tell whether two copies are the same: not when it was last changed, nor its empty lists, as
+// the server adds one for its comments that a memo made here doesn't have
+const getMemoContent = memo => memo && Object.fromEntries(Object.entries(memo).filter(
+  ([key, value]) => key !== 'modified_timestamp' && !(Array.isArray(value) && isEmpty(value))));
+
+const isSameMemo = (a, b) => isEqual(getMemoContent(a), getMemoContent(b));
+
+// A memo merges whole. One the same on both sides is taken as the server has it, so nothing is left to send.
+const mergeMemo = ({device, server, ...values}) => (device && server && isSameMemo(device, server) ? {value: server}
+  : mergeValue({...values, device, isSame: isSameMemo, server}));
 
 // A tag on both sides merges its Spots as a set and the rest of it as one value, so two people tagging different
 // Spots never conflict. Only its own fields (name, type and the rest) changed on both sides are a conflict. On one
@@ -300,7 +311,8 @@ export const mergeProject = ({base, device, server}) => {
       onConflict: onConflictOf(PROJECT_PART.PREFERENCE),
     }),
     relationship_types: mergeIdSet,
-    reports: values => mergeList({...values, getKey: getId, onConflict: onConflictOf(PROJECT_PART.MEMO)}),
+    reports: values => mergeList(
+      {...values, getKey: getId, mergeItem: mergeMemo, onConflict: onConflictOf(PROJECT_PART.MEMO)}),
     tags: values => mergeList({...values, getKey: getId, mergeItem: mergeTag, onConflict: onConflictOf(PROJECT_PART.TAG)}),
     templates: values => mergeTemplates({...values, onConflict}),
     useContinuousTagging: values => values.device ?? values.server,

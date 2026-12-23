@@ -25,6 +25,7 @@ import userReducer, {setUserData} from '../../modules/user/userProfile.slice';
 const mockDownload = {applyServerDownloads: jest.fn(), mergeServerProject: jest.fn()};
 const mockUpload = {
   classifyServerDatasets: jest.fn(),
+  deleteDatasetsGoneFromServer: jest.fn(),
   uploadDatasetDeletes: jest.fn(),
   uploadDatasetsByIds: jest.fn(),
   uploadDeletions: jest.fn(),
@@ -106,7 +107,7 @@ const renderHook = ({
 
 // What the server check finds, by default the project there with nothing changed
 const serverCheckResult = found => (
-  {conflictIds: [], isProjectOnServer: true, mergedIds: [], mergedReceivedIds: [], toPull: [], ...found});
+  {conflictIds: [], goneDeleteIds: [], isProjectOnServer: true, mergedIds: [], mergedReceivedIds: [], toPull: [], ...found});
 
 // Unmounting clears the timer for the next scheduled sync, which would otherwise keep Jest running
 afterEach(() => {
@@ -120,6 +121,7 @@ beforeEach(() => {
   mockDownload.applyServerDownloads.mockReset().mockResolvedValue(undefined);
   mockDownload.mergeServerProject.mockReset().mockResolvedValue({isSendNeeded: false});
   mockUpload.classifyServerDatasets.mockReset().mockResolvedValue(serverCheckResult());
+  mockUpload.deleteDatasetsGoneFromServer.mockReset().mockReturnValue({deletedDatasetNames: []});
 });
 
 it('syncs when nothing is in the way', async () => {
