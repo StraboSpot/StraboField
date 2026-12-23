@@ -5,6 +5,7 @@ import * as turf from '@turf/turf';
 import {useDispatch, useSelector, useStore} from 'react-redux';
 
 import {isEmpty} from '../../../shared/helpers';
+import {LeaveMainMenuContext} from '../../main-menu-panel/LeaveMainMenuContext';
 import {LeavePageContext} from '../../notebook-panel/LeavePageContext';
 import useProject from '../../project/useProject';
 import {isStratInterval} from '../../spots/spots.helpers';
@@ -42,6 +43,7 @@ const useMapPressEvents = ({
                            }) => {
   /* Data Hooks */
 
+  const confirmLeaveMainMenuRef = useContext(LeaveMainMenuContext);
   const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
   const {endMapEditing} = useContext(MapEditContext);
 
@@ -108,8 +110,9 @@ const useMapPressEvents = ({
 
     if (mapMode === MAP_MODES.VIEW && !isSingleActiveReadOnlyDataset && !isEmpty(getAllMappedSpots())) {
       const spotsToEdit = await getSpotsAtPress(screenPointX, screenPointY);
-      // Editing closes the notebook, so its page is asked about once there is a Spot to edit
+      // Editing closes the notebook and main menu, so both are asked about once there is a Spot to edit
       if (!isEmpty(spotsToEdit) && hasUnsavedPageChanges() && !await confirmLeavePage()) return;
+      if (!isEmpty(spotsToEdit) && !await confirmLeaveMainMenuRef.current()) return;
       // Several Spots overlap - let the user pick which to edit.
       if (spotsToEdit.length > 1) {
         await showStackedSpotsPicker(e, spotsToEdit, {screenPointX, screenPointY, type: 'edit'});

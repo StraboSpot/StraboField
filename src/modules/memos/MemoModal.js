@@ -11,6 +11,7 @@ import MemoTags from './MemoTags';
 import useMemoModal from './useMemoModal';
 import {MODAL_WIDTH_WIDE} from '../../shared/styles.constants';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
+import UnsavedChangesModal from '../../shared/ui/modals/UnsavedChangesModal';
 import WarningModal from '../../shared/ui/modals/WarningModal';
 
 const MemoModal = ({openSpotInNotebook}) => {
@@ -33,6 +34,7 @@ const MemoModal = ({openSpotInNotebook}) => {
     handleTagPressed,
     hasUnsavedChanges,
     initialValues,
+    promptProps,
     setIsFormDirty,
     setUpdatedImages,
     updatedImages,
@@ -128,7 +130,13 @@ const MemoModal = ({openSpotInNotebook}) => {
           bounces={false}
         />
 
-        {/* Modal */}
+        {/* Modals */}
+        <UnsavedChangesModal
+          {...promptProps}
+          headerTitle={'Unsaved Changes'}
+          isSaveDisabled={isFormInvalid}
+          message={'Your changes to this memo haven\'t been saved.'}
+        />
         <WarningModal
           cancelTitle={errorMessage ? 'Ok' : 'Cancel'}
           isVisible={isDeleteMemoModalVisible}

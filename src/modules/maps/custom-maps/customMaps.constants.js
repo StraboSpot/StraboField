@@ -9,6 +9,9 @@ export const CUSTOM_MAP_SOURCES = {
   MAPBOX_STYLES_LEGACY: 'Mapbox Style',
 };
 
+// Names the custom map form's fields in its error messages, as they aren't in a survey to be named by
+export const CUSTOM_MAP_FIELD_LABELS = {id: 'Style URL or Map ID', source: 'Map Type', title: 'Custom Map Title'};
+
 export const CUSTOM_MAP_TYPES = [
   {
     title: 'Mapbox Styles',

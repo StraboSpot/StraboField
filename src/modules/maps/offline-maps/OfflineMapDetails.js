@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {ScrollView, Text, View} from 'react-native';
 
 import {ListItem} from '@rn-vui/base';
@@ -13,10 +13,13 @@ import {formatFileSize, isEmpty} from '../../../shared/helpers';
 import alert from '../../../shared/ui/alert';
 import ActionButton from '../../../shared/ui/buttons/ActionButton';
 import DeleteButton from '../../../shared/ui/buttons/DeleteButton';
+import UnsavedChangesModal from '../../../shared/ui/modals/UnsavedChangesModal';
 import SectionDivider from '../../../shared/ui/SectionDivider';
 import formStyles from '../../form/form.styles';
 import FormikWrapper from '../../form/FormikWrapper';
 import TextInputField from '../../form/inputs/TextInputField';
+import useConfirmClose from '../../form/useConfirmClose';
+import {useAskBeforeMainMenuCloses} from '../../main-menu-panel/LeaveMainMenuContext';
 import {setSidePanelVisible} from '../../main-menu-panel/mainMenuPanel.slice';
 import SidePanelHeader from '../../main-menu-panel/side-panel/SidePanelHeader';
 import {getMapTypeName} from '../custom-maps/customMaps.helpers';
@@ -37,6 +40,8 @@ const OfflineMapDetails = () => {
   const {stopOfflineMapPreview} = useMapsOffline();
 
   /* Local State */
+
+  const formRef = useRef(null);
 
   const [isFormInvalid, setIsFormInvalid] = useState(false);
   const [tileStats, setTileStats] = useState();
@@ -65,24 +70,6 @@ const OfflineMapDetails = () => {
         setTileStats(undefined);
       });
   }, [map?.id, map?.count]);
-
-  /* Event Handlers */
-
-  const handleBackPress = (formProps) => {
-    if (!formProps.dirty) closeSidePanel();
-    else if (isFormInvalid) {
-      alert('Unsaved Changes', 'This map needs a name before it can be saved. Leave without saving?', [
-        {text: 'Cancel', style: 'cancel'},
-        {text: 'Leave', onPress: closeSidePanel},
-      ], {cancelable: false});
-    }
-    else {
-      alert('Unsaved Changes', 'Would you like to save your data before continuing?', [
-        {text: 'No', style: 'cancel', onPress: closeSidePanel},
-        {text: 'Yes', onPress: () => saveMapName(formProps.values)},
-      ], {cancelable: false});
-    }
-  };
 
   /* Logic Helpers */
 
@@ -119,9 +106,18 @@ const OfflineMapDetails = () => {
   const saveMapName = (values) => {
     dispatch(editedOfflineMap({id: map.id, name: values.name.trim()}));
     closeSidePanel();
+    return true;
   };
 
-  const validateMapName = values => isEmpty(values.name?.trim()) ? {name: 'Name is required'} : {};
+  const validateMapName = values => isEmpty(values.name?.trim()) ? {name: 'Required'} : {};
+
+  const {confirmClose, promptProps} = useConfirmClose({
+    closeModal: closeSidePanel,
+    formRef: formRef,
+    message: 'Your changes to this offline map haven\'t been saved.',
+    saveAndClose: form => saveMapName(form.values),
+  });
+  useAskBeforeMainMenuCloses(() => !formRef.current?.dirty || confirmClose());
 
   /* Render Functions */
 
@@ -178,14 +174,16 @@ const OfflineMapDetails = () => {
   return (
     <FormikWrapper
       enableReinitialize={true}
+      fieldLabels={{name: 'Name'}}
       initialValues={{name: getOfflineMapTitle(map)}}
+      innerRef={formRef}
       setIsFormInvalid={setIsFormInvalid}
       validate={validateMapName}
     >
       {formProps => (
         <View style={{flex: 1}}>
           <SidePanelHeader
-            backButton={() => handleBackPress(formProps)}
+            backButton={confirmClose}
             headerTitle={'Offline Map Details'}
             title={'Offline Maps'}
           />
@@ -212,6 +210,9 @@ const OfflineMapDetails = () => {
               )}
             </View>
           </View>
+
+          {/* Modal */}
+          <UnsavedChangesModal {...promptProps} headerTitle={'Unsaved Changes'}/>
         </View>
       )}
     </FormikWrapper>

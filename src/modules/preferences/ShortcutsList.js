@@ -61,7 +61,7 @@ const ShortcutsList = () => {
 
   return (
     <>
-      <SectionDivider dividerText={'Shortcuts'} subtitle={'Shortucts will create a NEW spot at current location'}/>
+      <SectionDivider dividerText={'Shortcuts'} subtitle={'Shortcuts will create a NEW spot at current location'}/>
       <ListItem containerStyle={commonStyles.listItem}>
         <ListItem.Content>
           <ListItem.Title style={commonStyles.listItemTitle}>All</ListItem.Title>

@@ -8,9 +8,11 @@ import commonStyles from '../../shared/common.styles';
 import {isEmpty} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
+import UnsavedChangesModal from '../../shared/ui/modals/UnsavedChangesModal';
 import FormikWrapper from '../form/FormikWrapper';
 import DateInputField from '../form/inputs/DateInputField';
 import TextInputField from '../form/inputs/TextInputField';
+import useConfirmClose from '../form/useConfirmClose';
 import useUnsavedEdit from '../home/useUnsavedEdit';
 import {updatedProject} from '../project/projects.slice';
 
@@ -68,6 +70,13 @@ const DailyNotesModal = ({closeModal, dailyNote}) => {
     closeModal();
   };
 
+  const {confirmClose, promptProps} = useConfirmClose({
+    closeModal: closeModal,
+    formRef: formRef,
+    message: 'Your changes to this daily note haven\'t been saved.',
+    saveAndClose: () => saveNote(formRef.current.values),
+  });
+
   /* Render Functions */
 
   const renderDailyNotesModal = () => {
@@ -75,7 +84,7 @@ const DailyNotesModal = ({closeModal, dailyNote}) => {
       <ModalWrapper
         headerTitle={'Daily Notes'}
         onActionPressed={() => saveNote(formRef?.current?.values)}
-        onCancelPress={closeModal}
+        onCancelPress={confirmClose}
         onDeletePress={deleteNoteConfirm}
         overlayStyleOverride={{height: 'auto'}}
         showDeleteButton={!isEmpty(dailyNote)}
@@ -107,6 +116,9 @@ const DailyNotesModal = ({closeModal, dailyNote}) => {
             </ListItem>
           </View>
         </FormikWrapper>
+
+        {/* Modal */}
+        <UnsavedChangesModal {...promptProps} headerTitle={'Unsaved Changes'}/>
       </ModalWrapper>
     );
   };

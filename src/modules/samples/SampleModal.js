@@ -1,8 +1,7 @@
 import React, {useState} from 'react';
-import {FlatList, Text} from 'react-native';
+import {FlatList} from 'react-native';
 
 import Toast from 'react-native-toast-notifications';
-import {useDispatch} from 'react-redux';
 
 import SampleModalForm from './SampleModalForm';
 import SampleModalGeologicUnits from './SampleModalGeologicUnits';
@@ -11,30 +10,26 @@ import useSampleModal from './useSampleModal';
 import {SMALL_SCREEN} from '../../shared/styles.constants';
 import Loading from '../../shared/ui/Loading';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
-import WarningModal from '../../shared/ui/modals/WarningModal';
-import {setActiveModal} from '../home/home.slice';
+import UnsavedChangesModal from '../../shared/ui/modals/UnsavedChangesModal';
 
 const SampleModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation}) => {
   /* Data Hooks */
 
-  const dispatch = useDispatch();
-
-  const [isWarningModalVisible, setIsWarningModalVisible] = useState(false);
   const {
     checkedTagsIds,
-    confirmCloseModal,
-    currentForm,
+    confirmClose,
     formRef,
     handleTagChecked,
     isLoading,
     namePostfix,
     namePrefix,
+    promptProps,
     sampleImages,
     saveSample,
     setSampleImages,
     startingNumber,
     toastRef,
-  } = useSampleModal({openSpotInNotebook, setIsWarningModalVisible, zoomToCurrentLocation});
+  } = useSampleModal({openSpotInNotebook, zoomToCurrentLocation});
 
   /* Local State */
 
@@ -43,7 +38,7 @@ const SampleModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation}) => {
 
   /* Event Handlers */
 
-  const onCloseModalPressed = () => choicesViewKey ? setChoicesViewKey(null) : confirmCloseModal();
+  const onCloseModalPressed = () => choicesViewKey ? setChoicesViewKey(null) : confirmClose();
 
   /* View */
 
@@ -87,18 +82,7 @@ const SampleModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation}) => {
       <Loading isLoading={isLoading}/>
 
       {/* Secondary Modal */}
-      <WarningModal
-        cancelTitle={'No'}
-        closeModal={() => setIsWarningModalVisible(false)}
-        confirmText={'Save Changes'}
-        isVisible={isWarningModalVisible}
-        onCancelPress={() => dispatch(setActiveModal({modal: null}))}
-        onConfirmPress={() => saveSample(currentForm)}
-        showCloseButton
-        title={'Unsaved Changes'}
-      >
-        <Text style={{flexWrap: 'wrap'}}>Would you like to save your sample before continuing?</Text>
-      </WarningModal>
+      <UnsavedChangesModal {...promptProps} headerTitle={'Unsaved Changes'}/>
     </ModalWrapper>
   );
 };

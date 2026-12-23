@@ -13,6 +13,7 @@ import useHomeContainer from './useHomeContainer';
 import useDevice from '../../services/device/useDevice';
 import {isEmpty} from '../../shared/helpers';
 import UnsavedChangesModal from '../../shared/ui/modals/UnsavedChangesModal';
+import {canLeave, LeaveMainMenuContext} from '../main-menu-panel/LeaveMainMenuContext';
 import MainMenuPanel from '../main-menu-panel/MainMenuPanel';
 import settingPanelStyles from '../main-menu-panel/mainMenuPanel.styles';
 import {MacrostratContext} from '../maps/macrostrat/MacrostratContext';
@@ -31,6 +32,7 @@ const HomeContainer = ({navigation, route}) => {
   const {email, name} = useSelector(state => state.user);
   const isProjectLoadSelectionModalVisible = useSelector(state => state.home.isProjectLoadSelectionModalVisible);
 
+  const confirmLeaveMainMenuRef = useRef(canLeave);
   const mapComponentRef = useRef(null);
 
   const {createProjectDirectories} = useDevice();
@@ -84,53 +86,55 @@ const HomeContainer = ({navigation, route}) => {
 
   return (
     <LeavePageContext.Provider value={leavePage}>
-      <MapEditContext.Provider value={{confirmEndMapEditing, endMapEditing, isMapEditing}}>
-        <MacrostratContext.Provider value={{macrostratLocation, setMacrostratLocation}}>
-          <Animated.View style={[homeStyles.container, animateTextInputs]}>
-            <Home
-              animateLeftSide={animateLeftSide}
-              animateNotebookDrawer={animateNotebookDrawer}
-              animateRightSide={animateRightSide}
-              closeMainMenuPanel={closeMainMenuPanel}
-              closeNotebookPanel={closeNotebookPanel}
-              mapMode={mapMode}
-              openMainMenuPanel={openMainMenuPanel}
-              openNotebookPanel={openNotebookPanel}
-              openSpotInNotebook={openSpotInNotebook}
-              ref={mapComponentRef}
-              setMapMode={setMapMode}
-              zoomToCurrentLocation={zoomToCurrentLocation}
-            />
-            <ModalsContainer
-              closeMainMenuPanel={closeMainMenuPanel}
-              closeNotebookPanel={closeNotebookPanel}
-              openMainMenuPanel={openMainMenuPanel}
-              openNotebookPanel={openNotebookPanel}
-              openSpotInNotebook={openSpotInNotebook}
-              ref={mapComponentRef}
-              zoomToCurrentLocation={zoomToCurrentLocation}
-            />
-            {!isProjectLoadSelectionModalVisible && (
-              <Animated.View style={[settingPanelStyles.settingsDrawer, animateMainMenuDrawer]}>
-                <MainMenuPanel
-                  closeMainMenuPanel={closeMainMenuPanel}
-                  closeNotebookPanel={closeNotebookPanel}
-                  navigation={navigation}
-                  openNotebookPanel={openNotebookPanel}
-                  openSpotInNotebook={openSpotInNotebook}
-                  ref={mapComponentRef}
-                />
-              </Animated.View>
-            )}
-            <UnsavedChangesModal
-              {...endPromptProps}
-              headerTitle={'Unsaved Map Edits'}
-              message={'Your map edits haven\'t been saved.'}
-            />
-            <UnsavedChangesModal {...leavePage.leavePromptProps} headerTitle={'Unsaved Changes'}/>
-          </Animated.View>
-        </MacrostratContext.Provider>
-      </MapEditContext.Provider>
+      <LeaveMainMenuContext.Provider value={confirmLeaveMainMenuRef}>
+        <MapEditContext.Provider value={{confirmEndMapEditing, endMapEditing, isMapEditing}}>
+          <MacrostratContext.Provider value={{macrostratLocation, setMacrostratLocation}}>
+            <Animated.View style={[homeStyles.container, animateTextInputs]}>
+              <Home
+                animateLeftSide={animateLeftSide}
+                animateNotebookDrawer={animateNotebookDrawer}
+                animateRightSide={animateRightSide}
+                closeMainMenuPanel={closeMainMenuPanel}
+                closeNotebookPanel={closeNotebookPanel}
+                mapMode={mapMode}
+                openMainMenuPanel={openMainMenuPanel}
+                openNotebookPanel={openNotebookPanel}
+                openSpotInNotebook={openSpotInNotebook}
+                ref={mapComponentRef}
+                setMapMode={setMapMode}
+                zoomToCurrentLocation={zoomToCurrentLocation}
+              />
+              <ModalsContainer
+                closeMainMenuPanel={closeMainMenuPanel}
+                closeNotebookPanel={closeNotebookPanel}
+                openMainMenuPanel={openMainMenuPanel}
+                openNotebookPanel={openNotebookPanel}
+                openSpotInNotebook={openSpotInNotebook}
+                ref={mapComponentRef}
+                zoomToCurrentLocation={zoomToCurrentLocation}
+              />
+              {!isProjectLoadSelectionModalVisible && (
+                <Animated.View style={[settingPanelStyles.settingsDrawer, animateMainMenuDrawer]}>
+                  <MainMenuPanel
+                    closeMainMenuPanel={closeMainMenuPanel}
+                    closeNotebookPanel={closeNotebookPanel}
+                    navigation={navigation}
+                    openNotebookPanel={openNotebookPanel}
+                    openSpotInNotebook={openSpotInNotebook}
+                    ref={mapComponentRef}
+                  />
+                </Animated.View>
+              )}
+              <UnsavedChangesModal
+                {...endPromptProps}
+                headerTitle={'Unsaved Map Edits'}
+                message={'Your map edits haven\'t been saved.'}
+              />
+              <UnsavedChangesModal {...leavePage.leavePromptProps} headerTitle={'Unsaved Changes'}/>
+            </Animated.View>
+          </MacrostratContext.Provider>
+        </MapEditContext.Provider>
+      </LeaveMainMenuContext.Provider>
     </LeavePageContext.Provider>
   );
 };

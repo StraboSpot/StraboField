@@ -73,6 +73,14 @@ export const DIAGENESIS_SECTIONS = diagenesisSurvey
   })
   .filter(Boolean);
 
+// Names the overlay form's fields in its error messages, as they aren't in a survey to be named by
+export const IMAGE_OVERLAY_FIELD_LABELS = {
+  id: 'Image to Use as Overlay',
+  image_height: 'Height',
+  image_opacity: 'Opacity',
+  image_width: 'Width',
+};
+
 // An image overlay's width and height are only ever saved together, and each is worked out from the other, so
 // they are kept as a pair - width first, so the two are always read the same way round
 export const IMAGE_OVERLAY_SIZE_KEYS = ['image_width', 'image_height'];
