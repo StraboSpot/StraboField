@@ -30,6 +30,9 @@ import useDownload, {isDownloadRunning} from '../files/useDownload';
 import useUpload, {isManualSyncRunning} from '../files/useUpload';
 import useUploadImages from '../files/useUploadImages';
 
+// How many times one sync sends a project that keeps changing on the server
+const MAX_PROJECT_TRIES = 3;
+
 // How many syncs have started, so a check for incoming changes can tell one ran while it asked the server
 let syncStartCount = 0;
 
@@ -151,25 +154,32 @@ const useSync = () => {
     if (isUserStarted && hasLiveConflicts) return {status: SYNC_STATUS.CONFLICTS};
     // Merged before anything goes up, so what goes up has the server's changes in it. Not on the server, it goes up
     // whole.
-    const {isHeld: isProjectHeld, isSendNeeded: isProjectSendNeeded} = isProjectOnServer ? await mergeServerProject()
-      : {isSendNeeded: true};
+    let projectMerge = isProjectOnServer ? await mergeServerProject() : {isSendNeeded: true};
     if (!isSameProjectOpen()) return {status: SYNC_STATUS.PROJECT_CHANGED};
-    if (isProjectHeld) return {status: SYNC_STATUS.UNSAVED_EDITS};
+    if (projectMerge.isHeld) return {status: SYNC_STATUS.UNSAVED_EDITS};
 
     const unsentSamples = isUserStarted ? getUnsentSamples() : {datasetIds: [], spotIds: new Set()};
     const pendingIds = selectPendingUploadDatasetIds(store.getState());
     const pushableIds = [...new Set([...pendingIds, ...unsentSamples.datasetIds])]
       .filter(id => !conflictIds.includes(id));
-    // Up with changes made here, with what the merge left the server lacking, or with a dataset push, which moves the
-    // project's timestamp. uploadProject records what the server then has as the new base.
-    const shouldPushProject = store.getState().connections.isProjectSyncNeeded || isProjectSendNeeded
+    // Up with changes made here, with what the merge left the server lacking, or with a dataset push, as only this moves
+    // the project's timestamp there. uploadProject records what the server then has as the new base.
+    const shouldPushProject = store.getState().connections.isProjectSyncNeeded || projectMerge.isSendNeeded
       || pushableIds.length > 0;
     // Recorded before the project goes up, or its reply brings back what was deleted here. They go whether or not it
     // does: one held by a conflict, or one that failed to go up, changes nothing that would send it.
     await uploadDeletions();
     // Each upload records its base or clears its sync-needed flag on success. A failed project upload ends the sync.
     if (shouldPushProject) {
-      await uploadProject();
+      // Refused when the server's copy changed since it was merged, so it is merged again before another try
+      let tryCount = 1;
+      while (await uploadProject({expectedTimestamp: projectMerge.serverTimestamp})) {
+        if (tryCount === MAX_PROJECT_TRIES) throw Error('The project kept changing on the server, so it wasn\'t sent.');
+        tryCount += 1;
+        projectMerge = await mergeServerProject();
+        if (!isSameProjectOpen()) return {status: SYNC_STATUS.PROJECT_CHANGED};
+        if (projectMerge.isHeld) return {status: SYNC_STATUS.UNSAVED_EDITS};
+      }
       onProjectSent?.();
     }
     const spotChangeSentIds = pushableIds.length

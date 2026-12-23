@@ -91,6 +91,9 @@ const handleError = async (response, auth) => {
   // A 400 carries the failure detail as its body, which the caller reads rather than treating as an error.
   if (status === 400) return isJson ? json : Promise.reject(describeUnreadableBody(response, text));
 
+  // Nor is a save refused as the server's copy has changed since, whose code says so
+  if (status === 409 && json?.code) return json;
+
   if (status === 404) {
     if (isMarkupBody(response, text)) return Promise.reject('The requested URL was not found on this server.');
     const errorMessage = json?.error || json?.Error;

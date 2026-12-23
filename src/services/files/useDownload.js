@@ -460,7 +460,8 @@ const useDownload = () => {
   // Brings in what changed in the server's project since the last sync, merged field by field into this device's against
   // the project as it was then, so a change made on either side is kept: the server takes whatever copy it is sent
   // whole. A part changed on both sides keeps this device's value and is recorded for the user to choose between.
-  // Gives whether the server lacks something of the merged project, which then has to go up. Unchanged on the server
+  // Gives whether the server lacks something of the merged project, which then has to go up, and the timestamp of the
+  // server's copy (serverTimestamp), for its upload to be refused if that has changed since. Unchanged on the server
   // since the last sync, nothing comes in. Nor does it with something open edited since the sync began (isHeld), as
   // saved after this it would go over what came in, and then the project isn't to go up either.
   const mergeServerProject = async () => {
@@ -471,7 +472,8 @@ const useDownload = () => {
     if (isEmpty(response) || liveProject?.id !== projectId) return {isSendNeeded: false};
     // Filled in as a project loaded here is, so a default it lacks doesn't read as a change made on the server
     const serverProject = normalizeProject(response);
-    if (serverProject.modified_timestamp === connections.lastSyncedProjectTimestamp) return {isSendNeeded: false};
+    const serverTimestamp = serverProject.modified_timestamp;
+    if (serverTimestamp === connections.lastSyncedProjectTimestamp) return {isSendNeeded: false, serverTimestamp};
     if (selectHasUnsavedEdits(store.getState())) return {isHeld: true};
     const {conflicts, project: merged} = mergeProject(
       {base: connections.lastSyncedProject, device: liveProject, server: serverProject});
@@ -490,7 +492,6 @@ const useDownload = () => {
       withoutTimestamp(serverProject));
     // Its timestamp only moves forward. One with something the server lacks goes past the server's, as another device
     // finds a change there only by the timestamp moving: sent with the server's own, it would never be brought in there.
-    const serverTimestamp = serverProject.modified_timestamp;
     const mergedProject = {
       ...deviceMerged,
       modified_timestamp: isSendNeeded ? Math.max(liveProject.modified_timestamp, serverTimestamp + 1, Date.now())
@@ -512,7 +513,7 @@ const useDownload = () => {
     // Nothing to go up, so the server's copy is what the next merge goes by, and its timestamp what tells the next sync
     // whether it changed again. One still to go up is recorded when it does.
     if (!isSendNeeded) dispatch(setLastSyncedProject(serverProject));
-    return {isSendNeeded};
+    return {isSendNeeded, serverTimestamp};
   };
 
   const downloadUserProfile = async (encodedLoginScoped = encodedLogin) => {

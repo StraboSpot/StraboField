@@ -160,9 +160,39 @@ describe('the project', () => {
       calls.push('merge');
       return {isSendNeeded: false};
     });
-    mockUpload.uploadProject.mockImplementation(async () => calls.push('upload'));
+    mockUpload.uploadProject.mockImplementation(async () => {
+      calls.push('upload');
+    });
     await sync(renderHook());
     expect(calls).toEqual(['merge', 'upload']);
+  });
+
+  // Changed there between the merge and the upload, which would have written over it
+  it('is merged and sent again when the server\'s copy changed meanwhile', async () => {
+    mockMergeServerProject.mockResolvedValueOnce({isSendNeeded: true, serverTimestamp: 7})
+      .mockResolvedValue({isSendNeeded: true, serverTimestamp: 9});
+    mockUpload.uploadProject.mockResolvedValueOnce(true).mockResolvedValue(false);
+    await sync(renderHook());
+    expect(mockUpload.uploadProject.mock.calls).toEqual([[{expectedTimestamp: 7}], [{expectedTimestamp: 9}]]);
+    expect(mockUpload.uploadDatasetsByIds).toHaveBeenCalled();
+  });
+
+  it('isn\'t sent again when something open was edited meanwhile', async () => {
+    mockMergeServerProject.mockResolvedValueOnce({isSendNeeded: true, serverTimestamp: 7})
+      .mockResolvedValue({isHeld: true});
+    mockUpload.uploadProject.mockResolvedValue(true);
+    await sync(renderHook());
+    expect(mockUpload.uploadProject).toHaveBeenCalledTimes(1);
+    expect(mockUpload.uploadDatasetsByIds).not.toHaveBeenCalled();
+  });
+
+  it('fails the sync when the server\'s copy keeps changing', async () => {
+    mockUpload.uploadProject.mockResolvedValue(true);
+    const getApi = renderHook();
+    await ReactTestRenderer.act(async () => {
+      await expect(getApi().syncProject()).rejects.toThrow('kept changing');
+    });
+    expect(mockUpload.uploadProject).toHaveBeenCalledTimes(3);
   });
 
   it('goes up when the merge left the server lacking something, with nothing flagged here', async () => {
@@ -188,7 +218,9 @@ describe('the project', () => {
   it('records the deletes before the project goes up, and again once the datasets are up and deleted', async () => {
     const calls = [];
     mockUpload.uploadDeletions.mockImplementation(async () => calls.push('deletes'));
-    mockUpload.uploadProject.mockImplementation(async () => calls.push('project'));
+    mockUpload.uploadProject.mockImplementation(async () => {
+      calls.push('project');
+    });
     mockUpload.uploadDatasetsByIds.mockImplementation(async () => {
       calls.push('datasets');
       return [];

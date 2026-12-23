@@ -138,10 +138,20 @@ const useUpload = () => {
     dispatch(removedDatasetDeleteUploaded({datasetId: datasetId, isDeletedByServer: true}));
   };
 
-  // The live project as every request sends it. The server takes the copy sent over its own, so each part in conflict
-  // goes with the server's value, or it would be written over before the user chooses.
+  // The live project to send. The server takes the copy sent over its own, so each part in conflict goes with the
+  // server's value, or it would be written over before the user chooses.
   const getProjectToSend = () => setPartValues(stripMapboxTokenFromProject(store.getState().project.project),
     store.getState().connections.conflictedProjectParts, 'server');
+
+  // The project as a Spot save or delete names it: only its id and the timestamp the server has, which leaves the
+  // server's copy alone. A custom server can be from before it took one that short, and would lose every field left out,
+  // so it gets back the copy it last had. The project's own changes go up with uploadProject.
+  const getProjectToSendWithSpots = () => {
+    const {databaseEndpoint, lastSyncedProject} = store.getState().connections;
+    if (!lastSyncedProject) return getProjectToSend();
+    if (databaseEndpoint.isSelected) return lastSyncedProject;
+    return {id: lastSyncedProject.id, modified_timestamp: lastSyncedProject.modified_timestamp};
+  };
 
   // projectId is the project an upload started with. Once another is open, the upload's results must not touch it.
   const isProjectStillOpen = projectId => store.getState().project.project?.id === projectId;
@@ -222,15 +232,6 @@ const useUpload = () => {
     };
   };
 
-  // A dataset's Spots and deletes go up with the project as it is then, and the server takes it whole. Edited since the
-  // project itself went up, the copy sent is what the server has now, so the next merge goes by it. The base keeps its
-  // timestamp, as the server can have tags and memos besides, which the next sync finds by the timestamp having moved.
-  const recordProjectSentWithDataset = (projectSent) => {
-    const {lastSyncedProject, lastSyncedProjectTimestamp} = store.getState().connections;
-    if (!lastSyncedProject || projectSent.modified_timestamp === lastSyncedProjectTimestamp) return;
-    dispatch(setLastSyncedProject({...projectSent, modified_timestamp: lastSyncedProjectTimestamp}));
-  };
-
   // Returns whether any of its Spots, Spot moves or Spot deletes went up
   const uploadDataset = async (dataset, projectId, spotOptions) => {
     try {
@@ -299,13 +300,11 @@ const useUpload = () => {
       deleted => isSameId(deleted.datasetId, dataset.id) && !isSpotChangeHeld(deleted.spotId));
     for (const deleted of deletes) {
       if (!isProjectStillOpen(projectId)) return false;
-      const projectToSend = getProjectToSend();
       await deleteDatasetSpot({
         datasets: [getDatasetToSend(dataset)],
-        project: projectToSend,
+        project: getProjectToSendWithSpots(),
         spotId: deleted.spotId,
       });
-      if (isProjectStillOpen(projectId)) recordProjectSentWithDataset(projectToSend);
       dispatch(removedSpotChangeUploaded({...deleted, isDelete: true}));
     }
     return deletes.length > 0;
@@ -364,11 +363,8 @@ const useUpload = () => {
           features: Object.values(datasetSpots),
         };
         console.log(dataset.name + ': Uploading Spots...', spotCollection);
-        // The whole project goes too: one sent without some fields loses them on the server
-        const projectToSend = getProjectToSend();
-        const res = await updateProjectDatasetsSpots(
-          {project: {...projectToSend, datasets: [{...getDatasetToSend(dataset), spots: spotCollection}]}});
-        if (isProjectStillOpen(projectId)) recordProjectSentWithDataset(projectToSend);
+        const res = await updateProjectDatasetsSpots({project: {...getProjectToSendWithSpots(),
+          datasets: [{...getDatasetToSend(dataset), spots: spotCollection}]}});
         const refusedSpots = (res?.refused ?? []).filter(({type}) => type === 'spot');
         if (!isEmpty(refusedSpots)) console.log(dataset.name + ': Spots the server refused:', refusedSpots);
         const sentSpots = datasetSpots.filter(
@@ -508,7 +504,8 @@ const useUpload = () => {
       }
       dispatch(clearConflictedDatasetId(datasetId));
       await uploadDeletions();
-      await uploadProject();
+      // Refused if the server's copy changed since the last sync, it goes up with the next one, merged first
+      await uploadProject({expectedTimestamp: store.getState().connections.lastSyncedProjectTimestamp});
     }
     finally {
       endManualSync();
@@ -628,8 +625,9 @@ const useUpload = () => {
     }
   };
 
-  // Upload Project Properties
-  const uploadProject = async () => {
+  // Sends the project's own fields. expectedTimestamp is that of the server's copy this one was merged with: if that has
+  // changed since, the server refuses this one. Returns whether it did, for the caller to merge and send again.
+  const uploadProject = async ({expectedTimestamp} = {}) => {
     // Every upload starts here, so save to the device first
     setBackupStatusMessage('');
     // Said only when it failed, as a warning: a saved backup is what every sync does
@@ -643,12 +641,17 @@ const useUpload = () => {
     const projectToSend = getProjectToSend();
     console.log(`Uploading ${liveProject.description.project_name} Properties...`);
     // console.log('Uploading Project JSON', JSON.stringify(projectToSend));
-    const uploadProjectResponse = await updateProject(projectToSend);
+    let uploadProjectResponse = await updateProject(projectToSend, expectedTimestamp);
+    // With the check, the server also refuses a timestamp over a day ahead, from a device with a wrong clock. Its
+    // changes still have to go up, and a project already stamped so could never be corrected, so it goes without.
+    if (uploadProjectResponse?.code === 'future') uploadProjectResponse = await updateProject(projectToSend);
     console.log('Response Project JSON', JSON.stringify(uploadProjectResponse));
+    if (uploadProjectResponse?.code === 'changed') return true;
+    if (uploadProjectResponse?.Error) throw Error(uploadProjectResponse.Error);
 
     // The reply, which adds back tags and memos the copy left out, is the new base, unless another project was opened.
     // A part in conflict keeps this device's value here and the server's in the base.
-    if (isEmpty(uploadProjectResponse) || !isProjectStillOpen(liveProject.id)) return true;
+    if (isEmpty(uploadProjectResponse) || !isProjectStillOpen(liveProject.id)) return false;
     const serverProject = normalizeProject(uploadProjectResponse);
     const projectNow = store.getState().project.project;
     if (projectNow === projectAtUpload) {
@@ -663,7 +666,7 @@ const useUpload = () => {
         modified_timestamp: Math.max(projectNow.modified_timestamp, serverProject.modified_timestamp + 1)}));
     }
     dispatch(setLastSyncedProject(serverProject));
-    return true;
+    return false;
   };
 
   return {

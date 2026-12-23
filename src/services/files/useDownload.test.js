@@ -377,7 +377,7 @@ describe('merging the server\'s project', () => {
   it('brings in a change made on the server, recording it as the base', async () => {
     mockServer.getProject.mockResolvedValue({...syncedProject, description: {project_name: 'Renamed'}, modified_timestamp: 7});
     const {getHook, store} = renderSynced();
-    expect(await mergeServer(getHook)).toEqual({isSendNeeded: false});
+    expect(await mergeServer(getHook)).toMatchObject({isSendNeeded: false});
     const {connections, project} = store.getState();
     expect(project.project.description.project_name).toBe('Renamed');
     expect(connections.isLocalSaveNeeded).toBe(true);
@@ -399,7 +399,8 @@ describe('merging the server\'s project', () => {
     mockServer.getProject.mockResolvedValue({...syncedProject, description: {...syncedProject.description,
       project_name: 'Renamed'}, modified_timestamp: 7});
     const {getHook, store} = renderSynced({...syncedProject.description, purpose: 'Sampling'});
-    expect(await mergeServer(getHook)).toEqual({isSendNeeded: true});
+    // With the timestamp of the copy merged, not of the base, for the upload to be checked against
+    expect(await mergeServer(getHook)).toEqual({isSendNeeded: true, serverTimestamp: 7});
     const {connections, project} = store.getState();
     expect(project.project.description).toEqual({project_name: 'Renamed', purpose: 'Sampling'});
     expect(connections.lastSyncedProjectTimestamp).toBe(1);  // The base waits for the upload
@@ -428,7 +429,7 @@ describe('merging the server\'s project', () => {
     mockServer.getProject.mockResolvedValue({...syncedProject, description: {project_name: 'Ignored'}});
     const {getHook, store} = renderSynced();
     const before = store.getState().project.project;
-    expect(await mergeServer(getHook)).toEqual({isSendNeeded: false});
+    expect(await mergeServer(getHook)).toMatchObject({isSendNeeded: false});
     expect(store.getState().project.project).toBe(before);
     expect(store.getState().connections.isLocalSaveNeeded).toBe(false);
   });
@@ -439,7 +440,7 @@ describe('merging the server\'s project', () => {
     const {getHook, store} = renderSynced();
     const featureTypes = store.getState().project.project.other_features;
     expect(featureTypes.length).toBeGreaterThan(0);
-    expect(await mergeServer(getHook)).toEqual({isSendNeeded: false});
+    expect(await mergeServer(getHook)).toMatchObject({isSendNeeded: false});
     expect(store.getState().project.project.other_features).toEqual(featureTypes);
   });
 
@@ -464,7 +465,7 @@ describe('merging the server\'s project', () => {
         {device: 'North', key: 'project_name', server: 'South', type: PROJECT_PART.DESCRIPTION})]);
       expect(store.getState().project.project.description.project_name).toBe('North');
       // Nothing else differs, and the part goes up as the server has it, so the server lacks nothing
-      expect(result).toEqual({isSendNeeded: false});
+      expect(result.isSendNeeded).toBe(false);
       expect(store.getState().connections.lastSyncedProject.description.project_name).toBe('South');
     });
 
@@ -499,7 +500,7 @@ describe('merging the server\'s project', () => {
     expect(store.getState().project.project).toBe(before);
     expect(store.getState().connections.lastSyncedProjectTimestamp).toBe(1);
     answerWithEdit(1);
-    expect(await mergeServer(getHook)).toEqual({isSendNeeded: false});
+    expect(await mergeServer(getHook)).toMatchObject({isSendNeeded: false});
   });
 
   // The maps shown are a copy of the project's, so a merge has to reach both
@@ -541,7 +542,7 @@ describe('merging the server\'s project', () => {
       store.dispatch(updatedProject({field: 'description', value: {...syncedProject.description, purpose: 'Meanwhile'}}));
       return {...syncedProject, description: {...syncedProject.description, project_name: 'Renamed'}, modified_timestamp: 7};
     });
-    expect(await mergeServer(getHook)).toEqual({isSendNeeded: true});
+    expect(await mergeServer(getHook)).toMatchObject({isSendNeeded: true});
     expect(store.getState().project.project.description).toEqual({project_name: 'Renamed', purpose: 'Meanwhile'});
   });
 });

@@ -2,7 +2,7 @@ import {Platform} from 'react-native';
 
 import {combineReducers, configureStore} from '@reduxjs/toolkit';
 
-import {getRequest, isAuthenticationError} from './serverRequests.helpers';
+import {getRequest, handleResponse, isAuthenticationError} from './serverRequests.helpers';
 import connectionsReducer from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import userReducer from '../../modules/user/userProfile.slice';
@@ -37,6 +37,14 @@ const requestRefused = async () => {
   expect(isAuthenticationError(error)).toBe(true);
   return {home: mockStore.getState().home, user: mockStore.getState().user};
 };
+
+// The caller tells by the code what to do about it. A 409 without one is an error as any other.
+it('gives back what the server says of a save it refused as changed since', async () => {
+  const answer = body => handleResponse({...refusedResponse, status: 409, text: async () => JSON.stringify(body)});
+  mockStore = configureStore({reducer: combineReducers({connections: connectionsReducer})});
+  expect(await answer({code: 'changed', Error: 'Changed.'})).toEqual({code: 'changed', Error: 'Changed.'});
+  await expect(answer({Error: 'Conflict.'})).rejects.toBe('Conflict.');
+});
 
 // Native asks for the password again in place, keeping the map and unsynced data
 it('asks to log in again when the login is refused', async () => {

@@ -1,0 +1,52 @@
+{
+  "ranAt": "2026-12-23T16:19:06.106Z",
+  "testsRun": [
+    "37",
+    "38"
+  ],
+  "results": {
+    "37": {
+      "result": {
+        "matchingAfterRecordedDelete": {
+          "status": 201,
+          "taken": true,
+          "isExpectedStored": false
+        },
+        "changedSince": {
+          "status": 409,
+          "code": "changed",
+          "replyHasServerCopy": true,
+          "taken": false,
+          "isExpectedStored": false
+        },
+        "twoDaysAhead": {
+          "status": 409,
+          "code": "future",
+          "replyHasServerCopy": true,
+          "taken": false,
+          "isExpectedStored": false
+        }
+      },
+      "title": "POST /project with expected_modified_timestamp"
+    },
+    "38": {
+      "result": {
+        "save": {
+          "status": 201,
+          "refused": [],
+          "projectKept": true,
+          "projectTimestamp": "original",
+          "spotsInDataset": 1
+        },
+        "spotDelete": {
+          "status": 201,
+          "refused": [],
+          "projectKept": true,
+          "projectTimestamp": "original",
+          "spotsInDataset": 0
+        }
+      },
+      "title": "A project of only its id and timestamp, with a Spot save and a Spot delete"
+    }
+  }
+}

@@ -252,12 +252,19 @@ const useServerRequests = () => {
   // Prepared projects are the server's own list, so they are never sent back with the rest of the profile
   const updateProfile = ({prepared_projects, ...data}) => postRequest(`${baseUrl}/profile`, data, basicAuth());
 
-  const updateProject = project => postRequest(`${baseUrl}/project`, project, basicAuth());
+  // Given the timestamp the server's copy is expected to have, the server saves the project only while it has it, and
+  // answers {code, Error} otherwise: 'changed', 'missing', or 'future' for one stamped over a day ahead (server sync test
+  // 37). A custom server isn't sent it, as one from before this check might store it with the project.
+  const updateProject = (project, expectedTimestamp) => {
+    const body = expectedTimestamp && !isSelected ? {...project, expected_modified_timestamp: expectedTimestamp} : project;
+    return postRequest(`${baseUrl}/project`, body, basicAuth());
+  };
 
   // Adds or updates the Spots sent, leaving the dataset's others as they are, and turns down an older copy of one. Takes
-  // {project: {...project, datasets: [{...dataset, spots}]}}, with the whole project: one sent without some fields loses
-  // them. Answers with what it was sent and what it turned down, refused: [{code, id, modified_timestamp, type}]. A large
-  // dataset can outrun the helpers' one-minute default on a slow connection.
+  // {project: {...project, datasets: [{...dataset, spots}]}}. A project of only an id and modified_timestamp leaves the
+  // server's as it is, and any other loses the fields it is sent without (server sync tests 6 and 38). Answers
+  // with what it was sent and what it turned down, refused: [{code, id, modified_timestamp, type}]. A large dataset can
+  // outrun the helpers' one-minute default on a slow connection.
   const updateProjectDatasetsSpots = body =>
     postRequest(`${baseUrl}/projectdatasetsspots`, body, basicAuth(), {}, 300000);
 

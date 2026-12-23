@@ -996,6 +996,55 @@ const tests = {
         olderAfterRestore,
       };
     })],
+
+  // The app sends the timestamp of the server's copy it merged with, so a project changed there since is refused rather
+  // than written over. It records deletes between the two, so recording one mustn't make the timestamps differ.
+  37: ['POST /project with expected_modified_timestamp', () => runOnThrowawayProject(0,
+    async ({original, projectId}) => {
+      const send = async (name, timestamp, expected) => {
+        const res = await sendProject('/project', {...await getProject(projectId), modified_timestamp: timestamp,
+          description: {project_name: name}, expected_modified_timestamp: expected});
+        const stored = await getProject(projectId);
+        return {
+          status: res.status,
+          code: res.json?.code,
+          replyHasServerCopy: res.json?.project ? res.json.project.description?.project_name !== name : undefined,
+          taken: stored?.description?.project_name === name,
+          isExpectedStored: stored?.expected_modified_timestamp !== undefined,
+        };
+      };
+      await request('POST', `/projectDeletions/${projectId}`,
+        {deletions: [{type: 'tag', id: 'tag-X', deleted_at: Date.now()}]});
+      const now = Date.now();
+      return {
+        matchingAfterRecordedDelete: await send('matching', now, original),
+        changedSince: await send('changed', now + 1, original),
+        twoDaysAhead: await send('future', now + 2 * 24 * 3600 * 1000, now),
+      };
+    }, {tags: [{id: 'tag-X', name: 'X', modified_timestamp: 1}]})],
+
+  // The app sends the project's id and the timestamp the server has with a Spot save or delete, to leave the rest alone
+  38: ['A project of only its id and timestamp, with a Spot save and a Spot delete', () => runOnThrowawayProject(1,
+    async ({datasetIds: [datasetId], makeSpotIds, original, projectId}) => {
+      const [spotId] = makeSpotIds(1);
+      const shortProject = {id: projectId, modified_timestamp: original};
+      const describe = async (res) => {
+        const project = await getProject(projectId);
+        return {
+          status: res.status,
+          refused: res.json?.refused,
+          projectKept: !!project?.description?.project_name && !!project?.preferences && project?.tags?.length === 1,
+          projectTimestamp: nameTimestamp(project?.modified_timestamp, {original}),
+          spotsInDataset: (await getDatasetSpots(datasetId)).length,
+        };
+      };
+      const sent = Date.now();
+      const save = await describe(await request('POST', '/projectdatasetsspots', {project: {...shortProject,
+        datasets: [{...makeDataset(datasetId, sent), spots: makeFeatureCollection([makeSpot(spotId, sent, 'v')])}]}}));
+      const spotDelete = await describe(await request('POST', '/projectdatasetdeletespot',
+        {datasets: [makeDataset(datasetId, sent + 1)], project: shortProject, spotId}));
+      return {save, spotDelete};
+    }, {preferences: {keep: true}, tags: [{id: 'tag-X', name: 'X'}]})],
 };
 
 const main = async () => {

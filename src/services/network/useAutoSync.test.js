@@ -571,7 +571,9 @@ describe('on the web', () => {
     expect(leavePage()).toBe(false);
     await change();
     expect(leavePage()).toBe(true);
-    mockUpload.uploadProject.mockImplementation(() => mockStore.dispatch(clearProjectSyncNeeded()));
+    mockUpload.uploadProject.mockImplementation(() => {
+      mockStore.dispatch(clearProjectSyncNeeded());
+    });
     await advance(1500);
     expect(leavePage()).toBe(false);
   });

@@ -40,6 +40,19 @@ beforeEach(() => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
+// One from before the check might store the timestamp with the project
+it('sends the timestamp the server\'s project is expected to have, but not to a custom server', () => {
+  const getSentBody = () => postRequest.mock.calls.at(-1)[1];
+  getHook().updateProject({id: 1}, 7);
+  expect(getSentBody()).toEqual({expected_modified_timestamp: 7, id: 1});
+  getHook().updateProject({id: 1});
+  expect(getSentBody()).toEqual({id: 1});
+  jest.replaceProperty(mockState.connections, 'databaseEndpoint', {endpoint: 'http://192.168.1.10/db', isSelected: true});
+  getHook().updateProject({id: 1}, 7);
+  expect(getSentBody()).toEqual({id: 1});
+  jest.restoreAllMocks();
+});
+
 describe('getSignedInWebUrl', () => {
   it('signs in through auto_login and goes on to the page', async () => {
     postRequest.mockResolvedValue({expires_in: 60, token: 'a+b/c'});

@@ -13,6 +13,7 @@ import connectionsReducer, {
   setAutoSyncing,
   setConflictedDatasetIds,
   setConflictedProjectParts,
+  setDatabaseIsSelected,
   setLastSyncedDatasets,
   setLastSyncedProject,
 } from '../../modules/connections/connections.slice';
@@ -1102,17 +1103,82 @@ describe('sending the project', () => {
     });
   });
 
-  // Each dataset goes up with the project as it is then, edits made since the project went up included
-  it('records the project sent with a dataset as the base when it has been edited since', async () => {
-    const {getHook, store} = renderHook();
-    store.dispatch(setLastSyncedProject(store.getState().project.project));
-    store.dispatch(updatedProject({field: 'description', value: {project_name: 'Edited since'}}));
-    await uploadDataset12(getHook);
-    expect(mockServer.updateProjectDatasetsSpots).toHaveBeenCalled();
-    const {lastSyncedProject, lastSyncedProjectTimestamp} = store.getState().connections;
-    expect(lastSyncedProject.description.project_name).toBe('Edited since');
-    // Left as it was, so the next sync still looks at what else the server has
-    expect(lastSyncedProjectTimestamp).toBe(5);
+  describe('checked against the server\'s copy it was merged with', () => {
+    const uploadChecked = async (getHook) => {
+      let isRefused;
+      await ReactTestRenderer.act(async () => {
+        isRefused = await getHook().uploadProject({expectedTimestamp: 7});
+      });
+      return isRefused;
+    };
+
+    it('is sent with that copy\'s timestamp', async () => {
+      mockServer.updateProject.mockResolvedValue(serverReply);
+      const {getHook} = renderHook();
+      expect(await uploadChecked(getHook)).toBe(false);
+      expect(mockServer.updateProject).toHaveBeenCalledWith(expect.objectContaining({id: 1}), 7);
+    });
+
+    // The reply is no project, so taking it as one would lose this device's
+    it('stays to go up, unchanged, when the server\'s copy has changed since', async () => {
+      mockServer.updateProject.mockResolvedValue({code: 'changed', Error: 'Changed.', project: serverReply});
+      const {getHook, store} = renderHook();
+      store.dispatch(updatedProject({field: 'description', value: {project_name: 'South'}}));
+      const before = store.getState();
+      expect(await uploadChecked(getHook)).toBe(true);
+      expect(store.getState().project).toBe(before.project);
+      expect(store.getState().connections.isProjectSyncNeeded).toBe(true);
+      expect(store.getState().connections.lastSyncedProject).toEqual(before.connections.lastSyncedProject);
+    });
+
+    // Or a device with a wrong clock could never send its changes
+    it('is sent again without the check when refused as stamped in the future', async () => {
+      mockServer.updateProject.mockResolvedValueOnce({code: 'future', Error: 'Future.'}).mockResolvedValue(serverReply);
+      const {getHook, store} = renderHook();
+      expect(await uploadChecked(getHook)).toBe(false);
+      expect(mockServer.updateProject.mock.calls.map(([, expectedTimestamp]) => expectedTimestamp)).toEqual([7, undefined]);
+      expect(store.getState().connections.lastSyncedProjectTimestamp).toBe(8);
+    });
+
+    it('fails, unchanged here, for any other error', async () => {
+      mockServer.updateProject.mockResolvedValue({code: 'missing', Error: 'The project is not on the server.'});
+      const {getHook, store} = renderHook();
+      const {project} = store.getState().project;
+      await ReactTestRenderer.act(async () => {
+        await expect(getHook().uploadProject({expectedTimestamp: 7})).rejects.toThrow('not on the server');
+      });
+      expect(store.getState().project.project).toBe(project);
+    });
+  });
+
+  // Sent whole with each of them, the project could be written over one changed on the server since it went up
+  describe('with a Spot save or delete', () => {
+    const syncedProject = {description: {project_name: 'Synced'}, id: 1, modified_timestamp: 5};
+
+    // Edited since the project went up, which waits for the next sync
+    const getProjectsSent = async (isCustomServer) => {
+      const {getHook, store} = renderHook();
+      store.dispatch(setLastSyncedProject(syncedProject));
+      store.dispatch(setDatabaseIsSelected(isCustomServer));
+      store.dispatch(updatedProject({field: 'description', value: {project_name: 'Edited since'}}));
+      await uploadDataset12(getHook);
+      serverHas(store.getState().connections.lastSyncedDatasetTimestamps);
+      store.dispatch(deletedSpot(1));
+      await uploadDataset12(getHook);
+      expect(store.getState().connections.lastSyncedProject).toEqual(syncedProject);
+      const {datasets, ...projectSentWithSave} = mockServer.updateProjectDatasetsSpots.mock.calls[0][0].project;
+      return [projectSentWithSave, mockServer.deleteDatasetSpot.mock.calls[0][0].project];
+    };
+
+    it('is only its id and the timestamp the server has, which leaves the server\'s copy alone', async () => {
+      const shortProject = {id: 1, modified_timestamp: 5};
+      expect(await getProjectsSent(false)).toEqual([shortProject, shortProject]);
+    });
+
+    // One from before it took a short project would lose every field left out
+    it('is the copy it last had for a custom server', async () => {
+      expect(await getProjectsSent(true)).toEqual([syncedProject, syncedProject]);
+    });
   });
 });
 
@@ -1236,8 +1302,9 @@ describe('sending Spots', () => {
     });
   };
 
-  // The server adds or updates the Spots sent and keeps the rest, and loses any project field it isn't sent
-  it('sends the dataset\'s Spots with the whole project, leaving the server\'s other Spots alone', async () => {
+  // The server adds or updates the Spots sent and keeps the rest. With no copy of the server's project to go by, the
+  // project goes whole.
+  it('sends the dataset\'s Spots with the project, leaving the server\'s other Spots alone', async () => {
     const {getHook} = renderHook();
     await uploadDataset12(getHook);
     const {project} = mockServer.updateProjectDatasetsSpots.mock.calls[0][0];
@@ -1322,34 +1389,6 @@ describe('sending Spots', () => {
       });
       await uploadDataset12(getHook);
       expect(Object.keys(store.getState().project.expectedServerCopies.spots)).toEqual(['1']);
-    });
-  });
-
-  // The server takes the project sent with them over its own, so a part in conflict sent with this device's value would
-  // be written over there before the user chooses, and then read the same on both sides
-  describe('with a part of the project in conflict', () => {
-    const renderWithConflict = () => {
-      const rendered = renderHook();
-      ReactTestRenderer.act(() => {
-        rendered.store.dispatch(setConflictedProjectParts([
-          {base: 'Project', device: 'Project', key: 'project_name', server: 'South', type: PROJECT_PART.DESCRIPTION}]));
-      });
-      return rendered;
-    };
-
-    it('sends the server\'s value for it with a Spot save, keeping this device\'s here', async () => {
-      const {getHook, store} = renderWithConflict();
-      await uploadDataset12(getHook);
-      const {project} = mockServer.updateProjectDatasetsSpots.mock.calls[0][0];
-      expect(project.description.project_name).toBe('South');
-      expect(store.getState().project.project.description.project_name).toBe('Project');
-    });
-
-    it('sends the server\'s value for it with a Spot delete', async () => {
-      const {getHook, store} = renderWithConflict();
-      store.dispatch(deletedSpot(1));
-      await uploadDataset12(getHook);
-      expect(mockServer.deleteDatasetSpot.mock.calls[0][0].project.description.project_name).toBe('South');
     });
   });
 
