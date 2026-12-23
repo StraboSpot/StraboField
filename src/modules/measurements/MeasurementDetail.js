@@ -61,17 +61,19 @@ const MeasurementDetail = ({
     getMessage: () => (saveTemplate ? 'Your changes to this measurement template haven\'t been saved.'
       : selectedAttributes.length > 1 ? 'Your changes to these measurements haven\'t been saved.'
         : 'Your changes to this measurement haven\'t been saved.'),
-    save: () => (saveTemplate ? saveTemplateForm(formRef.current) : saveForm(formRef.current)),
+    save: () => (saveTemplate ? saveTemplateForm(formRef.current) : saveFormBeforeGoing()),
   });
 
   /* Local State */
 
+  // What goes ahead once the changes asked about are saved or discarded, and that same thing once they are being saved
+  const goNextRef = useRef(null);
+  const goAfterSaveRef = useRef(null);
   // The selection as this view last showed it, which is all it may drop as it closes
   const selectedAttributesRef = useRef(selectedAttributes);
   selectedAttributesRef.current = selectedAttributes;
 
   const [formName, setFormName] = useState([]);
-  const [isAddingAssociatedMeasurementAfterSave, setIsAddingAssociatedMeasurementAfterSave] = useState(false);
   const [selectedMeasurement, setSelectedMeasurement] = useState(null);
 
   /* Derived Variables */
@@ -92,9 +94,9 @@ const MeasurementDetail = ({
   // Update selected Measurement on selected Attitudes changed or return to Measurements page if no selected Attitude
   useEffect(() => {
     console.log('UE MeasurementDetail [selectedAttributes]', selectedAttributes);
-    if (isAddingAssociatedMeasurementAfterSave) {
-      setIsAddingAssociatedMeasurementAfterSave(false);
-      addAssociatedMeasurement();
+    if (goAfterSaveRef.current) {
+      goAfterSaveRef.current(selectedAttitude);
+      goAfterSaveRef.current = null;
     }
     else if (!isEmpty(selectedAttitude)) switchSelectedMeasurement(selectedAttitude);
     else closeDetailView();
@@ -129,28 +131,6 @@ const MeasurementDetail = ({
 
   /* Event Handlers */
 
-  // Confirm switching the selected measurement
-  const onAddAssociatedMeasurement = () => {
-    if (formRef.current.dirty) {
-      alert('Unsaved Changes',
-        'Would you like to save your data before continuing?',
-        [{
-          text: 'No',
-          onPress: () => {
-            formRef.current.resetForm();
-            addAssociatedMeasurement();
-          },
-          style: 'cancel',
-        }, {
-          text: 'Yes',
-          onPress: () => saveFormAndAddAssociatedMeasurement(),
-        }],
-        {cancelable: false},
-      );
-    }
-    else addAssociatedMeasurement();
-  };
-
   // Entering a strike fills in the dip direction and the reverse, and a rake the trend and plunge
   const setFieldValueAndPairedOrientation = (name, value) => setOrientationFieldValue(formRef.current, name, value,
     {selectedAttitude: selectedAttitude, selectedMeasurement: selectedMeasurement});
@@ -178,25 +158,13 @@ const MeasurementDetail = ({
     }
   };
 
-  // Confirm switching the selected measurement
+  // The measurement is found again by its id, as a save may have changed it or the ones associated with it
   const onSwitchSelectedMeasurement = (measurement) => {
-    if (measurement.id !== selectedMeasurement.id) {
-      if (formRef.current.dirty) {
-        alert('Unsaved Changes',
-          'Would you like to save your data before continuing?',
-          [{
-            text: 'No',
-            onPress: () => switchSelectedMeasurement(measurement),
-            style: 'cancel',
-          }, {
-            text: 'Yes',
-            onPress: () => saveFormAndSwitchSelectedMeasurement(measurement),
-          }],
-          {cancelable: false},
-        );
-      }
-      else switchSelectedMeasurement(measurement);
-    }
+    if (measurement.id === selectedMeasurement.id) return;
+    askBeforeGoing((attitude) => {
+      const measurements = [attitude, ...(attitude.associated_orientation || [])];
+      switchSelectedMeasurement(measurements.find(m => m.id === measurement.id) || measurement);
+    });
   };
 
   /* Logic Helpers */
@@ -206,6 +174,19 @@ const MeasurementDetail = ({
       : [COMPASS_TOGGLE_BUTTONS.LINEAR];
     dispatch(setCompassMeasurementTypes(types));
     dispatch(setActiveModal({modal: MODAL_KEYS.NOTEBOOK.MEASUREMENTS}));
+  };
+
+  // Runs go, given the selected attitude, after asking about unsaved changes. A save runs it itself, so only Discard
+  // leaves it to be run here.
+  const askBeforeGoing = async (go) => {
+    if (!hasUnsavedPageChanges()) {
+      go(selectedAttitude);
+      return;
+    }
+    goNextRef.current = go;
+    const isLeaving = await confirmLeavePage();
+    if (isLeaving) goNextRef.current?.(selectedAttitude);
+    goNextRef.current = null;
   };
 
   const cancelFormAndGo = async () => {
@@ -317,21 +298,19 @@ const MeasurementDetail = ({
     }
   };
 
-  // The effect on the selected attributes is what adds the measurement, and a save is what changes them, so the
-  // flag has to be set before saving rather than after. A refused save never reaches that dispatch, so clear the
-  // flag rather than leaving it to fire on whatever changes the selected attributes next.
-  const saveFormAndAddAssociatedMeasurement = async () => {
-    setIsAddingAssociatedMeasurementAfterSave(true);
-    const isSaved = await saveForm(formRef.current);
-    if (!isSaved) setIsAddingAssociatedMeasurementAfterSave(false);
-  };
-
   const saveFormAndGo = async () => {
     if (await saveForm(formRef.current)) closeDetailView();
   };
 
-  const saveFormAndSwitchSelectedMeasurement = async (measurement) => {
-    if (await saveForm(formRef.current)) switchSelectedMeasurement(measurement);
+  // The effect on the selected attributes is what goes on to the next thing, and a save is what changes them, so it
+  // has to be set before saving rather than after. A refused save never reaches that dispatch, so clear it rather
+  // than leaving it to run on whatever changes the selected attributes next.
+  const saveFormBeforeGoing = async () => {
+    goAfterSaveRef.current = goNextRef.current;
+    goNextRef.current = null;
+    const isSaved = await saveForm(formRef.current);
+    if (!isSaved) goAfterSaveRef.current = null;
+    return isSaved;
   };
 
   // Always resolves true for the gate, which already holds Save while the form has errors
@@ -395,7 +374,7 @@ const MeasurementDetail = ({
           )}
 
         {/* Button to add an associated measurement */}
-        {!isReadOnly && <AddButton onPress={onAddAssociatedMeasurement} title={addButtonText}/>}
+        {!isReadOnly && <AddButton onPress={() => askBeforeGoing(addAssociatedMeasurement)} title={addButtonText}/>}
       </View>
     );
   };

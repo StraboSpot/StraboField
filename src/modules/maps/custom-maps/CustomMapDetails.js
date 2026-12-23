@@ -1,10 +1,10 @@
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {Platform, ScrollView, Text, View} from 'react-native';
 
 import {Icon, ListItem} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {CUSTOM_MAP_SOURCES, CUSTOM_MAP_TYPES} from './customMaps.constants';
+import {CUSTOM_MAP_FIELD_LABELS, CUSTOM_MAP_SOURCES, CUSTOM_MAP_TYPES} from './customMaps.constants';
 import {getMapTypeName, normalizeCustomMapId, stripOverlayDisplaySettings} from './customMaps.helpers';
 import customMapStyles from './customMaps.styles';
 import useCustomMap from './useCustomMap';
@@ -19,11 +19,13 @@ import FlatListItemSeparator from '../../../shared/ui/FlatListItemSeparator';
 import Loading from '../../../shared/ui/Loading';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import overlayStyles from '../../../shared/ui/modals/overlay.styles';
+import UnsavedChangesModal from '../../../shared/ui/modals/UnsavedChangesModal';
 import SectionDivider from '../../../shared/ui/SectionDivider';
 import TextInput from '../../../shared/ui/TextInput';
 import formStyles from '../../form/form.styles';
 import FormikWrapper from '../../form/FormikWrapper';
 import TextInputField from '../../form/inputs/TextInputField';
+import useConfirmClose from '../../form/useConfirmClose';
 import {openedOfflineMapsModalForMap} from '../../home/home.slice';
 import {MAIN_MENU_ITEMS, SIDE_PANEL_VIEWS} from '../../main-menu-panel/mainMenu.constants';
 import {setMenuSelectionPage, setSidePanelVisible} from '../../main-menu-panel/mainMenuPanel.slice';
@@ -52,6 +54,8 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
 
   /* Local State */
 
+  const formRef = useRef(null);
+
   const [isFormInvalid, setIsFormInvalid] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingModalVisible, setIsLoadingModalVisible] = useState(false);
@@ -70,24 +74,6 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
   const offlineMap = savedCustomMap && getOfflineMap(offlineMaps, savedCustomMap);
 
   /* Event Handlers */
-
-  const handleBackPress = (formProps) => {
-    if (!formProps.dirty) closeSidePanel();
-    // Save is held while the map is incomplete, so there is nothing to offer but leaving the changes behind
-    else if (isFormInvalid) {
-      alert('Unsaved Changes', 'This map cannot be saved until it is complete. Leave without saving?', [
-        {text: 'Cancel', style: 'cancel'},
-        {text: 'Leave', onPress: closeSidePanel},
-      ], {cancelable: false});
-    }
-    // Saving keeps the panel open for the modal that reports how it went, which closes it from its own OK button
-    else {
-      alert('Unsaved Changes', 'Would you like to save your data before continuing?', [
-        {text: 'No', style: 'cancel', onPress: closeSidePanel},
-        {text: 'Yes', onPress: () => saveMap(formProps.values)},
-      ], {cancelable: false});
-    }
-  };
 
   const handleModalActionPress = () => {
     setIsLoadingModalVisible(false);
@@ -194,6 +180,14 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
     }
     return errors;
   };
+
+  const {confirmClose, promptProps} = useConfirmClose({
+    closeModal: closeSidePanel,
+    formRef: formRef,
+    message: 'Your changes to this custom map haven\'t been saved.',
+    // Keeps the panel open for the modal that reports how it went, which closes it from its own OK button
+    saveAndClose: form => saveMap(form.values),
+  });
 
   /* Render Functions */
 
@@ -330,9 +324,9 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
     </View>
   );
 
-  const renderSidePanelHeader = formProps => (
+  const renderSidePanelHeader = () => (
     <SidePanelHeader
-      backButton={() => handleBackPress(formProps)}
+      backButton={confirmClose}
       headerTitle={!isEmpty(customMapToEdit) ? 'Edit Custom Map' : 'Add Custom Map'}
       title={'Custom Maps'}
     />
@@ -355,14 +349,16 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
   return (
     <FormikWrapper
       enableReinitialize={true}
+      fieldLabels={CUSTOM_MAP_FIELD_LABELS}
       initialValues={initialCustomMapValues}
+      innerRef={formRef}
       setIsFormInvalid={setIsFormInvalid}
       validate={validateCustomMap}
     >
       {formProps => (
         <>
           <View style={{flex: 1}}>
-            {renderSidePanelHeader(formProps)}
+            {renderSidePanelHeader()}
             <ScrollView
               contentContainerStyle={{flexGrow: 1}}
               keyboardShouldPersistTaps={'handled'}
@@ -387,7 +383,8 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
             </View>
           </View>
 
-          {/* Modal */}
+          {/* Modals */}
+          <UnsavedChangesModal {...promptProps} headerTitle={'Unsaved Changes'}/>
           <ModalWrapper
             actionTitle={'OK'}
             headerTitle={modalTitle}
