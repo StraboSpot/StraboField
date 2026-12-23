@@ -3,25 +3,29 @@ import React from 'react';
 import {combineReducers, configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
+import {persistReducer, persistStore} from 'redux-persist';
 
 import useImport from './useImport';
 import connectionsReducer, {setBackupFrequency} from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import mapReducer from '../../modules/maps/maps.slice';
+import offlineMapReducer, {setOfflineMap} from '../../modules/maps/offline-maps/offlineMaps.slice';
 import projectReducer, {PROJECT_STATE_RESTORED_ON_OPEN} from '../../modules/project/projects.slice';
 import spotReducer from '../../modules/spots/spots.slice';
+import userReducer, {login} from '../../modules/user/userProfile.slice';
 import listenerMiddleware from '../../store/listenerMiddleware';
 import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps';
 
 const AUTO_SAVE_FILE = '2026-12-08T10-00-00_Saved.json';
 const mockDevice = {readFile: jest.fn()};
+let mockPersistor;
+let mockStore;
 
 jest.mock('../device/useDevice', () => () => mockDevice);
 // A no-op, so the open project's lists stay unless opening the saved one replaces them
 jest.mock('../../store/useResetState', () => () => ({clearProject: () => {}}));
-let mockStore;
 jest.mock('../../store/ConfigureStore', () => ({
-  persistor: {purge: async () => {}},
+  persistor: {purge: async () => mockPersistor?.purge()},
   store: {getState: () => mockStore.getState()},
 }));
 
@@ -37,9 +41,19 @@ const getSavedFile = projectFields => JSON.stringify({
 });
 
 // The project open before the saved one, with something in each list the save restores
-const renderHook = () => {
+const renderHook = (persistConfig) => {
+  const reducer = propagateModifiedTimestamps(combineReducers({
+    connections: connectionsReducer,
+    home: homeReducer,
+    map: mapReducer,
+    offlineMap: offlineMapReducer,
+    project: projectReducer,
+    spot: spotReducer,
+    user: userReducer,
+  }));
   const store = configureStore({
-    middleware: getDefaultMiddleware => getDefaultMiddleware().prepend(listenerMiddleware.middleware),
+    middleware: getDefaultMiddleware => getDefaultMiddleware({serializableCheck: false})
+      .prepend(listenerMiddleware.middleware),
     preloadedState: {
       project: {
         ...projectReducer(undefined, {type: 'init'}),
@@ -47,13 +61,7 @@ const renderHook = () => {
         project: {description: {project_name: 'Open'}, id: 2, modified_timestamp: 1},
       },
     },
-    reducer: propagateModifiedTimestamps(combineReducers({
-      connections: connectionsReducer,
-      home: homeReducer,
-      map: mapReducer,
-      project: projectReducer,
-      spot: spotReducer,
-    })),
+    reducer: persistConfig ? persistReducer(persistConfig, reducer) : reducer,
   });
   mockStore = store;
   let hookApi;
@@ -118,4 +126,33 @@ describe('auto sync on opening a save', () => {
   it('pushes the project on the next sync rather than pulling the server copy over it', async () => {
     expect((await openWithSyncFrequency(10)).connections.isProjectSyncNeeded).toBe(true);
   });
+});
+
+// Kept in storage apart from the project, and only written there when they change
+it('keeps the login and offline maps in storage', async () => {
+  const saved = {};
+  const storage = {
+    getItem: async key => saved[key],
+    removeItem: async (key) => {
+      delete saved[key];
+    },
+    setItem: async (key, value) => {
+      saved[key] = value;
+    },
+  };
+  mockDevice.readFile.mockResolvedValue(getSavedFile());
+  const {getHook, store} = renderHook({key: 'root', storage: storage, whitelist: ['offlineMap', 'user']});
+  await new Promise((resolve) => {
+    mockPersistor = persistStore(store, null, resolve);
+  });
+  ReactTestRenderer.act(() => {
+    store.dispatch(login());
+    store.dispatch(setOfflineMap({id: 'map-1'}));
+  });
+  await mockPersistor.flush();
+  await openSavedProject(getHook);
+  await mockPersistor.flush();
+  const {offlineMap, user} = JSON.parse(saved['persist:root'] || '{}');
+  expect(JSON.parse(user || '{}').isAuthenticated).toBe(true);
+  expect(JSON.parse(offlineMap || '{}').offlineMaps).toHaveProperty('map-1');
 });
