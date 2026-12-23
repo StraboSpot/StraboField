@@ -165,7 +165,8 @@ describe('Spot deletes and moves waiting to upload', () => {
 
   it('drops the delete when the delete is undone', () => {
     const deleted = reduce(getDatasetsState(), deletedSpot(spotId));
-    const {deletedSpotsToUpload} = reduce(deleted, restoredSpotReferences({datasets: getDatasetsState().datasets}));
+    const {deletedSpotsToUpload} = reduce(deleted, restoredSpotReferences(
+      {datasets: getDatasetsState().datasets, spotIds: [spotId]}));
     expect(deletedSpotsToUpload).toEqual([]);
   });
 
@@ -285,7 +286,8 @@ describe('deletes for the server to record', () => {
 
   it('records nothing for the server when a Spot delete is undone before it is sent', () => {
     const deleted = reduce(withTag(), deletedSpot(spotId));
-    const undone = reduce(deleted, restoredSpotReferences({datasets: withTag().datasets, tags: [tag]}));
+    const undone = reduce(deleted, restoredSpotReferences(
+      {datasets: withTag().datasets, spotIds: [spotId], tags: [tag]}));
     expect(undone.deletionsToUpload).toEqual([]);
     expect(undone.restoredDeletionsToUpload).toEqual([{id: `t1/${spotId}`, type: 'tag_spot'}]);
   });
@@ -294,7 +296,7 @@ describe('deletes for the server to record', () => {
   it('has the server forget a Spot delete already sent when it is undone', () => {
     const deleted = reduce(withTag(), deletedSpot(spotId));
     const sent = reduce(deleted, removedSpotChangeUploaded({...deleted.deletedSpotsToUpload[0], isDelete: true}));
-    const undone = reduce(sent, restoredSpotReferences({datasets: withTag().datasets}));
+    const undone = reduce(sent, restoredSpotReferences({datasets: withTag().datasets, spotIds: [spotId]}));
     expect(undone.deletionsToUpload).toEqual([{deleted_at: expect.any(Number), id: `t1/${spotId}`, type: 'tag_spot'}]);
     expect(undone.restoredDeletionsToUpload).toEqual([{id: String(spotId), type: 'spot'}]);
     expect(undone.expectedServerTimestamps.spots[spotId]).toBeNull();
@@ -304,21 +306,85 @@ describe('deletes for the server to record', () => {
   it('sends a Spot again whose delete was undone while it went up, rather than recording the delete', () => {
     const deleted = reduce(withTag(), deletedSpot(spotId));
     const [deletedSpotChange] = deleted.deletedSpotsToUpload;
-    const undone = reduce(deleted, restoredSpotReferences({datasets: withTag().datasets}));
+    const undone = reduce(deleted, restoredSpotReferences({datasets: withTag().datasets, spotIds: [spotId]}));
     const sent = reduce(undone, removedSpotChangeUploaded({...deletedSpotChange, isDelete: true}));
     expect(sent.deletionsToUpload.filter(deletion => deletion.type === 'spot')).toEqual([]);
     expect(sent.restoredDeletionsToUpload).toContainEqual({id: spotId, type: 'spot'});
     expect(sent.expectedServerTimestamps.spots[spotId]).toBeNull();
   });
 
-  // Undoing a Spot's delete puts the tags back as they were then, a tag deleted since among them
-  it('has the server forget the delete of a tag an undone Spot delete brings back', () => {
-    const deleted = reduce(withTag(), deletedSpot(spotId));
-    const tagDeleted = reduce(deleted, updatedProject({field: 'tags', value: []}));
-    expect(tagDeleted.deletionsToUpload).toContainEqual({deleted_at: expect.any(Number), id: 't1', type: 'tag'});
-    const undone = reduce(tagDeleted, restoredSpotReferences({datasets: withTag().datasets, tags: [tag]}));
-    expect(undone.deletionsToUpload.filter(deletion => deletion.type === 'tag')).toEqual([]);
-    expect(undone.restoredDeletionsToUpload).toContainEqual({id: 't1', type: 'tag'});
+  // The user's changes since, and what a sync brought in, stay. Only the Spot comes back.
+  describe('undoing a Spot delete after something else changed', () => {
+    const memo = {id: 'm1', spots: [spotId]};
+    const before = {...withTag(), project: {...withTag().project, reports: [memo]}};
+    const deleted = reduce(before, deletedSpot(spotId));
+    const undo = (state, snapshot = {}) => reduce(state, restoredSpotReferences({datasets: before.datasets,
+      memos: [memo], movedSpots: [], spotIds: [spotId], tags: [tag], ...snapshot}));
+
+    it('puts the Spot back where it was in its dataset, tags and memos', () => {
+      const undone = undo(deleted);
+      expect(undone.datasets[12].spotIds).toEqual([spotId, otherSpotId]);
+      expect(undone.project.tags[0].spots).toEqual([spotId, otherSpotId]);
+      expect(undone.project.reports[0].spots).toEqual([spotId]);
+    });
+
+    it('leaves another Spot deleted since deleted, its delete still to go up', () => {
+      const undone = undo(reduce(deleted, deletedSpot(otherSpotId)));
+      expect(undone.datasets[12].spotIds).toEqual([spotId]);
+      expect(undone.project.tags[0].spots).toEqual([spotId]);
+      expect(undone.deletedSpotsToUpload.map(change => change.spotId)).toEqual([otherSpotId]);
+    });
+
+    it('keeps the dataset, tag and memo a sync brought in, and records no delete of them', () => {
+      const synced = [
+        addedDatasetFromServer({id: 14, modified_timestamp: 5, name: 'Dataset 3', spotIds: []}),
+        addedProjectFromServer(
+          {...deleted.project, reports: [...deleted.project.reports, {id: 'm2'}], tags: [...deleted.project.tags, {id: 't2'}]}),
+      ].reduce(reduce, deleted);
+      const undone = undo(synced);
+      expect(Object.keys(undone.datasets)).toEqual(['12', '13', '14']);
+      expect(undone.project.tags.map(({id}) => id)).toEqual(['t1', 't2']);
+      expect(undone.project.reports.map(({id}) => id)).toEqual(['m1', 'm2']);
+      expect(undone.deletionsToUpload).toEqual([]);
+    });
+
+    it('passes over an empty entry among the tags and memos', () => {
+      const withEmpty = reduce({...before, project: {...before.project, reports: [null, memo], tags: [null, tag]}},
+        deletedSpot(spotId));
+      const undone = undo(withEmpty, {memos: [null, memo], tags: [null, tag]});
+      expect(undone.project.tags).toEqual([null, expect.objectContaining({spots: [spotId, otherSpotId]})]);
+      expect(undone.project.reports).toEqual([null, expect.objectContaining({spots: [spotId]})]);
+    });
+
+    it('leaves a tag deleted since deleted', () => {
+      const undone = undo(reduce(deleted, updatedProject({field: 'tags', value: []})));
+      expect(undone.project.tags).toEqual([]);
+      expect(undone.deletionsToUpload).toContainEqual({deleted_at: expect.any(Number), id: 't1', type: 'tag'});
+    });
+
+    it('puts nothing back when the dataset has been deleted since', () => {
+      const undone = undo(reduce(deleted, deletedDataset(12)));
+      expect(Object.keys(undone.datasets)).toEqual(['13']);
+      expect(undone.project.tags[0].spots).toEqual([otherSpotId]);
+    });
+
+    // The tag pages save from the selected tag, so a Spot missing from it would be taken out of the tag again
+    it('puts the Spot\'s tagged features back, in the selected tag too', () => {
+      const featureTag = {features: {[spotId]: ['f1']}, id: 't1'};
+      const deletedFeatures = reduce({...before, project: {...before.project, tags: [featureTag]}, selectedTag: featureTag},
+        deletedSpot(spotId));
+      const undone = undo(deletedFeatures, {tags: [featureTag]});
+      expect(undone.project.tags[0].features).toEqual({[spotId]: ['f1']});
+      expect(undone.selectedTag.features).toEqual({[spotId]: ['f1']});
+    });
+
+    // Without its move, it would go up in its new dataset with the server still holding it in the old one
+    it('still sends the move of a Spot moved before its delete', () => {
+      const movedSpots = [{datasetId: 12, spotId: spotId}];
+      const deletedAfterMove = reduce({...before, movedSpotsToUpload: movedSpots}, deletedSpot(spotId));
+      expect(deletedAfterMove.movedSpotsToUpload).toEqual([]);
+      expect(undo(deletedAfterMove, {movedSpots: movedSpots}).movedSpotsToUpload).toEqual(movedSpots);
+    });
   });
 
   // The server can't record a delete with no id, and refuses the whole request over one

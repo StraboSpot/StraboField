@@ -48,7 +48,7 @@ const renderSamplesApi = ({
 }) => {
   const store = configureStore({
     preloadedState: {
-      home: {activeModal: null, hiddenWarnings: {}, loading: {home: false}},
+      home: homeReducer(undefined, {type: 'init'}),
       map: {spotsInMapExtentIds: []},
       project: {
         ...projectReducer(undefined, {type: 'init'}),

@@ -72,6 +72,16 @@ export const getSpotGeometryIconSource = (spot) => {
   else return require('../../assets/icons/QuestionMark_pressed.png');
 };
 
+// The Spot holding the image basemap or strat section the Spot given is on, out of every Spot whether shown or not
+export const getSpotHoldingMapOf = (spots, spot) => {
+  const imageBasemapId = isOnImageBasemap(spot);
+  const stratSectionId = isOnStratSection(spot);
+  if (!imageBasemapId && !stratSectionId) return undefined;
+  return Object.values(spots).find(({properties}) => (imageBasemapId
+    ? properties.images?.some(image => isSameId(image.id, imageBasemapId))
+    : isSameId(properties.sed?.strat_section?.strat_section_id, stratSectionId)));
+};
+
 export const getSpotName = spot => spot.properties.name || String(spot.properties.id);
 
 // Every record on a Spot that can hold a plane, each paired with what its own form calls the plane's two fields.
@@ -143,6 +153,17 @@ export const isSpotIdInReadOnlyDataset = (spotId, datasets, readOnlyDatasetsIds)
 
 export const isStratInterval = (spot) => {
   return spot?.properties?.strat_section_id && spot?.properties?.surface_feature?.surface_feature_type === 'strat_interval';
+};
+
+// The list with items it has lost since put back where they were, given the list from before and which of its items to
+// put back. One the list has already isn't put in twice.
+export const putBackItems = (items = [], itemsBefore = [], isToPutBack, getId = item => item) => {
+  const updatedItems = [...items];
+  itemsBefore.forEach((item, i) => {
+    const isInList = items.some(other => isSameId(getId(other), getId(item)));
+    if (isToPutBack(item) && !isInList) updatedItems.splice(i, 0, item);
+  });
+  return updatedItems;
 };
 
 export const sortSpotsAlphabetically = (spotsToSort) => {

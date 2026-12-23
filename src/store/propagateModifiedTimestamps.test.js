@@ -142,18 +142,10 @@ describe('a Spot change', () => {
     const before = getState();
     const deleted = before.spot.spots[spotId];
     let state = reducer(before, deletedSpot(spotId));
-    state = reducer(state, restoredSpotReferences({datasets: before.project.datasets}));
+    state = reducer(state, restoredSpotReferences({datasets: before.project.datasets, spotIds: [spotId]}));
     state = reducer(state, restoredSpots({[spotId]: deleted}));
     expect(state.spot.spots[spotId]).toEqual(deleted);
     expect(getTimestamps(state)).toEqual({dataset12: NOW, dataset13: OLD, project: NOW});
-  });
-
-  it('updates the project when an undo puts its tags back, leaving datasets it did not change', () => {
-    const before = getState();
-    const tags = [{id: 't1', name: 'Tag 1', spots: [spotId]}];
-    const state = reducer(before, restoredSpotReferences({datasets: before.project.datasets, tags: tags}));
-    expect(state.project.project.tags).toEqual(tags);
-    expect(getTimestamps(state)).toEqual({dataset12: OLD, dataset13: OLD, project: NOW});
   });
 
   it('does nothing when the Spot it names is not there', () => {

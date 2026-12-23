@@ -3,20 +3,31 @@ import {Platform} from 'react-native';
 import * as Sentry from '@sentry/react-native';
 import * as turf from '@turf/turf';
 import {useToast} from 'react-native-toast-notifications';
-import {useDispatch, useSelector} from 'react-redux';
+import {useDispatch, useSelector, useStore} from 'react-redux';
 
-import {getImageBasemapsInSpot, isOnGeoMap, isOnImageBasemap, isOnStratSection, isStratInterval} from './spots.helpers';
+import {
+  getDatasetWithSpotId,
+  getImageBasemapsInSpot,
+  getSpotHoldingMapOf,
+  isOnGeoMap,
+  isOnImageBasemap,
+  isOnStratSection,
+  isStratInterval,
+  putBackItems,
+} from './spots.helpers';
 import {
   clearedSelectedSpots,
   deletedSpot,
   editedOrCreatedSpot,
   editedOrCreatedSpots,
+  editedSpotProperties,
   restoredSpots,
   setSelectedSpot,
 } from './spots.slice';
 import {deepCopyWithNewIds, getNewId, isEmpty, isEqual, isSameId, sleep} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {setActiveModal} from '../home/home.slice';
+import {selectHasUnsavedEdits} from '../home/useUnsavedEdit';
 import {hasValidCoords} from '../maps/maps.helpers';
 import {
   clearedSpotsInMapExtentIds,
@@ -48,6 +59,7 @@ const useSpots = () => {
   const preferences = useSelector(state => state.project.project?.preferences) || {};
   const recentViews = useSelector(state => state.spot.recentViews);
   const spots = useSelector(state => state.spot.spots);
+  const store = useStore();
   const spotsInMapExtentIds = useSelector(state => state.map.spotsInMapExtentIds);
   const stratSection = useSelector(state => state.map.stratSection);
   const tags = useSelector(state => state.project.project?.tags) || [];
@@ -154,15 +166,41 @@ const useSpots = () => {
     return stratSectionId ? getSpotWithThisStratSection(stratSectionId) : undefined;
   };
 
-  const undoDeleteSpot = (undoSnapshot) => {
-    dispatch(restoredSpotReferences({
-      datasets: undoSnapshot.datasets,
-      memos: undoSnapshot.memos,
-      tags: undoSnapshot.tags,
-    }));
-    dispatch(restoredSpots(undoSnapshot.spots));
-    const spotToReselect = undoSnapshot.spots[undoSnapshot.selectedSpotId];
-    if (spotToReselect) dispatch(setSelectedSpot(spotToReselect));
+  // Puts back only the Spots deleted and what linked to them, as anything else can have changed since the delete, here
+  // or by a sync. Reads the store live, as the toast holds the functions from when the Spot was deleted.
+  const undoDeleteSpot = ({deletedSpots, onUndone, parentSpots, projectId, references, spotsOnMaps}) => {
+    const showUnableToUndo = reason => toast.show(`Unable to undo the delete. ${reason}`,
+      {placement: 'top', type: 'warning'});
+    if (store.getState().project.project?.id !== projectId) return;
+    // A sample always has a parent
+    const {spots: spotsNow} = store.getState().spot;
+    if (parentSpots.some(({properties: {id}}) => !spotsNow[id])) {
+      showUnableToUndo('The Spot it was taken at has been deleted.');
+      return;
+    }
+    if (spotsOnMaps.some(spot => !getSpotHoldingMapOf(spotsNow, spot))) {
+      showUnableToUndo('The image or strat section it was on has been deleted.');
+      return;
+    }
+    dispatch(restoredSpotReferences({...references, spotIds: deletedSpots.map(spot => spot.properties.id)}));
+    const {project, spot: spotState} = store.getState();
+    const spotsToRestore = deletedSpots.filter(({properties: {id}}) => getDatasetWithSpotId(project.datasets, id)
+      && !spotState.spots[id]);
+    if (isEmpty(spotsToRestore)) {
+      showUnableToUndo('Its dataset has been deleted.');
+      return;
+    }
+    dispatch(restoredSpots(Object.fromEntries(spotsToRestore.map(spot => [spot.properties.id, spot]))));
+    const isRestoredSample = sample => spotsToRestore.some(spot => isSameId(spot.properties.id, sample.id));
+    parentSpots.forEach(({properties: {id, samples}}) => {
+      const liveSamples = spotState.spots[id].properties.samples;
+      const value = putBackItems(liveSamples, samples, isRestoredSample, sample => sample.id);
+      dispatch(editedSpotProperties({field: PAGE_KEYS.SAMPLES, spotId: id, value: value}));
+    });
+    onUndone?.();
+    // Selecting it would close whatever has unsaved changes, losing them
+    if (selectHasUnsavedEdits(store.getState())) return;
+    dispatch(setSelectedSpot(store.getState().spot.spots[spotsToRestore[0].properties.id]));
   };
 
   /* Exported Functions */
@@ -347,8 +385,8 @@ const useSpots = () => {
   };
 
   // Whether the Spot was deleted. The delete modal has already said why not, through checkIsSafeDelete, but nothing in a
-  // read only dataset may change whichever way the delete arrives.
-  const deleteSpot = (spotToDelete) => {
+  // read only dataset may change whichever way the delete arrives. onUndone runs once an undo has put the Spot back.
+  const deleteSpot = (spotToDelete, {onUndone} = {}) => {
     const readOnlyDeleteMessage = getReadOnlyDeleteMessage(spotToDelete);
     if (readOnlyDeleteMessage) {
       toast.show(`Unable to delete ${spotToDelete.properties.name}. ${readOnlyDeleteMessage}`,
@@ -360,18 +398,20 @@ const useSpots = () => {
     const spotsToDelete = [spotToDelete, ...getRichSamples(spotToDelete, spots)];
 
     // Undo is native-only: web syncs deletes to the server immediately, so a local-only undo would be misleading.
-    // Capture the pre-delete state BEFORE dispatching so the toast's undo can restore it verbatim.
+    // Capture the pre-delete state BEFORE dispatching, for the toast's undo to put the Spots back from.
     let undoSnapshot;
     if (Platform.OS !== 'web') {
       const deletedSpotIds = spotsToDelete.map(spot => spot.properties.id);
-      // Parent Spots aren't deleted, but their samples array is edited elsewhere - restore them to keep the link.
-      const parentSpots = getReferencingParentSpots(deletedSpotIds);
+      const {movedSpotsToUpload, project} = store.getState().project;
       undoSnapshot = {
-        datasets: datasets,
-        memos: memos,
-        selectedSpotId: spotId,
-        spots: [...parentSpots, ...spotsToDelete].reduce((acc, spot) => ({...acc, [spot.properties.id]: spot}), {}),
-        tags: tags,
+        deletedSpots: spotsToDelete,
+        onUndone: onUndone,
+        // Parent Spots aren't deleted, but their samples array is edited elsewhere - keep them to restore the link.
+        parentSpots: getReferencingParentSpots(deletedSpotIds),
+        projectId: project?.id,
+        references: {datasets: datasets, memos: memos, movedSpots: movedSpotsToUpload, tags: tags},
+        // Those with an image basemap or strat section to go back on
+        spotsOnMaps: spotsToDelete.filter(spot => getSpotHoldingMapOf(spots, spot)),
       };
     }
 

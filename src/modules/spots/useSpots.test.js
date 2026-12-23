@@ -5,12 +5,12 @@ import {ToastProvider} from 'react-native-toast-notifications';
 import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
-import spotReducer from './spots.slice';
+import spotReducer, {editedSpotProperties} from './spots.slice';
 import useSpots from './useSpots';
 import connectionsReducer from '../connections/connections.slice';
-import homeReducer from '../home/home.slice';
+import homeReducer, {setUnsavedEdit} from '../home/home.slice';
 import mapReducer from '../maps/maps.slice';
-import projectReducer from '../project/projects.slice';
+import projectReducer, {addedProjectFromServer, deletedDataset} from '../project/projects.slice';
 import userReducer from '../user/userProfile.slice';
 
 // A real toast keeps a timer running past the end of the test, and what matters here is only whether one was shown
@@ -36,7 +36,7 @@ describe('deleting with read only datasets', () => {
   const renderSpotsApi = (datasets, readOnlyDatasetsIds, spots = familySpots) => {
     const store = configureStore({
       preloadedState: {
-        home: {activeModal: null, hiddenWarnings: {}, loading: {home: false}},
+        home: homeReducer(undefined, {type: 'init'}),
         map: {spotsInMapExtentIds: []},
         project: {
           ...projectReducer(undefined, {type: 'init'}),
@@ -72,7 +72,13 @@ describe('deleting with read only datasets', () => {
       });
       return isDeleted;
     };
-    return {deleteSpot: deleteSpot, getState: store.getState, spotsApi: spotsApi};
+    const undo = () => {
+      const [, {data}] = mockToastShow.mock.calls.find(([, options]) => options?.data?.onUndo);
+      ReactTestRenderer.act(() => data.onUndo());
+    };
+    return {deleteSpot: deleteSpot, dispatch: action => ReactTestRenderer.act(() => {
+      store.dispatch(action);
+    }), getState: store.getState, spotsApi: spotsApi, undo: undo};
   };
 
   it('won\'t delete a Spot whose sample is in a read only dataset', () => {
@@ -124,6 +130,85 @@ describe('deleting with read only datasets', () => {
     expect(deleteSpot(parent)).toBe(true);
     expect(getState().spot.spots).toEqual({});
     expect(getState().project.datasets[12].spotIds).toEqual([]);
+  });
+
+  describe('then undoing it', () => {
+    const datasets = {12: {id: 12, spotIds: [parentId, sampleId]}};
+
+    it('brings back a Spot and its sample', () => {
+      const {deleteSpot, getState, undo} = renderSpotsApi(datasets, []);
+      deleteSpot(parent);
+      undo();
+      expect(getState().spot.spots).toEqual(familySpots);
+      expect(getState().spot.selectedSpot).toEqual(parent);
+      expect(getState().project.datasets).toEqual(datasets);
+    });
+
+    it('keeps what changed in the parent of a deleted sample since', () => {
+      const {deleteSpot, dispatch, getState, undo} = renderSpotsApi(datasets, []);
+      deleteSpot(sample);
+      dispatch(editedSpotProperties({field: 'samples', spotId: parentId, value: []}));
+      dispatch(editedSpotProperties({field: 'notes', spotId: parentId, value: 'Sunny'}));
+      undo();
+      const {notes, samples} = getState().spot.spots[parentId].properties;
+      expect(notes).toBe('Sunny');
+      expect(samples).toEqual([{id: sampleId}]);
+    });
+
+    // Selecting it would close the page being typed in, losing what was typed
+    it('doesn\'t open the Spot while something else has unsaved changes', () => {
+      const {deleteSpot, dispatch, getState, undo} = renderSpotsApi(datasets, []);
+      deleteSpot(parent);
+      dispatch(setUnsavedEdit({id: 'page', isUnsaved: true}));
+      const {selectedSpot} = getState().spot;
+      undo();
+      expect(getState().spot.spots).toEqual(familySpots);
+      expect(getState().spot.selectedSpot).toEqual(selectedSpot);
+    });
+
+    it('says so when the image it was mapped on has been deleted since, bringing back nothing', () => {
+      const holder = {properties: {id: 1756000000021, images: [{id: 'img1'}], name: 'Map Spot'}, type: 'Feature'};
+      const onImage = {properties: {id: 1756000000022, image_basemap: 'img1', name: 'Nested'}, type: 'Feature'};
+      const {deleteSpot, dispatch, getState, undo} = renderSpotsApi(
+        {12: {id: 12, spotIds: [1756000000021, 1756000000022]}}, [], {1756000000021: holder, 1756000000022: onImage});
+      deleteSpot(onImage);
+      dispatch(editedSpotProperties({field: 'images', spotId: 1756000000021, value: []}));
+      undo();
+      expect(Object.keys(getState().spot.spots)).toEqual(['1756000000021']);
+      expect(getState().project.datasets[12].spotIds).toEqual([1756000000021]);
+      expect(mockToastShow).toHaveBeenLastCalledWith(expect.stringContaining('image or strat section'), expect.anything());
+    });
+
+    // A sample always has a parent
+    it('says so when a sample\'s parent has been deleted since, bringing back nothing', () => {
+      const {deleteSpot, dispatch, getState, undo} = renderSpotsApi(datasets, []);
+      deleteSpot(sample);
+      dispatch(editedSpotProperties({field: 'samples', spotId: parentId, value: []}));
+      deleteSpot(getState().spot.spots[parentId]);
+      undo();
+      expect(getState().spot.spots).toEqual({});
+      expect(getState().project.datasets[12].spotIds).toEqual([]);
+      expect(mockToastShow).toHaveBeenLastCalledWith(expect.stringContaining('Spot it was taken at'), expect.anything());
+    });
+
+    it('changes nothing once another project is open', () => {
+      const {deleteSpot, dispatch, getState, undo} = renderSpotsApi(datasets, []);
+      deleteSpot(parent);
+      dispatch(addedProjectFromServer({id: 2}));
+      const {project, spot} = getState();
+      undo();
+      expect(getState().project).toEqual(project);
+      expect(getState().spot).toEqual(spot);
+    });
+
+    it('says so when the dataset has been deleted since, bringing back nothing', () => {
+      const {deleteSpot, dispatch, getState, undo} = renderSpotsApi(datasets, []);
+      deleteSpot(parent);
+      dispatch(deletedDataset(12));
+      undo();
+      expect(getState().spot.spots).toEqual({});
+      expect(mockToastShow).toHaveBeenLastCalledWith(expect.stringContaining('dataset'), expect.anything());
+    });
   });
 });
 

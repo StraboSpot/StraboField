@@ -279,6 +279,7 @@ const useStratSectionCalculations = () => {
   // up after cutoff (if pixels is positive) or down after cutoff (if pixels is negative).
   // For core sections, "below" means a spot whose top (maxY) is at or below the cutoff.
   // For normal sections, "above" means a spot whose bottom (minY) is at or above the cutoff.
+  // Returns the ids of the Spots moved.
   const moveSpotsUpOrDownByPixels = (stratSectionId, cutoff, pixels, excludedSpotId) => {
     const isCore = stratSection.section_type === 'core';
     const movedSpots = getAllSpotsOnStratSection(stratSectionId)
@@ -289,8 +290,10 @@ const useStratSectionCalculations = () => {
       })
       .map(spot => moveSpotByPixels(spot, pixels));
     console.log('Dispatching', movedSpots);
-    recordIntervalDragChange(movedSpots.map(s => s.properties.id));
+    const movedSpotIds = movedSpots.map(s => s.properties.id);
+    recordIntervalDragChange(movedSpotIds);
     dispatch(editedOrCreatedSpots(movedSpots, timestampOptions));
+    return movedSpotIds;
   };
 
   const recalculateIntervalGeometry = (spot) => {
