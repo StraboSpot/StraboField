@@ -3,7 +3,7 @@ import {useState} from 'react';
 import * as Sentry from '@sentry/react-native';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {getPartValue, mergeValue, PROJECT_PART, setPartValues} from './projectMerge.helpers';
+import {getPartValue, mergeProject, mergeValue, PROJECT_PART, setPartValues} from './projectMerge.helpers';
 import {mergeConflictedSpots} from './spotMerge.helpers';
 import {
   compareDatasetsWithServer,
@@ -217,6 +217,15 @@ const useUpload = () => {
     };
   };
 
+  // A dataset's Spots and deletes go up with the project as it is then, and the server takes it whole. Edited since the
+  // project itself went up, the copy sent is what the server has now, so the next merge goes by it. The base keeps its
+  // timestamp, as the server can have tags and memos besides, which the next sync finds by the timestamp having moved.
+  const recordProjectSentWithDataset = (projectSent) => {
+    const {lastSyncedProject, lastSyncedProjectTimestamp} = store.getState().connections;
+    if (!lastSyncedProject || projectSent.modified_timestamp === lastSyncedProjectTimestamp) return;
+    dispatch(setLastSyncedProject({...projectSent, modified_timestamp: lastSyncedProjectTimestamp}));
+  };
+
   // Returns whether any of its Spots, Spot moves or Spot deletes went up
   const uploadDataset = async (dataset, projectId, spotOptions) => {
     try {
@@ -274,11 +283,13 @@ const useUpload = () => {
       deleted => isSameId(deleted.datasetId, dataset.id) && !isSpotChangeHeld(deleted.spotId));
     for (const deleted of deletes) {
       if (!isProjectStillOpen(projectId)) return false;
+      const projectToSend = getProjectToSend();
       await deleteDatasetSpot({
         datasets: [getDatasetToSend(dataset)],
-        project: getProjectToSend(),
+        project: projectToSend,
         spotId: deleted.spotId,
       });
+      if (isProjectStillOpen(projectId)) recordProjectSentWithDataset(projectToSend);
       dispatch(removedSpotChangeUploaded({...deleted, isDelete: true}));
     }
     return deletes.length > 0;
@@ -335,8 +346,10 @@ const useUpload = () => {
         };
         console.log(dataset.name + ': Uploading Spots...', spotCollection);
         // The whole project goes too: one sent without some fields loses them on the server
+        const projectToSend = getProjectToSend();
         await updateProjectDatasetsSpots(
-          {project: {...getProjectToSend(), datasets: [{...getDatasetToSend(dataset), spots: spotCollection}]}});
+          {project: {...projectToSend, datasets: [{...getDatasetToSend(dataset), spots: spotCollection}]}});
+        if (isProjectStillOpen(projectId)) recordProjectSentWithDataset(projectToSend);
         // A Spot edited again while it was going up still has changes the server has not seen
         const liveSpots = store.getState().spot.spots;
         const uploadedSpotIds = datasetSpots
@@ -592,28 +605,33 @@ const useUpload = () => {
     const {hasFailed} = await autoSaveNow();
     if (hasFailed) setBackupStatusMessage('Could not save a backup of the current project to the device.');
     // Read live from the store: an async caller (e.g. trySync) can close over a stale `project`
-    // snapshot, which would make uploadedTimestamp mismatch the live store and never clear the flag.
-    const liveProject = stripMapboxTokenFromProject(store.getState().project.project);
+    // snapshot, which would look edited since and never clear the flag.
+    const projectAtUpload = store.getState().project.project;
+    const liveProject = stripMapboxTokenFromProject(projectAtUpload);
     const {conflictedProjectParts} = store.getState().connections;
     const projectToSend = getProjectToSend();
     console.log(`Uploading ${liveProject.description.project_name} Properties...`);
     // console.log('Uploading Project JSON', JSON.stringify(projectToSend));
-    const uploadedTimestamp = liveProject.modified_timestamp;
     const uploadProjectResponse = await updateProject(projectToSend);
     console.log('Response Project JSON', JSON.stringify(uploadProjectResponse));
 
-    // The reply, which adds back tags and memos the copy left out, is the new base, unless a newer edit landed
-    // mid-flight or another project was opened. A part in conflict keeps this device's value here and the server's in
-    // the base.
-    const isUploadedCopyStillOpen = isProjectStillOpen(liveProject.id)
-      && store.getState().project.project.modified_timestamp === uploadedTimestamp;
-    if (!isEmpty(uploadProjectResponse) && isUploadedCopyStillOpen) {
-      const serverProject = normalizeProject(uploadProjectResponse);
+    // The reply, which adds back tags and memos the copy left out, is the new base, unless another project was opened.
+    // A part in conflict keeps this device's value here and the server's in the base.
+    if (isEmpty(uploadProjectResponse) || !isProjectStillOpen(liveProject.id)) return true;
+    const serverProject = normalizeProject(uploadProjectResponse);
+    const projectNow = store.getState().project.project;
+    if (projectNow === projectAtUpload) {
       const deviceParts = conflictedProjectParts.map(part => ({...part, device: getPartValue(liveProject, part)}));
       dispatch(addedProjectFromServer(setPartValues(serverProject, deviceParts, 'device')));
       dispatch(clearProjectSyncNeeded());
-      dispatch(setLastSyncedProject(serverProject));
     }
+    // Edited while it went up, it keeps the edits, still to go up, beside what the server added to the copy sent
+    else {
+      const {project: merged} = mergeProject({base: projectToSend, device: projectNow, server: serverProject});
+      dispatch(addedProjectFromServer({...merged,
+        modified_timestamp: Math.max(projectNow.modified_timestamp, serverProject.modified_timestamp + 1)}));
+    }
+    dispatch(setLastSyncedProject(serverProject));
     return true;
   };
 

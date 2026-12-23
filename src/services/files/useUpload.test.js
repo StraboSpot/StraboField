@@ -4,7 +4,7 @@ import {combineReducers, configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
-import {PROJECT_PART} from './projectMerge.helpers';
+import {mergeProject, PROJECT_PART} from './projectMerge.helpers';
 import {selectConflictedSpots, selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import useUpload, {isManualSyncRunning} from './useUpload';
 import connectionsReducer, {
@@ -13,6 +13,7 @@ import connectionsReducer, {
   setConflictedDatasetIds,
   setConflictedProjectParts,
   setLastSyncedDatasets,
+  setLastSyncedProject,
 } from '../../modules/connections/connections.slice';
 import homeReducer from '../../modules/home/home.slice';
 import projectReducer, {
@@ -976,16 +977,72 @@ describe('sending the project', () => {
     expect(connections.lastSyncedProject.description.project_name).toBe('South');
   });
 
-  // The server never had the edit, so the base would claim it was synced
-  it('records no base when the project is edited while it goes up', async () => {
-    const {getHook, store} = renderHook();
-    mockServer.updateProject.mockImplementation(async () => {
-      store.dispatch(updatedProject({field: 'description', value: {project_name: 'Edited meanwhile'}}));
-      return serverReply;
+  describe('edited while it goes up', () => {
+    // Renamed South and sent, as last synced North, with the edit given made before the server answers
+    const uploadWithEdit = async (editMeanwhile, before = {}) => {
+      const {getHook, store} = renderHook();
+      let serverProject;
+      const synced = {...store.getState().project.project, ...before};
+      store.dispatch(addedProjectFromServer({...synced, description: {project_name: 'North'}}));
+      store.dispatch(setLastSyncedProject(store.getState().project.project));
+      store.dispatch(updatedProject({field: 'description', value: {project_name: 'South'}}));
+      mockServer.updateProject.mockImplementation(async (sent) => {
+        editMeanwhile(store);
+        serverProject = {...sent, tags: [...(sent.tags || []), {id: 'from-server'}]};
+        return {...serverProject};
+      });
+      await uploadProject(getHook);
+      // As the next sync does
+      const mergeNext = () => {
+        const {connections, project} = store.getState();
+        return mergeProject({base: connections.lastSyncedProject, device: project.project, server: serverProject});
+      };
+      return {mergeNext, store};
+    };
+    const rename = name => store => store.dispatch(
+      updatedProject({field: 'description', value: {project_name: name}}));
+
+    it('records what the server took as the base, with the edit still to go up', async () => {
+      const {connections, project} = (await uploadWithEdit(rename('Edited meanwhile'))).store.getState();
+      expect(connections.lastSyncedProject.description.project_name).toBe('South');
+      expect(project.project.description.project_name).toBe('Edited meanwhile');
+      expect(project.project.modified_timestamp).toBeGreaterThan(connections.lastSyncedProjectTimestamp);
+      expect(connections.isProjectSyncNeeded).toBe(true);
     });
-    await uploadProject(getHook);
-    expect(store.getState().connections.lastSyncedProject).toBeNull();
-    expect(store.getState().project.project.description.project_name).toBe('Edited meanwhile');
+
+    // With the base left at North, North here looked unchanged, and South on the server, a change to take
+    it('doesn\'t lose a setting put back as it was', async () => {
+      const {conflicts, project} = (await uploadWithEdit(rename('North'))).mergeNext();
+      expect(project.description.project_name).toBe('North');
+      expect(conflicts).toEqual([]);
+    });
+
+    it('doesn\'t find a setting changed again in conflict with the user\'s own change', async () => {
+      const {conflicts, project} = (await uploadWithEdit(rename('East'))).mergeNext();
+      expect(project.description.project_name).toBe('East');
+      expect(conflicts).toEqual([]);
+    });
+
+    // Missing here but in the base, a tag would read as deleted here
+    it('brings in a tag the server added back, and leaves one deleted meanwhile deleted', async () => {
+      const {mergeNext, store} = await uploadWithEdit(
+        ({dispatch}) => dispatch(updatedProject({field: 'tags', value: [{id: 't2'}]})), {tags: [{id: 't1'}, {id: 't2'}]});
+      expect(store.getState().project.project.tags.map(({id}) => id)).toEqual(['t2', 'from-server']);
+      expect(mergeNext().project.tags.map(({id}) => id)).toEqual(['t2', 'from-server']);
+    });
+  });
+
+  // Each dataset goes up with the project as it is then, edits made since the project went up included
+  it('records the project sent with a dataset as the base when it has been edited since', async () => {
+    const {getHook, store} = renderHook();
+    store.dispatch(setLastSyncedProject(store.getState().project.project));
+    store.dispatch(updatedProject({field: 'description', value: {project_name: 'Edited since'}}));
+    await uploadDataset12(getHook);
+    expect(mockServer.updateProjectDatasetsSpots).toHaveBeenCalled();
+    const {lastSyncedProject, lastSyncedProjectTimestamp} = store.getState().connections;
+    expect(lastSyncedProject.description.project_name).toBe('Edited since');
+    // Left as it was, so the next sync still looks at what else the server has
+    expect(lastSyncedProjectTimestamp).toBe(5);
   });
 });
 
