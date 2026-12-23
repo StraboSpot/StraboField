@@ -1,19 +1,21 @@
-import React from 'react';
+import React, {useContext} from 'react';
 
 import {useSelector} from 'react-redux';
 
 import IconButton from '../../shared/ui/buttons/IconButton';
+import {LeaveMainMenuContext} from '../main-menu-panel/LeaveMainMenuContext';
 
 const MainMenuButton = ({closeMainMenuPanel, openMainMenuPanel}) => {
   /* Data Hooks */
 
   const isMainMenuPanelVisible = useSelector(state => state.home.isMainMenuPanelVisible);
+  const confirmLeaveMainMenuRef = useContext(LeaveMainMenuContext);
 
   /* Logic Helpers */
 
-  const toggleHomeDrawer = () => {
-    if (isMainMenuPanelVisible) closeMainMenuPanel();
-    else openMainMenuPanel();
+  const toggleHomeDrawer = async () => {
+    if (!isMainMenuPanelVisible) openMainMenuPanel();
+    else if (await confirmLeaveMainMenuRef.current()) closeMainMenuPanel();
   };
 
   /* View */

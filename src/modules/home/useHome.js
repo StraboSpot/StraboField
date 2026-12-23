@@ -14,6 +14,7 @@ import useDeviceOrientation from '../../services/device/useDeviceOrientation';
 import useAutoSave from '../../services/files/useAutoSave';
 import {isEmpty} from '../../shared/helpers';
 import {SMALL_SCREEN} from '../../shared/styles.constants';
+import {LeaveMainMenuContext} from '../main-menu-panel/LeaveMainMenuContext';
 import {MAP_EDIT_CHOICES} from '../maps/editing/editing.constants';
 import {MapEditContext} from '../maps/MapEditContext';
 import {MAP_MODES} from '../maps/maps.constants';
@@ -51,6 +52,7 @@ const useHome = ({
   const stratSection = useSelector(state => state.map.stratSection);
   const targetDatasetId = useSelector(state => state.project.targetDatasetId);
 
+  const confirmLeaveMainMenuRef = useContext(LeaveMainMenuContext);
   const {confirmLeavePage, hasUnsavedPageChanges} = useContext(LeavePageContext);
   const {confirmEndMapEditing, endMapEditing, isMapEditing} = useContext(MapEditContext);
 
@@ -162,6 +164,8 @@ const useHome = ({
       ? !ACTIONS_ALLOWED_DURING_INTERVAL_DRAG.includes(name) : ACTIONS_THAT_END_MAP_EDITING.includes(name);
     if (isEndingMapEditing && isMapEditing() && !await confirmEndMapEditing()) return;
     if (ACTIONS_THAT_LEAVE_NOTEBOOK_PAGE.includes(name) && hasUnsavedPageChanges() && !await confirmLeavePage()) return;
+    // A map edit closes the main menu as it starts
+    if (name === HOME_ACTIONS.START_EDITING && !await confirmLeaveMainMenuRef.current()) return;
     if (!ACTIONS_ALLOWED_DURING_INTERVAL_DRAG.includes(name)) {
       if (isDragIntervalMode) setMapMode(MAP_MODES.VIEW);
       dispatch(canceledIntervalDrag());
@@ -305,11 +309,13 @@ const useHome = ({
   const toggleMapMenu = async (menu) => {
     // Most map actions change Spots or the map mode, so a map edit ends when the Map Actions menu opens, and opening
     // any menu ends an interval drag. Waiting for the chosen action would raise the prompt while the menu's modal
-    // closes, which iOS can drop. Several map actions leave a notebook page too, so that is asked about here as well.
+    // closes, which iOS can drop. Several map actions leave a notebook page too, and saving the map closes the main
+    // menu, so those are asked about here as well.
     const isOpeningMapActions = !mapMenus[menu] && menu === 'mapActionsMenuVisible';
     const isEndingMapEditing = isOpeningMapActions || (!mapMenus[menu] && mapMode === MAP_MODES.INTERVAL_DRAG);
     if (isEndingMapEditing && isMapEditing() && !await confirmEndMapEditing()) return;
     if (isOpeningMapActions && hasUnsavedPageChanges() && !await confirmLeavePage()) return;
+    if (isOpeningMapActions && !await confirmLeaveMainMenuRef.current()) return;
     dispatch(canceledIntervalDrag());
     console.log('Toggle', menu);
     // Functional update, since this render's mapMenus may be stale after waiting on confirmEndMapEditing

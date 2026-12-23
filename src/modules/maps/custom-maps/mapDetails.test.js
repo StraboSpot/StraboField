@@ -7,10 +7,13 @@ import ReactTestRenderer from 'react-test-renderer';
 
 import CustomMapDetails from './CustomMapDetails';
 import {CUSTOM_MAP_SOURCES} from './customMaps.constants';
+import IconButton from '../../../shared/ui/buttons/IconButton';
 import {UNSAVED_CHANGES_CHOICES} from '../../../shared/ui/modals/unsavedChanges.constants';
 import UnsavedChangesModal from '../../../shared/ui/modals/UnsavedChangesModal';
 import connectionsReducer from '../../connections/connections.slice';
-import homeReducer from '../../home/home.slice';
+import homeReducer, {setIsMainMenuPanelVisible} from '../../home/home.slice';
+import MainMenuButton from '../../home/MainMenuButton';
+import {canLeave, LeaveMainMenuContext} from '../../main-menu-panel/LeaveMainMenuContext';
 import {SIDE_PANEL_VIEWS} from '../../main-menu-panel/mainMenu.constants';
 import mainMenuReducer, {setSidePanelVisible} from '../../main-menu-panel/mainMenuPanel.slice';
 import SidePanelHeader from '../../main-menu-panel/side-panel/SidePanelHeader';
@@ -21,6 +24,7 @@ import OfflineMapDetails from '../offline-maps/OfflineMapDetails';
 import offlineMapReducer, {selectedOfflineMap} from '../offline-maps/offlineMaps.slice';
 
 const mockUpdateMap = jest.fn();
+const closeMainMenuPanel = jest.fn();
 
 jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual('react-native-safe-area-context'),
@@ -52,6 +56,10 @@ describe.each([
     renderer.root.findByType(SidePanelHeader).props.backButton();
   });
 
+  const pressMenuButton = () => ReactTestRenderer.act(async () => {
+    renderer.root.findByType(IconButton).props.onPress();
+  });
+
   const typeTitle = title => ReactTestRenderer.act(async () => {
     renderer.root.findAllByType(TextInput).find(input => input.props.value === 'Quad').props.onChangeText(title);
   });
@@ -74,8 +82,15 @@ describe.each([
     store.dispatch(selectedCustomMapToEdit(customMap));
     store.dispatch(selectedOfflineMap('map-1'));
     store.dispatch(setSidePanelVisible({bool: true, view: SIDE_PANEL_VIEWS.MANAGE_CUSTOM_MAP}));
+    store.dispatch(setIsMainMenuPanelVisible(true));
     await ReactTestRenderer.act(async () => {
-      renderer = ReactTestRenderer.create(<Provider store={store}>{details}</Provider>);
+      renderer = ReactTestRenderer.create(
+        <Provider store={store}>
+          <LeaveMainMenuContext.Provider value={{current: canLeave}}>
+            <MainMenuButton closeMainMenuPanel={closeMainMenuPanel}/>
+            {details}
+          </LeaveMainMenuContext.Provider>
+        </Provider>);
     });
   });
 
@@ -105,6 +120,22 @@ describe.each([
     await pressBack();
     await choose(SAVE);
     expect(getSavedTitle(store)).toBe('Quad 2');
+  });
+
+  it('closes the main menu without asking when nothing changed', async () => {
+    await pressMenuButton();
+    expect(closeMainMenuPanel).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks before the main menu closes over a change', async () => {
+    await typeTitle('Quad 2');
+    await pressMenuButton();
+    expect(getPrompt().isVisible).toBe(true);
+    await choose(KEEP_EDITING);
+    expect(closeMainMenuPanel).not.toHaveBeenCalled();
+    await pressMenuButton();
+    await choose(DISCARD);
+    expect(closeMainMenuPanel).toHaveBeenCalledTimes(1);
   });
 
   it('holds Save and says why without a name', async () => {

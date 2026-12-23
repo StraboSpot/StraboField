@@ -27,6 +27,7 @@ import FormikWrapper from '../../form/FormikWrapper';
 import TextInputField from '../../form/inputs/TextInputField';
 import useConfirmClose from '../../form/useConfirmClose';
 import {openedOfflineMapsModalForMap} from '../../home/home.slice';
+import {useAskBeforeMainMenuCloses} from '../../main-menu-panel/LeaveMainMenuContext';
 import {MAIN_MENU_ITEMS, SIDE_PANEL_VIEWS} from '../../main-menu-panel/mainMenu.constants';
 import {setMenuSelectionPage, setSidePanelVisible} from '../../main-menu-panel/mainMenuPanel.slice';
 import SidePanelHeader from '../../main-menu-panel/side-panel/SidePanelHeader';
@@ -188,6 +189,7 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
     // Keeps the panel open for the modal that reports how it went, which closes it from its own OK button
     saveAndClose: form => saveMap(form.values),
   });
+  useAskBeforeMainMenuCloses(() => !formRef.current?.dirty || confirmClose());
 
   /* Render Functions */
 

@@ -94,10 +94,8 @@ const MeasurementDetail = ({
   // Update selected Measurement on selected Attitudes changed or return to Measurements page if no selected Attitude
   useEffect(() => {
     console.log('UE MeasurementDetail [selectedAttributes]', selectedAttributes);
-    if (goAfterSaveRef.current) {
-      goAfterSaveRef.current(selectedAttitude);
-      goAfterSaveRef.current = null;
-    }
+    // Going on to something else keeps the measurement on screen, with the values just saved
+    if (goAfterSaveRef.current) switchSelectedMeasurement(getUpdatedMeasurement(selectedAttitude, selectedMeasurement));
     else if (!isEmpty(selectedAttitude)) switchSelectedMeasurement(selectedAttitude);
     else closeDetailView();
   }, [selectedAttributes]);
@@ -127,6 +125,10 @@ const MeasurementDetail = ({
       }
       else dispatch(setCompassMeasurementTypes([COMPASS_TOGGLE_BUTTONS.LINEAR]));
     }
+    // After the compass types above, which adding an associated measurement sets to its own
+    const goAfterSave = goAfterSaveRef.current;
+    goAfterSaveRef.current = null;
+    goAfterSave?.(selectedAttitude);
   }, [selectedMeasurement]);
 
   /* Event Handlers */
@@ -158,13 +160,9 @@ const MeasurementDetail = ({
     }
   };
 
-  // The measurement is found again by its id, as a save may have changed it or the ones associated with it
   const onSwitchSelectedMeasurement = (measurement) => {
     if (measurement.id === selectedMeasurement.id) return;
-    askBeforeGoing((attitude) => {
-      const measurements = [attitude, ...(attitude.associated_orientation || [])];
-      switchSelectedMeasurement(measurements.find(m => m.id === measurement.id) || measurement);
-    });
+    askBeforeGoing(attitude => switchSelectedMeasurement(getUpdatedMeasurement(attitude, measurement)));
   };
 
   /* Logic Helpers */
@@ -179,6 +177,8 @@ const MeasurementDetail = ({
   // Runs go, given the selected attitude, after asking about unsaved changes. A save runs it itself, so only Discard
   // leaves it to be run here.
   const askBeforeGoing = async (go) => {
+    // Already asking, as a double tap does
+    if (goNextRef.current) return;
     if (!hasUnsavedPageChanges()) {
       go(selectedAttitude);
       return;
@@ -236,6 +236,10 @@ const MeasurementDetail = ({
     }
     else return 'Measurement Detail';
   };
+
+  // Found again by its id, as a save may have changed the measurement or the ones associated with it
+  const getUpdatedMeasurement = (attitude, measurement) => [attitude, ...(attitude.associated_orientation || [])]
+    .find(m => m.id === measurement.id) || measurement;
 
   // What comes back says whether the save happened: a refusal has already alerted about the field it stopped on,
   // so the caller stays where it is for that to be fixed rather than carrying on.

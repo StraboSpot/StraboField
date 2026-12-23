@@ -4,8 +4,9 @@ import useForm from './useForm';
 import {UNSAVED_CHANGES_CHOICES} from '../../shared/ui/modals/unsavedChanges.constants';
 import useUnsavedChangesPrompt from '../../shared/ui/modals/useUnsavedChangesPrompt';
 
-// Closes a modal that holds a form, asking first when there are unsaved changes. The modal renders UnsavedChangesModal
-// with promptProps. hasOtherChanges covers what the modal saves besides the form, and saveAndClose is its own Save.
+// Closes a modal or panel holding a form, asking first when there are unsaved changes. It renders UnsavedChangesModal
+// with promptProps. hasOtherChanges covers what it saves besides the form, and saveAndClose is its own Save.
+// confirmClose resolves whether it closed, going by what saveAndClose resolves for a Save.
 const useConfirmClose = ({closeModal, formRef, hasOtherChanges = false, message, saveAndClose}) => {
   /* Data Hooks */
 
@@ -28,13 +29,11 @@ const useConfirmClose = ({closeModal, formRef, hasOtherChanges = false, message,
     if (form?.dirty || hasOtherChanges) {
       setSaveHeldReasons(form ? getErrorMessages(form) : []);
       const choice = await askAboutUnsavedChanges();
-      if (choice === UNSAVED_CHANGES_CHOICES.KEEP_EDITING) return;
-      if (choice === UNSAVED_CHANGES_CHOICES.SAVE) {
-        await saveAndClose(form);
-        return;
-      }
+      if (choice === UNSAVED_CHANGES_CHOICES.KEEP_EDITING) return false;
+      if (choice === UNSAVED_CHANGES_CHOICES.SAVE) return !!await saveAndClose(form);
     }
     closeModal();
+    return true;
   };
 
   return {

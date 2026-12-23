@@ -142,6 +142,25 @@ describe('leaving a changed measurement for an associated one', () => {
     expect(getSavedDip()).toBe(savedDip);
   });
 
+  // The second tap lands before the prompt has covered the button
+  it.each([DISCARD, SAVE])('goes ahead after a double tap (%s)', async (choice) => {
+    await typeDip('55');
+    await ReactTestRenderer.act(async () => {
+      const {onPress} = renderer.root.findByType(AddButton).props;
+      onPress();
+      onPress();
+    });
+    await choose(choice);
+    expect(isAddingLine()).toBe(true);
+  });
+
+  it('shows what was saved behind the compass', async () => {
+    await typeDip('55');
+    await pressAdd();
+    await choose(SAVE);
+    expect(renderer.root.findAllByType(TextInput).map(input => input.props.value)).toContain('55');
+  });
+
   it('keeps a saved line when the plane it goes with is saved after it', async () => {
     await pressLine();
     await type('10', '15');

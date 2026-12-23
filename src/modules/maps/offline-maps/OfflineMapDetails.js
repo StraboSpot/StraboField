@@ -19,6 +19,7 @@ import formStyles from '../../form/form.styles';
 import FormikWrapper from '../../form/FormikWrapper';
 import TextInputField from '../../form/inputs/TextInputField';
 import useConfirmClose from '../../form/useConfirmClose';
+import {useAskBeforeMainMenuCloses} from '../../main-menu-panel/LeaveMainMenuContext';
 import {setSidePanelVisible} from '../../main-menu-panel/mainMenuPanel.slice';
 import SidePanelHeader from '../../main-menu-panel/side-panel/SidePanelHeader';
 import {getMapTypeName} from '../custom-maps/customMaps.helpers';
@@ -105,6 +106,7 @@ const OfflineMapDetails = () => {
   const saveMapName = (values) => {
     dispatch(editedOfflineMap({id: map.id, name: values.name.trim()}));
     closeSidePanel();
+    return true;
   };
 
   const validateMapName = values => isEmpty(values.name?.trim()) ? {name: 'Name is required'} : {};
@@ -115,6 +117,7 @@ const OfflineMapDetails = () => {
     message: 'Your changes to this offline map haven\'t been saved.',
     saveAndClose: form => saveMapName(form.values),
   });
+  useAskBeforeMainMenuCloses(() => !formRef.current?.dirty || confirmClose());
 
   /* Render Functions */
 

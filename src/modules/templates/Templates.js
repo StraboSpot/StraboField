@@ -12,6 +12,7 @@ import TemplatesOverflowMenuModal from './TemplatesOverflowMenuModal';
 import {isEmpty} from '../../shared/helpers';
 import AddButton from '../../shared/ui/buttons/AddButton';
 import UnsavedChangesModal from '../../shared/ui/modals/UnsavedChangesModal';
+import {useAskBeforeMainMenuCloses} from '../main-menu-panel/LeaveMainMenuContext';
 import MainMenuPanelHeader from '../main-menu-panel/MainMenuPanelHeader';
 import SidePanelHeader from '../main-menu-panel/side-panel/SidePanelHeader';
 import {MEASUREMENT_GROUP_KEY} from '../measurements/measurements.constants';
@@ -26,6 +27,7 @@ const Templates = () => {
   const templates = useSelector(state => state.project.project?.templates);
 
   const templateGate = useLeavePage({isForSpot: false});
+  useAskBeforeMainMenuCloses(() => !templateGate.hasUnsavedPageChanges() || templateGate.confirmLeavePage());
 
   /* Local State */
 
