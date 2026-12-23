@@ -109,7 +109,7 @@ const OfflineMapDetails = () => {
     return true;
   };
 
-  const validateMapName = values => isEmpty(values.name?.trim()) ? {name: 'Name is required'} : {};
+  const validateMapName = values => isEmpty(values.name?.trim()) ? {name: 'Required'} : {};
 
   const {confirmClose, promptProps} = useConfirmClose({
     closeModal: closeSidePanel,

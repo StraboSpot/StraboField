@@ -7,6 +7,7 @@ import ReactTestRenderer from 'react-test-renderer';
 
 import CustomMapDetails from './CustomMapDetails';
 import {CUSTOM_MAP_SOURCES} from './customMaps.constants';
+import ActionButton from '../../../shared/ui/buttons/ActionButton';
 import IconButton from '../../../shared/ui/buttons/IconButton';
 import {UNSAVED_CHANGES_CHOICES} from '../../../shared/ui/modals/unsavedChanges.constants';
 import UnsavedChangesModal from '../../../shared/ui/modals/UnsavedChangesModal';
@@ -23,6 +24,7 @@ import mapReducer, {selectedCustomMapToEdit} from '../maps.slice';
 import OfflineMapDetails from '../offline-maps/OfflineMapDetails';
 import offlineMapReducer, {selectedOfflineMap} from '../offline-maps/offlineMaps.slice';
 
+const mockSaveCustomMap = jest.fn();
 const mockUpdateMap = jest.fn();
 const closeMainMenuPanel = jest.fn();
 
@@ -30,7 +32,7 @@ jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual('react-native-safe-area-context'),
   useSafeAreaInsets: () => ({bottom: 0, left: 0, right: 0, top: 0}),
 }));
-jest.mock('./useCustomMap', () => () => ({updateMap: mockUpdateMap}));
+jest.mock('./useCustomMap', () => () => ({saveCustomMap: mockSaveCustomMap, updateMap: mockUpdateMap}));
 jest.mock('../offline-maps/useMapsOffline', () => () => ({}));
 jest.mock('../../../services/device/useDevice', () => () => ({readMapTileFiles: async () => []}));
 
@@ -142,6 +144,27 @@ describe.each([
     await typeTitle('');
     await pressBack();
     expect(getPrompt().isSaveDisabled).toBe(true);
-    expect(getPrompt().message).toContain('To save, first fix:');
+    expect(getPrompt().message).toMatch(/To save, first fix:\n(Custom Map Title|Name): Required$/);
   });
+
+  // A new id is checked with the server, which can turn it down
+  if (name === 'custom map') {
+    it('keeps what was typed when the save fails, and closes once it goes through', async () => {
+      const pressOK = () => ReactTestRenderer.act(async () => {
+        renderer.root.findAll(node => node.props.actionTitle === 'OK')[0].props.onActionPressed();
+      });
+      const pressSave = () => ReactTestRenderer.act(async () => renderer.root.findByType(ActionButton).props.onPress());
+      await ReactTestRenderer.act(async () => {
+        renderer.root.findAllByType(TextInput).find(input => input.props.value === 'map-1').props.onChangeText('map-2');
+      });
+      mockSaveCustomMap.mockRejectedValueOnce('map-2 is not a valid ID');
+      await pressSave();
+      await pressOK();
+      expect(isOpen()).toBe(true);
+      expect(renderer.root.findAllByType(TextInput).map(input => input.props.value)).toContain('map-2');
+      await pressSave();
+      await pressOK();
+      expect(isOpen()).toBe(false);
+    });
+  }
 });

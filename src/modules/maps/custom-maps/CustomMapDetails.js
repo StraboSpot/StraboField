@@ -57,6 +57,7 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
 
   const formRef = useRef(null);
 
+  const [hasSaveFailed, setHasSaveFailed] = useState(false);
   const [isFormInvalid, setIsFormInvalid] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingModalVisible, setIsLoadingModalVisible] = useState(false);
@@ -78,6 +79,8 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
 
   const handleModalActionPress = () => {
     setIsLoadingModalVisible(false);
+    // Leaves what was typed on screen to be fixed and saved again
+    if (hasSaveFailed) return;
     dispatch(setSidePanelVisible({bool: false}));
     dispatch(setMenuSelectionPage({name: MAIN_MENU_ITEMS.MAPS.CUSTOM}));
   };
@@ -142,6 +145,7 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
 
   const saveMap = async (customMapValues) => {
     try {
+      setHasSaveFailed(false);
       setIsLoadingModalVisible(true);
       setIsLoading(true);
       if (!isEmpty(customMapToEdit)) {
@@ -164,6 +168,7 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
     }
     catch (err) {
       console.error('Error saving custom map', err);
+      setHasSaveFailed(true);
       setModalTitle('Something went wrong!');
       setMessage(toError(err).message);
       setIsLoading(false);
@@ -173,12 +178,10 @@ const CustomMapDetails = ({closeMainMenuPanel, zoomToCustomMap}) => {
   // Checked together so each missing piece marks its own field, and Save is held until the map can be saved
   const validateCustomMap = (values) => {
     const errors = {};
-    if (isEmpty(values.title)) errors.title = 'Title is required';
-    if (isEmpty(values.source)) errors.source = 'Map type is required';
+    if (isEmpty(values.title)) errors.title = 'Required';
+    if (isEmpty(values.source)) errors.source = 'Required';
     // A Map Warper map is identified by the file uploaded to Strabo MyMaps rather than by anything typed here
-    else if (values.source !== CUSTOM_MAP_SOURCES.MAP_WARPER && isEmpty(values.id)) {
-      errors.id = values.source === CUSTOM_MAP_SOURCES.MAPBOX_STYLES ? 'Style URL is required' : 'Map ID is required';
-    }
+    else if (values.source !== CUSTOM_MAP_SOURCES.MAP_WARPER && isEmpty(values.id)) errors.id = 'Required';
     return errors;
   };
 
