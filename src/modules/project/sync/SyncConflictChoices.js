@@ -53,13 +53,12 @@ const SyncConflictChoices = ({onLastResolved}) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
-  const baseSpots = useSelector(state => state.project.baseSpots);
   const conflictedDatasetIds = useSelector(state => state.connections.conflictedDatasetIds);
   const conflictedDatasetNames = useSelector(state => state.connections.conflictedDatasetNames);
   const conflictedProjectParts = useSelector(state => state.connections.conflictedProjectParts);
   const conflictedSpots = useSelector(selectConflictedSpots);
   const datasets = useSelector(state => state.project.datasets);
-  const expectedServerTimestamps = useSelector(state => state.project.expectedServerTimestamps);
+  const expectedServerCopies = useSelector(state => state.project.expectedServerCopies);
   const hasUnsavedEdits = useSelector(selectHasUnsavedEdits);
   const isAutoSyncing = useSelector(state => state.connections.isAutoSyncing);
   const isProjectMissingOnServer = useSelector(selectIsProjectMissingOnServer);
@@ -115,11 +114,11 @@ const SyncConflictChoices = ({onLastResolved}) => {
   // The features in conflict of each Spot that can be merged, by Spot id, worked out as the Spot is now, as it can have
   // been edited since the conflict was found
   const featureConflicts = useMemo(() => {
-    const state = {project: {baseSpots, datasets, expectedServerTimestamps, movedSpotsToUpload}, spot: {spots}};
+    const state = {project: {datasets, expectedServerCopies, movedSpotsToUpload}, spot: {spots}};
     const otherSpots = getConflictedServerSpots(conflictedSpots);
     return Object.fromEntries(conflictedSpots.map(conflict => (
       [conflict.spotId, getSpotMerge(state, conflict, {otherSpots: otherSpots})?.conflicts])));
-  }, [baseSpots, conflictedSpots, datasets, expectedServerTimestamps, movedSpotsToUpload, spots]);
+  }, [conflictedSpots, datasets, expectedServerCopies, movedSpotsToUpload, spots]);
 
   /* Side Effects */
 

@@ -1,4 +1,5 @@
 import {getDifferencesInConflict, getSpotMerge, mergeSpot} from './spotMerge.helpers';
+import {makeServerCopies} from '../../../jest/serverCopies';
 import {getSpotDifferences} from '../../modules/project/sync/sync.helpers';
 
 const POINT = {coordinates: [0, 0], type: 'Point'};
@@ -234,9 +235,8 @@ describe('whether a Spot in conflict can be merged', () => {
   const conflict = {datasetId: 12, serverSpot: makeSpot({notes: 'Red'}, 9), spotId: 1};
   const getState = (project = {}) => ({
     project: {
-      baseSpots: {1: makeSpot({}, 1)},
       datasets: {12: {id: 12, spotIds: [1]}},
-      expectedServerTimestamps: {spots: {1: 1}},
+      expectedServerCopies: makeServerCopies({1: 1}, {1: makeSpot({}, 1)}),
       movedSpotsToUpload: [],
       ...project,
     },
@@ -248,8 +248,7 @@ describe('whether a Spot in conflict can be merged', () => {
   });
 
   it.each([
-    ['there is no such copy', {baseSpots: {}}],
-    ['the copy is not the one recorded', {expectedServerTimestamps: {spots: {1: 3}}}],
+    ['there is no such copy', {expectedServerCopies: makeServerCopies({1: 1})}],
     ['it was moved here', {movedSpotsToUpload: [{datasetId: 13, spotId: 1}]}],
     ['it is not in the dataset here', {datasets: {12: {id: 12, spotIds: []}}}],
   ])('is not so when %s', (_, project) => {

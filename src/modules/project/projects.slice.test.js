@@ -16,7 +16,7 @@ import projectSliceReducer, {
   recordedNewSpots,
   removedDatasetDeleteUploaded,
   removedDeletionsUploaded,
-  removedExpectedServerSpotTimestamps,
+  removedExpectedServerSpots,
   removedSpotChangeUploaded,
   restoredSpotReferences,
   setActiveDatasets,
@@ -29,6 +29,7 @@ import projectSliceReducer, {
   updatedProject,
   updatedProjectPreference,
 } from './projects.slice';
+import {getRecordedTimestamps, makeServerCopies} from '../../../jest/serverCopies';
 import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps';
 import {preparedWholeProjectUpload} from '../connections/connections.slice';
 import spotSliceReducer, {deletedSpot, deletedSpots} from '../spots/spots.slice';
@@ -192,13 +193,14 @@ describe('Spot deletes and moves waiting to upload', () => {
         ...getDatasetsState(),
         deletedSpotsToUpload: [{datasetId: 13, spotId: 1}, {datasetId: 12, spotId: 2}],
         // Deleted from 13, moved into it, in it, and in 12
-        expectedServerTimestamps: {spots: {1: 5, 2: 5, 3: 5, 1756000000003: 5, [spotId]: 5}},
+        expectedServerCopies: makeServerCopies({1: 5, 2: 5, 3: 5, 1756000000003: 5, [spotId]: 5}),
         movedSpotsToUpload: [{datasetId: 13, spotId: 3}],
       };
-      const {deletedSpotsToUpload, expectedServerTimestamps, movedSpotsToUpload} = reduce(state, action);
+      const reduced = reduce(state, action);
+      const {deletedSpotsToUpload, movedSpotsToUpload} = reduced;
       expect(deletedSpotsToUpload).toEqual([{datasetId: 12, spotId: 2}]);
       expect(movedSpotsToUpload).toEqual([]);
-      expect(expectedServerTimestamps.spots).toEqual({2: 5, 3: 5, [spotId]: 5});
+      expect(getRecordedTimestamps(reduced)).toEqual({2: 5, 3: 5, [spotId]: 5});
     });
 
   // Sent whole to a server without the project, there is nothing on it to delete, move or compare with
@@ -206,14 +208,14 @@ describe('Spot deletes and moves waiting to upload', () => {
     const state = {
       ...getDatasetsState(),
       deletedSpotsToUpload: [{datasetId: 12, spotId: 2}],
-      expectedServerTimestamps: {spots: {[spotId]: 5}},
+      expectedServerCopies: makeServerCopies({[spotId]: 5}),
       movedSpotsToUpload: [{datasetId: 13, spotId: 3}],
     };
-    const {deletedSpotsToUpload, expectedServerTimestamps, movedSpotsToUpload} = reduce(state,
+    const {deletedSpotsToUpload, expectedServerCopies, movedSpotsToUpload} = reduce(state,
       preparedWholeProjectUpload());
     expect(deletedSpotsToUpload).toEqual([]);
     expect(movedSpotsToUpload).toEqual([]);
-    expect(expectedServerTimestamps.spots).toEqual({});
+    expect(expectedServerCopies.spots).toEqual({});
   });
 
   // Moved again while the first move was going up, the Spot still has its second move to send
@@ -227,11 +229,11 @@ describe('Spot deletes and moves waiting to upload', () => {
 
   // The server then has the Spot as it is here, gone or not
   it('drops the record of a Spot once its delete or the Spot itself is sent', () => {
-    const state = {expectedServerTimestamps: {spots: {[spotId]: 5, [otherSpotId]: 5}}};
+    const state = {expectedServerCopies: makeServerCopies({[spotId]: 5, [otherSpotId]: 5})};
     const deleteSent = reduce(state, removedSpotChangeUploaded({datasetId: 12, isDelete: true, spotId: spotId}));
-    expect(deleteSent.expectedServerTimestamps.spots).toEqual({[otherSpotId]: 5});
-    const spotSent = reduce(state, removedExpectedServerSpotTimestamps([otherSpotId]));
-    expect(spotSent.expectedServerTimestamps.spots).toEqual({[spotId]: 5});
+    expect(getRecordedTimestamps(deleteSent)).toEqual({[otherSpotId]: 5});
+    const spotSent = reduce(state, removedExpectedServerSpots([otherSpotId]));
+    expect(getRecordedTimestamps(spotSent)).toEqual({[spotId]: 5});
   });
 });
 
@@ -299,7 +301,7 @@ describe('deletes for the server to record', () => {
     const undone = reduce(sent, restoredSpotReferences({datasets: withTag().datasets, spotIds: [spotId]}));
     expect(undone.deletionsToUpload).toEqual([{deleted_at: expect.any(Number), id: `t1/${spotId}`, type: 'tag_spot'}]);
     expect(undone.restoredDeletionsToUpload).toEqual([{id: String(spotId), type: 'spot'}]);
-    expect(undone.expectedServerTimestamps.spots[spotId]).toBeNull();
+    expect(undone.expectedServerCopies.spots[spotId].modified_timestamp).toBeNull();
   });
 
   // Undone while its delete was going up, the server has deleted it, and recording that would keep it out for good
@@ -310,7 +312,7 @@ describe('deletes for the server to record', () => {
     const sent = reduce(undone, removedSpotChangeUploaded({...deletedSpotChange, isDelete: true}));
     expect(sent.deletionsToUpload.filter(deletion => deletion.type === 'spot')).toEqual([]);
     expect(sent.restoredDeletionsToUpload).toContainEqual({id: spotId, type: 'spot'});
-    expect(sent.expectedServerTimestamps.spots[spotId]).toBeNull();
+    expect(sent.expectedServerCopies.spots[spotId].modified_timestamp).toBeNull();
   });
 
   // The user's changes since, and what a sync brought in, stay. Only the Spot comes back.
@@ -449,12 +451,12 @@ describe('mergedDatasetFromServer', () => {
   const merge = (state, payload) => projectReducer({...getDatasetsState(), ...state}, mergedDatasetFromServer(payload));
 
   it('takes the merged Spots and the timestamp given, keeping the record and adding to it', () => {
-    const state = merge({expectedServerTimestamps: {spots: {[spotId]: 1}}},
+    const state = merge({expectedServerCopies: makeServerCopies({[spotId]: 1})},
       {changedSpots: [{serverSpot: {properties: {id: otherSpotId, modified_timestamp: 3}}, spotId: otherSpotId}],
         id: 12, modified_timestamp: 10, spotIds: [spotId, otherSpotId, 7]});
     expect(state.datasets[12]).toEqual({id: 12, modified_timestamp: 10, name: 'Dataset 1',
       spotIds: [spotId, otherSpotId, 7]});
-    expect(state.expectedServerTimestamps.spots).toEqual({[spotId]: 1, [otherSpotId]: 3});
+    expect(getRecordedTimestamps(state)).toEqual({[spotId]: 1, [otherSpotId]: 3});
     expect(state.project.modified_timestamp).toBe(1);
   });
 
@@ -470,16 +472,16 @@ describe('mergedDatasetFromServer', () => {
 describe('recordedNewSpots', () => {
   it('records each Spot as one the server doesn\'t have, changing no timestamp', () => {
     const state = projectReducer(getDatasetsState(), recordedNewSpots([String(spotId)]));
-    expect(state.expectedServerTimestamps.spots).toEqual({[spotId]: null});
+    expect(getRecordedTimestamps(state)).toEqual({[spotId]: null});
     expect(state.datasets[12].modified_timestamp).toBe(1);
     expect(state.project.modified_timestamp).toBe(1);
   });
 
   // Deleted here and added back by the package, it still has the server's copy to go by
   it('keeps the record a Spot already has', () => {
-    const state = projectReducer({...getDatasetsState(), expectedServerTimestamps: {spots: {[spotId]: 5}}},
+    const state = projectReducer({...getDatasetsState(), expectedServerCopies: makeServerCopies({[spotId]: 5})},
       recordedNewSpots([String(spotId)]));
-    expect(state.expectedServerTimestamps.spots).toEqual({[spotId]: 5});
+    expect(getRecordedTimestamps(state)).toEqual({[spotId]: 5});
   });
 });
 

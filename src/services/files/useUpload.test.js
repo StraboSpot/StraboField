@@ -7,6 +7,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import {mergeProject, PROJECT_PART} from './projectMerge.helpers';
 import {selectConflictedSpots, selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import useUpload, {isManualSyncRunning} from './useUpload';
+import {getRecordedCopies, getRecordedTimestamps, makeServerCopies} from '../../../jest/serverCopies';
 import connectionsReducer, {
   openedProjectFromDevice,
   setAutoSyncing,
@@ -206,7 +207,7 @@ it('records a Spot changed here and on the server as a conflict for the user to 
   expect(store.getState().spot.spots[1].properties.modified_timestamp).toBe(5);  // Still this device's copy
   expect(uploadedIds).toContain(12);
   expect(mockServer.updateProjectDatasetsSpots).not.toHaveBeenCalled();
-  expect(store.getState().project.expectedServerTimestamps.spots).toEqual({});  // No record, so judged by the base
+  expect(getRecordedTimestamps(store.getState().project)).toEqual({});  // No record, so judged by the base
 });
 
 // For the sync's summary: a merge that found only a Spot in conflict took nothing from the server
@@ -321,7 +322,7 @@ describe('a dataset changed here and on the server', () => {
   it('records what the server has of a Spot changed here with no record yet, until it is sent', async () => {
     mockServer.updateDataset.mockResolvedValue({modified_on_server: false});  // So the Spot stays unsent
     const {store} = await checkMerge();
-    expect(store.getState().project.expectedServerTimestamps.spots).toEqual({1: 1});
+    expect(getRecordedTimestamps(store.getState().project)).toEqual({1: 1});
   });
 
   // Nothing records which side renamed it, so only the name is asked about, and the Spots merge as always
@@ -361,7 +362,7 @@ describe('a Spot changed here and on the server', () => {
     expect(store.getState().spot.spots[1]).toEqual(getSentSpot());
     expect(mergedReceivedIds).toEqual(['12']);
     expect(mergedSpotNames).toEqual(['Spot 1']);
-    expect(store.getState().project.baseSpots).toEqual({});
+    expect(getRecordedCopies(store.getState().project)).toEqual({});
     expect(getPendingIds(store)).toEqual([]);
   });
 
@@ -387,7 +388,7 @@ describe('a Spot changed here and on the server', () => {
     expect(mockServer.updateDataset).not.toHaveBeenCalled();
     expect(mockServer.updateProjectDatasetsSpots).not.toHaveBeenCalled();
     expect(getPendingIds(store)).toEqual(['12']);
-    expect(store.getState().project.expectedServerTimestamps.spots).toEqual({1: 9});
+    expect(getRecordedTimestamps(store.getState().project)).toEqual({1: 9});
   });
 
   // Spot 2, mapped on image 101, was deleted with it, as the app asks
@@ -417,7 +418,7 @@ describe('a Spot changed here and on the server', () => {
     expect(mockServer.updateProjectDatasetsSpots).not.toHaveBeenCalled();
     expect(mergedSpotNames).toEqual([]);
     expect(store.getState().spot.spots[1].properties.modified_timestamp).toBe(9);
-    expect(store.getState().project.expectedServerTimestamps.spots).toEqual({});
+    expect(getRecordedTimestamps(store.getState().project)).toEqual({});
   });
 
   it('waits for the user, unchanged, when both changed the same feature', async () => {
@@ -426,7 +427,8 @@ describe('a Spot changed here and on the server', () => {
     expect(store.getState().connections.conflictedSpots).toEqual([{datasetId: 12, serverSpot: serverSpot, spotId: 1}]);
     expect(store.getState().spot.spots[1].properties.notes).toBeUndefined();
     expect(mockServer.updateProjectDatasetsSpots).not.toHaveBeenCalled();
-    expect(store.getState().project.baseSpots[1]).toEqual(makeSpot(1));  // Still what a later choice goes by
+    // Still what a later choice goes by
+    expect(store.getState().project.expectedServerCopies.spots[1].spot).toEqual(makeSpot(1));
   });
 
   // The next sync merges against what the server was last merged from, not the first copy
@@ -767,7 +769,7 @@ describe('a dataset opened from the device and not yet checked', () => {
   // nothing of its Spots.
   describe('with Spots the save records as changed here', () => {
     const checkOpenedWithRecord = () => checkOpened(openedStore => openedStore.dispatch(
-      addedProjectStateFromDevice({expectedServerTimestamps: {spots: {1: 3}}})));
+      addedProjectStateFromDevice({expectedServerCopies: makeServerCopies({1: 3})})));
 
     it('is a Spot conflict when the server changed the Spot too', async () => {
       const {store} = await checkOpenedWithRecord();  // The server has Spot 1 at 9
@@ -1226,9 +1228,9 @@ describe('sending Spots', () => {
         store.dispatch(editedSpotProperties({field: 'notes', spotId: 1, value: value}));
       });
       await edit('Edited');
-      expect(Object.keys(store.getState().project.expectedServerTimestamps.spots)).toEqual(['1']);
+      expect(Object.keys(store.getState().project.expectedServerCopies.spots)).toEqual(['1']);
       await uploadDataset12(getHook);
-      expect(store.getState().project.expectedServerTimestamps.spots).toEqual({});
+      expect(getRecordedTimestamps(store.getState().project)).toEqual({});
 
       await edit('Edited again');
       const nowSpy = jest.spyOn(Date, 'now');
@@ -1239,7 +1241,7 @@ describe('sending Spots', () => {
       });
       await uploadDataset12(getHook);
       nowSpy.mockRestore();
-      expect(Object.keys(store.getState().project.expectedServerTimestamps.spots)).toEqual(['1']);
+      expect(Object.keys(store.getState().project.expectedServerCopies.spots)).toEqual(['1']);
     });
 
   // The server takes the project sent with them over its own, so a part in conflict sent with this device's value would

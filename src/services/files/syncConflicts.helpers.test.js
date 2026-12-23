@@ -5,6 +5,7 @@ import {
   mergeDatasetSpots,
   selectPendingUploadDatasetIds,
 } from './syncConflicts.helpers';
+import {makeServerCopies} from '../../../jest/serverCopies';
 
 // Project 1 synced at 5 with dataset 12 at 4, holding Spot 1, unless a test says otherwise
 const makeState = ({
@@ -19,7 +20,7 @@ const makeState = ({
 } = {}) => ({
   connections: {conflictedDatasetNames: [], conflictedDatasetIds, conflictedSpots, lastSyncedDatasetTimestamps, lastSyncedProjectTimestamp,
     uncheckedDatasetTimestamps},
-  project: {datasets, deletedDatasetsToUpload, deletedSpotsToUpload: [], expectedServerTimestamps: {spots: {}},
+  project: {datasets, deletedDatasetsToUpload, deletedSpotsToUpload: [], expectedServerCopies: makeServerCopies({}),
     movedSpotsToUpload: [], project: {id: 1, modified_timestamp: 9}, readOnlyDatasetsIds},
   spot: {spots: {1: {properties: {id: 1}}}},
 });
@@ -200,8 +201,8 @@ describe('merging a dataset changed on both sides', () => {
     return mergeDatasetSpots({
       base: base,
       deletedSpotIds: deletedSpotIds,
-      expectedTimestamps: Object.fromEntries(spotsGiven.filter(given => given.length > 3)
-        .map(([id, , , record]) => [id, record])),
+      expectedCopies: makeServerCopies(Object.fromEntries(spotsGiven.filter(given => given.length > 3)
+        .map(([id, , , record]) => [id, record]))).spots,
       localSpotIds: local.filter(([id]) => !movedSpots.some(move => move.spotId === id && move.datasetId !== 12))
         .map(([id]) => id),
       movedSpots: movedSpots,
@@ -251,7 +252,7 @@ describe('merging a dataset changed on both sides', () => {
   // Once the rest of its dataset uploaded, its timestamp no longer shows it changed here, but the user hasn't chosen
   it('leaves a Spot found in conflict before still in conflict, with the server\'s copy as it is now', () => {
     const {conflictSpotIds, spotIds, spotsToTake} = mergeDatasetSpots({
-      base: 300, deletedSpotIds: [], expectedTimestamps: {}, localSpotIds: [1], movedSpots: [],
+      base: 300, deletedSpotIds: [], expectedCopies: {}, localSpotIds: [1], movedSpots: [],
       serverSpots: [makeSpot(1, 320)], spots: {1: makeSpot(1, 200)}, unresolvedSpotIds: [1],
     });
     expect(conflictSpotIds).toEqual(['1']);

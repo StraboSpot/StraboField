@@ -50,7 +50,7 @@ export const classifyDatasetChange = ({serverTimestamp, base, isPendingLocalEdit
 // for an empty reply, which says nothing of which datasets the server has, so none counts as gone.
 export const compareDatasetsWithServer = (state, serverDatasets, {isDatasetListReceived, projectId}) => {
   const {connections, project: projectState, spot: {spots}} = state;
-  const {datasets: localDatasets, deletedDatasetsToUpload, deletedSpotsToUpload, expectedServerTimestamps,
+  const {datasets: localDatasets, deletedDatasetsToUpload, deletedSpotsToUpload, expectedServerCopies,
     movedSpotsToUpload} = projectState;
   const pendingIds = selectPendingUploadDatasetIds(state);
   const baseTimestamps = connections.lastSyncedDatasetTimestamps;
@@ -61,7 +61,7 @@ export const compareDatasetsWithServer = (state, serverDatasets, {isDatasetListR
   // conflict while the dataset's other Spots synced.
   const hasRecordedSpotChange = (dataset) => {
     const isOfDataset = change => isSameId(change.datasetId, dataset.id);
-    return (dataset.spotIds || []).some(spotId => spotId in expectedServerTimestamps.spots)
+    return (dataset.spotIds || []).some(spotId => spotId in expectedServerCopies.spots)
       || deletedSpotsToUpload.some(isOfDataset) || movedSpotsToUpload.some(isOfDataset);
   };
   const serverIds = new Set(serverDatasets.map(serverDataset => String(serverDataset.id)));
@@ -181,7 +181,7 @@ export const isSpotInConflict = (connections, spotId) => connections.conflictedS
 
 // Merges the server's copy of a dataset changed on both sides into this device's, Spot by Spot. A Spot changed on one
 // side only takes that side's copy; one changed on both is a conflict. Changed here means edited, made, deleted or
-// moved since the server last had it: what expectedTimestamps (the project's record) holds, or, for a Spot it has no
+// moved since the server last had it: what expectedCopies (the project's record) holds, or, for a Spot it has no
 // record of, edited since the dataset was last synced (base). No base at all, for a dataset with no sync to go by
 // (opened from the device), tells nothing of a Spot the record doesn't hold, so each such Spot that differs, or is on
 // one side only, is a conflict rather than either side winning. Gives the Spots to take from the server, the dataset's
@@ -191,7 +191,7 @@ export const isSpotInConflict = (connections, spotId) => connections.conflictedS
 // dataset's base, its timestamp no longer shows the Spot was changed here. isServerChangeTaken says whether the merge
 // took a Spot from the server or dropped one the server no longer has.
 export const mergeDatasetSpots = ({
-  base, deletedSpotIds, expectedTimestamps, localSpotIds, movedSpots, serverSpots, spots, unresolvedSpotIds = [],
+  base, deletedSpotIds, expectedCopies, localSpotIds, movedSpots, serverSpots, spots, unresolvedSpotIds = [],
 }) => {
   // Found in conflict before and not yet chosen between, so still in conflict, whatever its timestamps say now, unless
   // it has since gone from both sides, which leaves nothing to choose
@@ -208,11 +208,11 @@ export const mergeDatasetSpots = ({
     const serverSpot = serverSpotsById.get(spotId);
     const localSpot = spots[spotId];
     const isHere = localIds.has(spotId) && !!localSpot;
-    const hasRecord = spotId in expectedTimestamps;
+    const hasRecord = spotId in expectedCopies;
     const isDeleted = deletedIds.has(spotId);
     const isMoved = movedSpots.some(move => isSameId(move.spotId, spotId));
     const isEditedHere = isHere && (hasRecord
-      ? localSpot.properties.modified_timestamp !== expectedTimestamps[spotId]
+      ? localSpot.properties.modified_timestamp !== expectedCopies[spotId].modified_timestamp
       : localSpot.properties.modified_timestamp > base);
     if (unresolvedIds.has(spotId) && (localSpot || serverSpot)) {
       if (localIds.has(spotId)) keptIds.add(spotId);
@@ -236,7 +236,7 @@ export const mergeDatasetSpots = ({
       }
       return;
     }
-    const expectedTimestamp = expectedTimestamps[spotId];
+    const expectedTimestamp = expectedCopies[spotId]?.modified_timestamp;
     // A Spot in conflict stays as it is here until the user chooses
     if (localIds.has(spotId)) keptIds.add(spotId);
     if (!isServerAsExpected({base, expectedTimestamp, hasRecord, isDeleted, isMoved, localSpot, serverSpot, spotId})) {

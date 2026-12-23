@@ -6,6 +6,7 @@ import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
 import SyncConflictChoices from './SyncConflictChoices';
+import {makeServerCopies} from '../../../../jest/serverCopies';
 import {selectConflictCount} from '../../../services/files/syncConflicts.helpers';
 import {MISSING_PROJECT_STATUS} from '../../connections/connections.constants';
 import connectionsReducer from '../../connections/connections.slice';
@@ -457,8 +458,7 @@ describe('a Spot with several features in conflict', () => {
     conflictedDatasetIds: [],
     conflictedSpots: [conflict],
     projectState: {
-      baseSpots: {5: makeSpot5(1, {name: 'Before', notes: 'Brown'})},
-      expectedServerTimestamps: {spots: {5: 1}},
+      expectedServerCopies: makeServerCopies({5: 1}, {5: makeSpot5(1, {name: 'Before', notes: 'Brown'})}),
     },
     spots: {5: makeSpot5(7, device)},
   });
@@ -497,8 +497,7 @@ describe('a Spot with several features in conflict', () => {
       conflictedSpots: [{...conflict,
         serverSpot: makeSpot5(9, {orientation_data: [{...bedding, strike: 11}, {...joint, strike: 21}]})}],
       projectState: {
-        baseSpots: {5: makeSpot5(1, {orientation_data: [bedding, joint]})},
-        expectedServerTimestamps: {spots: {5: 1}},
+        expectedServerCopies: makeServerCopies({5: 1}, {5: makeSpot5(1, {orientation_data: [bedding, joint]})}),
       },
       spots: {5: makeSpot5(7, {})},
     });

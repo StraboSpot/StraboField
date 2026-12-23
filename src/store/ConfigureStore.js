@@ -184,11 +184,22 @@ export const projectMigrations = {
   // The upload now asks the server which image files are older, so the list of redrawn images is no longer kept
   2: ({changedImageIds, ...state}) => state,
   3: dropWebSaveFromBeforeSync,
+  // What the server is expected to have of a Spot changed here was kept in two lists, its timestamp and its copy. A copy
+  // other than the one the timestamp is of isn't the server's, so it isn't kept.
+  4: ({baseSpots, expectedServerTimestamps, ...state}) => {
+    if (!expectedServerTimestamps) return state;
+    const spots = Object.entries(expectedServerTimestamps.spots || {}).map(([spotId, timestamp]) => {
+      const spot = baseSpots?.[spotId];
+      const isServerCopy = !!spot && spot.properties?.modified_timestamp === timestamp;
+      return [spotId, {modified_timestamp: timestamp, ...(isServerCopy && {spot: spot})}];
+    });
+    return {...state, expectedServerCopies: {spots: Object.fromEntries(spots)}};
+  },
 };
 
 const projectConfig = {
   key: 'project',
-  version: 3,
+  version: 4,
   storage: AsyncStorage,
   blacklist: ['isImageTransferring'],
   migrate: createMigrate(projectMigrations, {debug: false}),

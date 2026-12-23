@@ -34,7 +34,7 @@ import {
   normalizeProject,
   removedDatasetDeleteUploaded,
   removedDeletionsUploaded,
-  removedExpectedServerSpotTimestamps,
+  removedExpectedServerSpots,
   removedSampleSpotIdsToUpload,
   removedSpotChangeUploaded,
   setIsImageTransferring,
@@ -170,7 +170,7 @@ const useUpload = () => {
       base: connections.lastSyncedDatasetTimestamps[id],
       deletedSpotIds: projectState.deletedSpotsToUpload.filter(deleted => isSameId(deleted.datasetId, id))
         .map(deleted => deleted.spotId),
-      expectedTimestamps: projectState.expectedServerTimestamps.spots,
+      expectedCopies: projectState.expectedServerCopies.spots,
       localSpotIds: localDataset.spotIds || [],
       movedSpots: projectState.movedSpotsToUpload,
       serverSpots: serverSpots,
@@ -199,7 +199,7 @@ const useUpload = () => {
       serverName: nameMerge.isConflict ? serverDataset.name : undefined,
     }));
     dispatch(addedSpotsFromServer([...spotsToTake, ...serverCopies, ...mergedSpots]));
-    dispatch(removedExpectedServerSpotTimestamps(serverCopies.map(spot => spot.properties.id)));
+    dispatch(removedExpectedServerSpots(serverCopies.map(spot => spot.properties.id)));
     dispatch(mergedDatasetFromServer({
       changedSpots: changedSpotIds.map(spotId => ({serverSpot: getServerSpot(spotId), spotId: spotId})),
       id: localDataset.id,
@@ -329,10 +329,10 @@ const useUpload = () => {
       const idsSet = new Set(dataset.spotIds.map(String));
       // Only the Spots changed since the server last had them, or all of a dataset it doesn't have (isSendingAllSpots).
       // The samples not on strabospot.org yet (sampleSpotIds) go too, as after opening a save they can look unchanged.
-      const {connections, project: {expectedServerTimestamps}} = store.getState();
+      const {connections, project: {expectedServerCopies}} = store.getState();
       const base = getDatasetBase(connections, dataset.id);
       const isChanged = spot => isSendingAllSpots || base == null
-        || spot.properties.id in expectedServerTimestamps.spots || spot.properties.modified_timestamp > base
+        || spot.properties.id in expectedServerCopies.spots || spot.properties.modified_timestamp > base
         || sampleSpotIds.has(String(spot.properties.id));
       datasetSpots = Object.values(store.getState().spot.spots).filter(spot => idsSet.has(String(spot.properties.id)) && isChanged(spot)
         && !isSpotChangeHeld(spot.properties.id));
@@ -359,7 +359,7 @@ const useUpload = () => {
             === spot.properties.modified_timestamp)
           .map(spot => spot.properties.id);
         dispatch(removedSampleSpotIdsToUpload(uploadedSpotIds));
-        dispatch(removedExpectedServerSpotTimestamps(uploadedSpotIds));
+        dispatch(removedExpectedServerSpots(uploadedSpotIds));
         dispatch(setSpotsUploadedTimestamp(Date.now()));
       }
       const isDeleteSent = await uploadDeletesFrom(dataset, projectId);

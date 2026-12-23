@@ -90,15 +90,13 @@ export const getDifferencesInConflict = (fieldDifferences, conflicts) => fieldDi
 
 // The merge (mergeSpot) of a Spot found changed on both sides, given as connections.conflictedSpots holds it
 // ({datasetId, serverSpot, spotId}), or null when it can only be kept whole: deleted on one side, moved here, or with
-// no base to tell which side changed what. The base has to be the very copy the project's record says the server had,
-// or something changed here could pass for unchanged and be lost. Only Spots in a dataset count as mapped on an image,
-// as one deleted, here or on the server, leaves its copy behind until the sync is done with it. otherSpots count too:
-// Spots not in a dataset here that can still be, such as the server's copies of those in conflict.
+// no copy of what the server had (the base) to tell which side changed what. Only Spots in a dataset count as mapped on
+// an image, as one deleted, here or on the server, leaves its copy behind until the sync is done with it. otherSpots
+// count too: Spots not in a dataset here that can still be, such as the server's copies of those in conflict.
 export const getSpotMerge = ({project, spot: {spots}}, {datasetId, serverSpot, spotId}, {getSide, otherSpots}) => {
-  const base = project.baseSpots[spotId];
+  const base = project.expectedServerCopies.spots[spotId]?.spot;
   const device = spots[spotId];
   if (!base || !device || !serverSpot) return null;
-  if (base.properties.modified_timestamp !== project.expectedServerTimestamps.spots[spotId]) return null;
   if (project.movedSpotsToUpload.some(move => isSameId(move.spotId, spotId))) return null;
   if (!isSpotIdInDataset(project.datasets[datasetId], spotId)) return null;
   // Gathered only once an image was deleted, as that takes every Spot in the project

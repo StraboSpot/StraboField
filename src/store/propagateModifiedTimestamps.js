@@ -28,25 +28,31 @@ const getChangedKeys = (before = {}, after = {}) => {
   return [...keys].filter(key => before[key] !== after[key]);
 };
 
-// For each Spot changed here for the first time since the server last had it, the modified_timestamp it had before
-// (expectedServerTimestamps in the project slice), or null for a new Spot. A later change keeps the first one, as that
-// is still what the server has.
-const getSpotRecords = (state, nextState, spotIds) => Object.fromEntries(spotIds
-  .filter(spotId => !(spotId in nextState.project.expectedServerTimestamps.spots))
-  .map(spotId => [spotId, state.spot?.spots[spotId]?.properties.modified_timestamp ?? null]));
-
-// For each Spot just recorded, its copy from before the change (baseSpots in the project slice), which a merge tells who
-// changed what by. Only one known to be the server's copy is kept, or a change made here before and never sent would
-// pass for the server's: its dataset has been synced since it last changed, and it isn't waiting in conflict. A Spot
-// deleted here has no copy to merge.
-const getBaseSpots = (state, nextState, records) => {
+// The Spots among those given whose copy from before the change is known to be the server's: the dataset has been synced
+// since the Spot last changed, and it isn't waiting in conflict. Any other could hold a change made here before and
+// never sent, which would pass for the server's. A Spot deleted here has no copy to merge.
+const getSpotIdsAsOnServer = (state, nextState, spotIds) => {
   const connections = {conflictedSpots: [], lastSyncedDatasetTimestamps: {}, ...state.connections};
-  const spotIds = new Set(Object.keys(records).filter(spotId => records[spotId] !== null
-    && nextState.spot?.spots[spotId] && !isSpotInConflict(connections, spotId)));
-  if (!spotIds.size) return {};
-  return Object.fromEntries(Object.values(state.project.datasets).flatMap(dataset => (dataset.spotIds || [])
-    .filter(spotId => spotIds.has(String(spotId)) && records[spotId] <= connections.lastSyncedDatasetTimestamps[dataset.id])
-    .map(spotId => [spotId, state.spot.spots[spotId]])));
+  const candidateIds = new Set(spotIds.filter(spotId => state.spot?.spots[spotId] && nextState.spot?.spots[spotId]
+    && !isSpotInConflict(connections, spotId)));
+  if (!candidateIds.size) return candidateIds;
+  return new Set(Object.values(state.project.datasets).flatMap(dataset => (dataset.spotIds || []).map(String)
+    .filter(spotId => candidateIds.has(spotId)
+      && state.spot.spots[spotId].properties.modified_timestamp <= connections.lastSyncedDatasetTimestamps[dataset.id])));
+};
+
+// For each Spot changed here for the first time since the server last had it, what the server is expected to have of it
+// (expectedServerCopies in the project slice): the modified_timestamp it had before, or null for a new Spot, and its
+// copy from then, when that is known to be the server's. A later change keeps the first one, as that is still what the
+// server has.
+const getSpotRecords = (state, nextState, changedSpotIds) => {
+  const spotIds = changedSpotIds.filter(spotId => !(spotId in nextState.project.expectedServerCopies.spots));
+  const spotIdsAsOnServer = getSpotIdsAsOnServer(state, nextState, spotIds);
+  return Object.fromEntries(spotIds.map((spotId) => {
+    const spot = state.spot?.spots[spotId];
+    const record = {modified_timestamp: spot?.properties.modified_timestamp ?? null};
+    return [spotId, spotIdsAsOnServer.has(spotId) ? {...record, spot: spot} : record];
+  }));
 };
 
 // Applied by the project slice's own reducer, in the same dispatch, so the project slice is saved with the change
@@ -54,7 +60,6 @@ const getBaseSpots = (state, nextState, records) => {
 const applyToProject = (reducer, state, nextState, {datasetIds = [], records = {}, timestamp}) => (
   isEmpty(records) && !timestamp ? nextState
     : reducer(nextState, propagatedChanges({
-      baseSpots: getBaseSpots(state, nextState, records),
       datasetIds: datasetIds,
       records: records,
       timestamp: timestamp,

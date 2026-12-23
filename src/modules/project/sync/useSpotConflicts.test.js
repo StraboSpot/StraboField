@@ -5,6 +5,7 @@ import {Provider} from 'react-redux';
 import ReactTestRenderer from 'react-test-renderer';
 
 import useSpotConflicts from './useSpotConflicts';
+import {makeServerCopies} from '../../../../jest/serverCopies';
 import propagateModifiedTimestamps from '../../../store/propagateModifiedTimestamps';
 import connectionsReducer, {updatedImageFileVersions} from '../../connections/connections.slice';
 import spotReducer, {addedSpotsFromServer} from '../../spots/spots.slice';
@@ -36,7 +37,7 @@ const renderHook = () => {
         ...projectReducer(undefined, {type: 'init'}),
         datasets: {12: {id: 12, modified_timestamp: 5, name: 'Dataset', spotIds: [3, 1, 4]}},
         deletedSpotsToUpload: [{datasetId: 12, spotId: 2}],
-        expectedServerTimestamps: {spots: {1: 1, 2: 1, 3: 1}},
+        expectedServerCopies: makeServerCopies({1: 1, 2: 1, 3: 1}),
         project: {id: 1, modified_timestamp: 5},
       },
       spot: {
@@ -69,7 +70,7 @@ describe('keeping this device\'s copy', () => {
   it('records the Spot as changed since the server\'s copy and stamps it now', () => {
     const {keepDeviceSpots} = renderHook();
     choose(keepDeviceSpots, [CONFLICTS.editedBoth]);
-    expect(getState().project.expectedServerTimestamps.spots[1]).toBe(9);
+    expect(getState().project.expectedServerCopies.spots[1].modified_timestamp).toBe(9);
     expect(getState().spot.spots[1].properties.notes).toBe('Here');
     expect(getState().spot.spots[1].properties.modified_timestamp).toBeGreaterThan(9);
     expect(getState().project.datasets[12].modified_timestamp).toBeGreaterThan(5);
@@ -80,7 +81,7 @@ describe('keeping this device\'s copy', () => {
   it('keeps a Spot deleted here deleted, with its delete still to go up', () => {
     const {keepDeviceSpots} = renderHook();
     choose(keepDeviceSpots, [CONFLICTS.deletedHere]);
-    expect(getState().project.expectedServerTimestamps.spots[2]).toBe(9);
+    expect(getState().project.expectedServerCopies.spots[2].modified_timestamp).toBe(9);
     expect(getState().project.deletedSpotsToUpload).toEqual([{datasetId: 12, spotId: 2}]);
     expect(getState().project.datasets[12].modified_timestamp).toBeGreaterThan(5);
   });
@@ -88,7 +89,7 @@ describe('keeping this device\'s copy', () => {
   it('records a Spot deleted on the server as new to it, to go up again', () => {
     const {keepDeviceSpots} = renderHook();
     choose(keepDeviceSpots, [CONFLICTS.deletedThere]);
-    expect(getState().project.expectedServerTimestamps.spots[3]).toBeNull();
+    expect(getState().project.expectedServerCopies.spots[3].modified_timestamp).toBeNull();
     expect(getState().project.datasets[12].spotIds).toEqual([3, 1, 4]);
   });
 });
@@ -99,7 +100,7 @@ describe('keeping the server\'s copy', () => {
     choose(keepServerSpots, [CONFLICTS.editedBoth]);
     expect(getState().spot.spots[1]).toEqual(CONFLICTS.editedBoth.serverSpot);
     expect(getState().project.datasets[12].spotIds).toEqual([3, 1, 4]);
-    expect(getState().project.expectedServerTimestamps.spots[1]).toBeUndefined();
+    expect(getState().project.expectedServerCopies.spots[1]).toBeUndefined();
   });
 
   it('puts back a Spot deleted here, and drops its delete', () => {
@@ -114,7 +115,7 @@ describe('keeping the server\'s copy', () => {
     const {keepServerSpots} = renderHook();
     choose(keepServerSpots, [CONFLICTS.deletedThere]);
     expect(getState().project.datasets[12].spotIds).toEqual([1, 4]);
-    expect(getState().project.expectedServerTimestamps.spots[3]).toBeUndefined();
+    expect(getState().project.expectedServerCopies.spots[3]).toBeUndefined();
   });
 
   it('chooses for several Spots at once', () => {
@@ -197,7 +198,7 @@ describe('a Spot that can be merged', () => {
     expect(notes).toBe('Here');
     expect(images).toEqual([{id: 50, title: 'There'}, {id: 53, modified_timestamp: 200}, {id: 51}, {id: 52}]);
     expect(connections.imageFileVersions).toMatchObject({50: 0, 53: 100});
-    expect(project.expectedServerTimestamps.spots[1]).toBe(9);
+    expect(project.expectedServerCopies.spots[1].modified_timestamp).toBe(9);
     expect(connections.conflictedSpots.map(({spotId}) => spotId)).toEqual([2, 3]);
   });
 
@@ -211,8 +212,8 @@ describe('a Spot that can be merged', () => {
     expect(images).toEqual([{id: 50, title: value}, {id: 53, modified_timestamp: 200}, {id: 51}, {id: 52}]);
     // Still to go up, over the server's copy
     expect(modified_timestamp).toBeGreaterThan(9);
-    expect(project.expectedServerTimestamps.spots[1]).toBe(9);
-    expect(project.baseSpots[1]).toEqual(serverSpot);
+    expect(project.expectedServerCopies.spots[1].modified_timestamp).toBe(9);
+    expect(project.expectedServerCopies.spots[1].spot).toEqual(serverSpot);
     expect(project.datasets[12].modified_timestamp).toBeGreaterThan(5);
     expect(connections.conflictedSpots.map(({spotId}) => spotId)).toEqual([2, 3]);
     // Redrawn only on the server, so its file here is left behind the server's, neither sent nor thrown away
