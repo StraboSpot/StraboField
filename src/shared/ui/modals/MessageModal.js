@@ -6,6 +6,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import ModalWrapper from './ModalWrapper';
 import overlayStyles from './overlay.styles';
 import {closedMessageModal} from '../../../modules/home/home.slice';
+import {MODAL_WIDTH_NARROW} from '../../styles.constants';
 
 // Reports the outcome of an action, success or failure alike, for hooks and services that can't render a modal
 // themselves. Title and message both come from the slice, so callers own the wording. Kept separate from
@@ -30,7 +31,7 @@ const MessageModal = () => {
       isContentSized
       isVisible={isVisible}
       onActionPressed={closeModal}
-      overlayStyleOverride={{maxHeight: 300, paddingHorizontal: 0}}
+      overlayStyleOverride={{maxHeight: 300, paddingHorizontal: 0, width: MODAL_WIDTH_NARROW}}
       showCancelButton={false}
       showCloseButton
     >

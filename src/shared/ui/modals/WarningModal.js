@@ -5,6 +5,7 @@ import {useSelector} from 'react-redux';
 
 import ModalWrapper from './ModalWrapper';
 import overlayStyles from './overlay.styles';
+import {MODAL_WIDTH_NARROW} from '../../styles.constants';
 
 const WarningModal = ({
                         cancelTitle,
@@ -36,7 +37,7 @@ const WarningModal = ({
       isVisible={isVisible}
       onActionPressed={onConfirmPress}
       onCancelPress={onCancelPress}
-      overlayStyleOverride={{height: 'auto'}}
+      overlayStyleOverride={{height: 'auto', width: MODAL_WIDTH_NARROW}}
       showActionButton={showConfirmButton}
       showCancelButton={showCancelButton}
       showCloseButton={showCloseButton}

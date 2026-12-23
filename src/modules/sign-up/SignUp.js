@@ -260,6 +260,7 @@ const SignUp = ({navigation}) => {
           headerTitle={statusDialogTitle}
           isVisible={statusDialog}
           onActionPressed={() => setStatusDialog(false)}
+          overlayStyleOverride={{width: themes.MODAL_WIDTH_NARROW}}
           showCancelButton={false}
         >
           <ScrollView style={{maxHeight: 200}}>

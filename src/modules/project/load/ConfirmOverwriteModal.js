@@ -4,6 +4,7 @@ import {Text, View} from 'react-native';
 import {useDispatch, useSelector} from 'react-redux';
 
 import commonStyles from '../../../shared/common.styles';
+import {MODAL_WIDTH_NARROW} from '../../../shared/styles.constants';
 import ActionButton from '../../../shared/ui/buttons/ActionButton';
 import OutlineButton from '../../../shared/ui/buttons/OutlineButton';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
@@ -50,7 +51,7 @@ const ConfirmOverwriteModal = ({
       closeModal={closeModal}
       headerTitle={headerTitle()}
       isVisible={isVisible}
-      overlayStyleOverride={{height: 'auto'}}
+      overlayStyleOverride={{height: 'auto', width: MODAL_WIDTH_NARROW}}
       showActionButton={false}
       showCancelButton={false}
       showCloseButton

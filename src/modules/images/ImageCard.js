@@ -11,7 +11,7 @@ import useImageThumbnails from './useImageThumbnails';
 import RockdLogo from '../../assets/images/logos/rockd-icon-256.png';
 import useDevice from '../../services/device/useDevice';
 import {isEmpty} from '../../shared/helpers';
-import {PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE} from '../../shared/styles.constants';
+import {MODAL_WIDTH_NARROW, PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE} from '../../shared/styles.constants';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import SwitchWrapper from '../../shared/ui/SwitchWrapper';
 import TextInput from '../../shared/ui/TextInput';
@@ -249,7 +249,7 @@ const ImageCard = ({
         isVisible={isMissingImageModalVisible}
         onActionPressed={deleteMissingImage}
         onCancelPress={() => setIsMissingImageModalVisible(false)}
-        overlayStyleOverride={{height: 'auto'}}
+        overlayStyleOverride={{height: 'auto', width: MODAL_WIDTH_NARROW}}
         showActionButton={true}
         showCancelButton
         showDeleteButton={false}

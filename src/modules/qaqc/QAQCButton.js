@@ -9,6 +9,7 @@ import {selectConflictCount} from '../../services/files/syncConflicts.helpers';
 import useDownload from '../../services/files/useDownload';
 import useSync from '../../services/network/useSync';
 import {toError} from '../../shared/helpers';
+import {MODAL_WIDTH_NARROW} from '../../shared/styles.constants';
 import ActionButton from '../../shared/ui/buttons/ActionButton';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import {store} from '../../store/ConfigureStore';
@@ -93,7 +94,7 @@ const QAQCButton = ({dataset}) => {
           isVisible={isQAQCModalVisible}
           onActionPressed={handleSyncAndRunPressed}
           onCancelPress={() => setIsQAQCModalVisible(false)}
-          overlayStyleOverride={{height: 'auto'}}
+          overlayStyleOverride={{height: 'auto', width: MODAL_WIDTH_NARROW}}
         >
           <Text style={{textAlign: 'center'}}>{'The project is synced first, so QAQC checks the latest changes.'}</Text>
         </ModalWrapper>

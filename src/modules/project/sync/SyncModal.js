@@ -13,7 +13,7 @@ import {selectConflictedSpots, selectIsProjectMissingOnServer} from '../../../se
 import useSync from '../../../services/network/useSync';
 import commonStyles from '../../../shared/common.styles';
 import {isEmpty, pluralize, toError} from '../../../shared/helpers';
-import {SMALL_TEXT_SIZE, WARNING_COLOR} from '../../../shared/styles.constants';
+import {MODAL_WIDTH_NARROW, MODAL_WIDTH_WIDE, SMALL_TEXT_SIZE, WARNING_COLOR} from '../../../shared/styles.constants';
 import alert from '../../../shared/ui/alert';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import overlayStyles from '../../../shared/ui/modals/overlay.styles';
@@ -330,7 +330,7 @@ const SyncModal = ({
       isVisible={isVisible}
       onActionPressed={handleActionPressed}
       onCancelPress={handleClosePress}
-      overlayStyleOverride={{height: 'auto'}}
+      overlayStyleOverride={{height: 'auto', width: syncState === 'conflicts' ? MODAL_WIDTH_WIDE : MODAL_WIDTH_NARROW}}
       showActionButton={syncState === 'not started' || isEnded || isSyncResumable}
       showCancelButton={syncState === 'not started' || syncState === 'conflicts' || isAfterSyncActionShown}
       showCloseButton

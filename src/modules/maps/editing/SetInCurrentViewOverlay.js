@@ -1,6 +1,7 @@
 import React from 'react';
 import {View} from 'react-native';
 
+import {MODAL_MIN_WIDTH} from '../../../shared/styles.constants';
 import ClearButton from '../../../shared/ui/buttons/ClearButton';
 import IconButton from '../../../shared/ui/buttons/IconButton';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
@@ -34,6 +35,7 @@ const SetInCurrentViewOverlay = ({
       closeModal={() => setShowSetInCurrentViewModal(false)}
       headerTitle={'Set Geometry Type'}
       isVisible={showSetInCurrentViewModal}
+      overlayStyleOverride={{width: MODAL_MIN_WIDTH}}
       showActionButton={false}
       showCancelButton={false}
       showCloseButton

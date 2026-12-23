@@ -7,7 +7,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import commonStyles from '../../../shared/common.styles';
 import {isEmpty, toTitleCase} from '../../../shared/helpers';
 import * as themes from '../../../shared/styles.constants';
-import {SMALL_SCREEN} from '../../../shared/styles.constants';
+import {MODAL_MIN_WIDTH, SMALL_SCREEN} from '../../../shared/styles.constants';
 import FlatListItemSeparator from '../../../shared/ui/FlatListItemSeparator';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import overlayStyles from '../../../shared/ui/modals/overlay.styles';
@@ -134,7 +134,7 @@ const MapSymbolsMenu = ({onTouchOutside, visible}) => {
       headerTitle={'Map Symbols'}
       isVisible={visible}
       onBackdropPress={onTouchOutside}
-      overlayStyleOverride={{...overlayStyles.overlayMapMenuPosition, height: 'auto'}}
+      overlayStyleOverride={{...overlayStyles.overlayMapMenuPosition, height: 'auto', width: MODAL_MIN_WIDTH}}
       showActionButton={false}
       showCancelButton={false}
       showCloseButton={SMALL_SCREEN}
@@ -145,7 +145,7 @@ const MapSymbolsMenu = ({onTouchOutside, visible}) => {
             {!isEmpty(mapSymbols) && (
               <>
                 <ListItem.Accordion
-                  containerStyle={commonStyles.listItem}
+                  containerStyle={commonStyles.listItemFormField}
                   content={
                     <ListItem.Content>
                       <ListItem.Title style={commonStyles.listItemTitle}>Feature Types</ListItem.Title>
@@ -167,7 +167,7 @@ const MapSymbolsMenu = ({onTouchOutside, visible}) => {
             )}
 
             <ListItem.Accordion
-              containerStyle={commonStyles.listItem}
+              containerStyle={commonStyles.listItemFormField}
               content={
                 <ListItem.Content>
                   <ListItem.Title style={commonStyles.listItemTitle}>Geometry Types</ListItem.Title>

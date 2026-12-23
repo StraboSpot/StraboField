@@ -26,7 +26,7 @@ const MicroProjectsStatusOverlay = ({
       headerTitle={'Downloading StraboMicro Project'}
       isVisible={showLoadingBar || isError || showComplete}
       onActionPressed={closeStatusOverlay}
-      overlayStyleOverride={{height: 'auto'}}
+      overlayStyleOverride={{height: 'auto', width: themes.MODAL_WIDTH_NARROW}}
       scrollEnabled={false}
       showCancelButton={false}
     >

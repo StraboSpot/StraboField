@@ -5,7 +5,7 @@ import {ListItem} from '@rn-vui/base';
 import {useSelector} from 'react-redux';
 
 import commonStyles from '../../../shared/common.styles';
-import {SMALL_SCREEN} from '../../../shared/styles.constants';
+import {MODAL_MIN_WIDTH, SMALL_SCREEN} from '../../../shared/styles.constants';
 import FlatListItemSeparator from '../../../shared/ui/FlatListItemSeparator';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import overlayStyles from '../../../shared/ui/modals/overlay.styles';
@@ -104,7 +104,7 @@ const MapActionsMenu = ({
       headerTitle={'Map Actions'}
       isVisible={visible}
       onBackdropPress={onTouchOutside}
-      overlayStyleOverride={{...overlayStyles.overlayMapMenuPosition, height: 'auto'}}
+      overlayStyleOverride={{...overlayStyles.overlayMapMenuPosition, height: 'auto', width: MODAL_MIN_WIDTH}}
       showActionButton={false}
       showCancelButton={false}
       showCloseButton={SMALL_SCREEN}

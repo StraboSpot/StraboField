@@ -55,7 +55,7 @@ const mapLayersMenuStyles = StyleSheet.create({
   menu: {
     ...overlayStyles.overlayMapMenuPosition,
     height: '80%',
-    width: 350,
+    width: themes.MODAL_WIDTH_NARROW,
   },
   opacityRow: {
     alignItems: 'center',

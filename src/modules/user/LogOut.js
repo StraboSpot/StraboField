@@ -6,6 +6,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import {logout} from './userProfile.slice';
 import commonStyles from '../../shared/common.styles';
 import {isEmpty} from '../../shared/helpers';
+import {MODAL_WIDTH_NARROW} from '../../shared/styles.constants';
 import ActionButton from '../../shared/ui/buttons/ActionButton';
 import DeleteButton from '../../shared/ui/buttons/DeleteButton';
 import OutlineButton from '../../shared/ui/buttons/OutlineButton';
@@ -78,7 +79,7 @@ const LogOut = () => {
       <ModalWrapper
         closeModal={() => setIsLogoutModalVisible(false)}
         headerTitle={'Log Out?'}
-        overlayStyleOverride={{maxHeight: '35%'}}
+        overlayStyleOverride={{maxHeight: '35%', width: MODAL_WIDTH_NARROW}}
         showActionButton={false}
         showCancelButton={false}
         showCloseButton

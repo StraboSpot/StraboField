@@ -12,6 +12,7 @@ import DatasetPreferences from '../../../modules/project/datasets/DatasetPrefere
 import {getDownloadSummaryItems} from '../../../modules/project/load/download.helpers';
 import LottieAnimations from '../../../utils/animations/LottieAnimations';
 import {isEmpty} from '../../helpers';
+import {MODAL_WIDTH_NARROW} from '../../styles.constants';
 import OutlineButton from '../buttons/OutlineButton';
 import {TransferChecklist, TransferSubsteps, TransferSummary} from '../TransferProgress';
 
@@ -98,7 +99,7 @@ const StatusModal = () => {
     // When loading or showing status messages, use smaller width
     return {
       height: 'auto',
-      width: Platform.OS === 'web' ? 400 : '40%',
+      width: Platform.OS === 'web' ? 400 : MODAL_WIDTH_NARROW,
     };
   };
 

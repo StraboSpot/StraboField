@@ -17,7 +17,12 @@ import {
 } from '../../../services/files/syncConflicts.helpers';
 import commonStyles from '../../../shared/common.styles';
 import {pluralize} from '../../../shared/helpers';
-import {PRIMARY_ACCENT_COLOR, SMALL_TEXT_SIZE, WARNING_COLOR} from '../../../shared/styles.constants';
+import {
+  MODAL_WIDTH_NARROW,
+  PRIMARY_ACCENT_COLOR,
+  SMALL_TEXT_SIZE,
+  WARNING_COLOR,
+} from '../../../shared/styles.constants';
 import {MODAL_TRANSITION_DELAY} from '../../../shared/ui/modals/modal.constants';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import SectionDivider from '../../../shared/ui/SectionDivider';
@@ -118,7 +123,7 @@ const BackupStatusModal = ({isVisible, onClose, onSyncNow}) => {
       headerTitle={'Backup & Sync Status'}
       isVisible={isVisible}
       onBackdropPress={onClose}
-      overlayStyleOverride={{height: 'auto'}}
+      overlayStyleOverride={{height: 'auto', width: MODAL_WIDTH_NARROW}}
       showActionButton={false}
       showCancelButton={false}
       showCloseButton

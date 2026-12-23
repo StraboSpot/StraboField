@@ -58,7 +58,7 @@ export const MODAL_BORDER_RADIUS = 10;
 export const MODAL_WIDTH = 480;
 export const MODAL_WIDTH_NARROW = 350;  // Short settings/preference modals
 export const MODAL_WIDTH_WIDE = 640;  // Content-heavy modals (memos, facies)
-export const MODAL_MIN_WIDTH = 320;
+export const MODAL_MIN_WIDTH = 260;
 export const MODAL_MAX_WIDTH_FRACTION = 0.92;
 export const SMALL_SCREEN_STATUS_BAR_OFFSET = 50;
 
