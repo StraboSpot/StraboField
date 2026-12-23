@@ -639,9 +639,10 @@ describe('a dataset unchanged here and deleted on the server', () => {
   it('is deleted here with its Spots when it was synced before', async () => {
     serverHas({12: 4});
     const {getHook, store} = renderWithSpots();
-    const {conflictIds} = await checkThenSendDeletes(getHook);
+    const {conflictIds, deletedDatasetNames} = await checkThenSendDeletes(getHook);
     const {project, spot} = store.getState();
     expect(conflictIds).toEqual([]);
+    expect(deletedDatasetNames).toEqual(['Second Dataset']);  // For the sync's summary
     expect(project.datasets[13]).toBeUndefined();
     expect(spot.spots[2]).toBeUndefined();
     expect(project.deletedDatasetsToUpload).toEqual([]);

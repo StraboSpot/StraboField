@@ -17,8 +17,8 @@ const MAX_NAMED_DATASETS = 3;
 
 // The datasets of a row of a sync's summary by name, as a list: "Bedding", "Bedding and Faults", "Bedding, Faults and
 // Folds", or past MAX_NAMED_DATASETS "Bedding, Faults and 4 other datasets"
-const getDatasetList = (datasetIds, datasets) => {
-  const names = datasetIds.map(id => datasets[id]?.name || 'an unnamed dataset');
+const getDatasetList = (datasetNames) => {
+  const names = datasetNames.map(name => name || 'an unnamed dataset');
   if (names.length > MAX_NAMED_DATASETS) {
     const namedCount = MAX_NAMED_DATASETS - 1;
     return `${names.slice(0, namedCount).join(', ')} and ${pluralize(names.length - namedCount, 'other dataset')}`;
@@ -137,15 +137,18 @@ export const getSpotDifferences = (deviceSpot, serverSpot, fileVersions = {}) =>
 
 // What a sync did, from what syncProject returns, a row each, marked with the way it went, in the order the sync runs
 // its steps (send, images, bring in). The datasets are named as the project has them (datasets) once it's over, so one
-// brought in has the server's name. A step that did nothing has no row, and a sync that did nothing says so, though
-// not that all is up to date while the Spots and parts of the project it left in conflict wait for the user.
+// brought in has the server's name, but for those deleted, which are given by name. A step that did nothing
+// has no row, and a sync that did nothing says so, though not that all is up to date while the Spots and parts of the
+// project it left in conflict wait for the user.
 export const getSyncSummaryItems = ({
-  conflictCount = 0, imageStatus = {}, isProjectSent, mergedSpotNames = [], receivedDatasetIds = [], sentDatasetIds = [],
+  conflictCount = 0, deletedDatasetNames = [], imageStatus = {}, isProjectSent, mergedSpotNames = [],
+  receivedDatasetIds = [], sentDatasetIds = [],
 }, datasets = {}) => {
+  const getNames = datasetIds => datasetIds.map(id => datasets[id]?.name);
   const items = [];
   if (sentDatasetIds.length > 0) {
     items.push({direction: TRANSFER_DIRECTION.SENT,
-      text: `Sent changes in ${getDatasetList(sentDatasetIds, datasets)}.`});
+      text: `Sent changes in ${getDatasetList(getNames(sentDatasetIds))}.`});
   }
   else if (isProjectSent) items.push({direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes to the project.'});
   if (imageStatus.success > 0) {
@@ -153,7 +156,11 @@ export const getSyncSummaryItems = ({
   }
   if (receivedDatasetIds.length > 0) {
     items.push({direction: TRANSFER_DIRECTION.RECEIVED,
-      text: `Brought in changes to ${getDatasetList(receivedDatasetIds, datasets)}.`});
+      text: `Brought in changes to ${getDatasetList(getNames(receivedDatasetIds))}.`});
+  }
+  if (deletedDatasetNames.length > 0) {
+    items.push({direction: TRANSFER_DIRECTION.RECEIVED,
+      text: `Deleted ${getDatasetList(deletedDatasetNames)} here too, to match the server.`});
   }
   // Named, so the user can look over what was put together without asking
   if (mergedSpotNames.length > 0) {

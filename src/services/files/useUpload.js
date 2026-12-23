@@ -438,6 +438,8 @@ const useUpload = () => {
     if (!isEmpty(goneDeleteIds) && selectHasUnsavedEdits(store.getState())) return {isHeld: true};
     if (!isEmpty(checkedDatasets)) dispatch(setLastSyncedDatasets(checkedDatasets));
     settledDeleteIds.forEach(datasetId => dispatch(removedDatasetDeleteUploaded({datasetId: datasetId})));
+    // Read before they go, for the sync's summary
+    const deletedDatasetNames = goneDeleteIds.map(id => store.getState().project.datasets[id].name);
     goneDeleteIds.forEach(deleteDatasetGoneFromServer);
     const mergedIds = [];
     const mergedReceivedIds = [];  // Merged and took something from the server, for the sync's summary
@@ -455,6 +457,7 @@ const useUpload = () => {
     }
     return {
       conflictIds: goneConflictIds,
+      deletedDatasetNames,
       isProjectOnServer: serverReply !== null,
       mergedIds,
       mergedReceivedIds,

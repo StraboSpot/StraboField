@@ -119,9 +119,10 @@ const useSync = () => {
   // setting, since the user asked for this sync now. onProjectSent is called once the project is up, and onStepDone
   // with each of its steps (a SYNC_STEP) as it ends. Returns how it ended (a SYNC_STATUS) and, once it ran to its end,
   // whether a dataset was turned down as changed on the server meanwhile, how the image upload went, what of the
-  // changes made here was sent and what was brought in, the names of the Spots merged from both sides, and how many
-  // choices it left the user (selectConflictCount). It stops with UNSAVED_EDITS where it would bring something in under
-  // something open edited since it began, sending nothing that the server's copy was still to be merged into.
+  // changes made here was sent and what was brought in, the names of the Spots merged from both sides and of the
+  // datasets deleted here as the server had deleted them, and how many choices it left the user
+  // (selectConflictCount). It stops with UNSAVED_EDITS where it would bring something in under something open edited
+  // since it began, sending nothing that the server's copy was still to be merged into.
   const syncProject = async ({isUserStarted = false, onProjectSent, onStepDone} = {}) => {
     syncStartCount += 1;
     const projectId = store.getState().project.project?.id;
@@ -129,8 +130,9 @@ const useSync = () => {
     if (selectIsProjectKeptOnDevice(store.getState())) return {status: SYNC_STATUS.KEPT_ON_DEVICE};
     // Read before the server check, which can change the project by merging what it finds
     const hasProjectChanges = store.getState().connections.isProjectSyncNeeded;
-    const {conflictIds, isHeld, isProjectOnServer, mergedIds, mergedReceivedIds, mergedSpotNames, toPull}
-      = await classifyServerDatasets();
+    const {
+      conflictIds, deletedDatasetNames, isHeld, isProjectOnServer, mergedIds, mergedReceivedIds, mergedSpotNames, toPull,
+    } = await classifyServerDatasets();
     if (!isSameProjectOpen()) return {status: SYNC_STATUS.PROJECT_CHANGED};
     if (isHeld) return {status: SYNC_STATUS.UNSAVED_EDITS};
     // Deleted on the server, or lost there: putting it back could undo a delete made on purpose, and sending only what
@@ -232,6 +234,7 @@ const useSync = () => {
     // Brought in, all but what waits for the user, which shows as a conflict
     if (isSameProjectOpen()) dispatch(setIncomingChanges(null));
     return {
+      deletedDatasetNames: deletedDatasetNames,
       // One refused as deleted on the server waits for the user, so another sync wouldn't send it
       hasUnsentDatasets: unsentIds.some(
         id => !isDatasetInConflict(store.getState().connections.conflictedDatasetIds, id)),

@@ -269,8 +269,9 @@ it('doesn\'t say to retry a dataset the server refused as deleted, which waits f
 
 // For the summary at the end of a sync the user asked for. A dataset merged brought in the server's changes too, and
 // one the server turned down wasn't sent.
-it('reports the datasets sent and brought in', async () => {
-  serverCheckFinds({mergedIds: ['13'], mergedReceivedIds: ['13'], toPull: [{id: 14, modified_timestamp: 5}]});
+it('reports the datasets sent, brought in and deleted', async () => {
+  serverCheckFinds({deletedDatasetNames: ['Gone'], mergedIds: ['13'], mergedReceivedIds: ['13'],
+    toPull: [{id: 14, modified_timestamp: 5}]});
   const getApi = renderHook();
   ReactTestRenderer.act(() => {
     mockStore.dispatch(addedDataset({id: 15, modified_timestamp: 9, name: 'Changed here'}));
@@ -286,6 +287,7 @@ it('reports the datasets sent and brought in', async () => {
   });
   expect(getSentDatasetIds()).toEqual(['12', '15']);
   expect(result).toEqual(expect.objectContaining({
+    deletedDatasetNames: ['Gone'],
     hasUnsentDatasets: true,
     isProjectSent: true,
     receivedDatasetIds: ['14', '13'],

@@ -45,6 +45,12 @@ describe('the summary of a sync', () => {
       .toEqual([{direction: TRANSFER_DIRECTION.SENT, text: 'Sent changes in Bedding.'}]);
   });
 
+  // Deleted without asking, so not to be passed over as nothing having changed
+  it('names the datasets deleted here as the server had deleted them', () => {
+    expect(getSyncSummaryItems({deletedDatasetNames: ['Bedding', 'Faults']})).toEqual([
+      {direction: TRANSFER_DIRECTION.RECEIVED, text: 'Deleted Bedding and Faults here too, to match the server.'}]);
+  });
+
   // Put together without asking, so the user is told which to look over
   it('names the Spots merged from both sides', () => {
     expect(getSyncSummaryItems({mergedSpotNames: ['Ridge', 'Creek'], sentDatasetIds: ['1']}, datasets)[1])
