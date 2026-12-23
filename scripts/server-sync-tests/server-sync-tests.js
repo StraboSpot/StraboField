@@ -1045,6 +1045,56 @@ const tests = {
         {datasets: [makeDataset(datasetId, sent + 1)], project: shortProject, spotId}));
       return {save, spotDelete};
     }, {preferences: {keep: true}, tags: [{id: 'tag-X', name: 'X'}]})],
+
+  // Merging a dataset changed on both sides fetches the list, then only the Spots whose timestamps differ from this
+  // device's, so the two must agree with /datasetSpots, and a Spot not given back must mean it isn't in the dataset
+  39: ['Spot timestamp lists, and fetching only some of a dataset\'s Spots', () => runOnThrowawayProject(2,
+    async ({datasetIds: [datasetId, emptyId], makeSpotIds, projectId}) => {
+      const [a, b, c] = makeSpotIds(3);
+      const saved = Date.now();
+      const imageId = getNewId();
+      const withImage = makeSpot(a, saved, 'A');
+      withImage.properties.images = [{id: imageId, image_type: 'photo', modified_timestamp: saved}];
+      await sendWebSave(projectId, datasetId, saved, [withImage, makeSpot(b, saved + 1, 'B'), makeSpot(c, saved + 2, 'C')]);
+      const url = `/datasetSpotTimestamps/${datasetId}`;
+      const whole = await getDatasetSpots(datasetId);
+      const list = await request('GET', url);
+      const emptyList = await request('GET', `/datasetSpotTimestamps/${emptyId}`);
+      const projectList = await request('GET', `/projectSpotTimestamps/${projectId}`);
+      const sortById = spots => [...(spots ?? [])].sort((x, y) => x.id - y.id);
+      const describe = res => ({
+        status: res.status,
+        error: res.json?.Error,
+        type: res.json?.type,
+        notes: res.json?.features?.map(spot => spot.properties.notes).sort(),
+      });
+      const some = await request('POST', url, {ids: [a, b]});
+      return {
+        list: {
+          status: list.status,
+          fields: Object.keys(list.json ?? {}),
+          idTypes: {dataset: typeof list.json?.id, spot: typeof list.json?.spots?.[0]?.id,
+            spotTimestamp: typeof list.json?.spots?.[0]?.modified_timestamp},
+          sameAsDatasetSpots: JSON.stringify(sortById(list.json?.spots)) === JSON.stringify(sortById(whole.map(
+            ({properties: {id, modified_timestamp}}) => ({id, modified_timestamp})))),
+        },
+        emptyDatasetList: {status: emptyList.status, spots: emptyList.json?.spots},
+        unknownDatasetList: describe(await request('GET', `/datasetSpotTimestamps/${getNewId()}`)),
+        projectList: {
+          status: projectList.status,
+          fields: Object.keys(projectList.json ?? {}),
+          spotCounts: projectList.json?.datasets?.map(dataset => dataset.spots?.length).sort(),
+        },
+        some: {...describe(some), sameAsDatasetSpots: !!some.json?.features?.length && some.json.features.every(
+          spot => JSON.stringify(spot) === JSON.stringify(whole.find(w => w.properties.id === spot.properties.id)))},
+        stringIds: describe(await request('POST', url, {ids: [String(a)]})),
+        withUnknownId: describe(await request('POST', url, {ids: [a, getNewId()]})),
+        onlyUnknownId: describe(await request('POST', url, {ids: [getNewId()]})),
+        fromAnotherDataset: describe(await request('POST', `/datasetSpotTimestamps/${emptyId}`, {ids: [a]})),
+        noIds: describe(await request('POST', url, {ids: []})),
+        tooManyIds: describe(await request('POST', url, {ids: Array.from({length: 1001}, (_, i) => a + i)})),
+      };
+    })],
 };
 
 const main = async () => {

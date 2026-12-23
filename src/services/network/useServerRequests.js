@@ -72,6 +72,10 @@ const useServerRequests = () => {
   const getDatasetSpots = (datasetId, encodedLogin) =>
     getRequest(`${baseUrl}/datasetSpots/${datasetId}`, basicAuth(encodedLogin));
 
+  // The ids and modified_timestamps of a dataset's Spots: {id, modified_timestamp, spots: [{id, modified_timestamp}]}
+  const getDatasetSpotTimestamps = (datasetId, encodedLogin) =>
+    getRequest(`${baseUrl}/datasetSpotTimestamps/${datasetId}`, basicAuth(encodedLogin));
+
   const getImage = async (imageId) => {
     try {
       const response = await getRequest(`${getImageBaseUrl()}${imageId}`, basicAuth(), {responseType: 'blob'});
@@ -198,6 +202,11 @@ const useServerRequests = () => {
     const res = await getRequest(`${baseUrl}/projectImages/${projectId}`, basicAuth());
     return res?.images ?? [];
   };
+
+  // Some of a dataset's Spots, as getDatasetSpots gives them all. Those not in the dataset are left out without an
+  // error, and over 1000 ids is a 400 (server sync test 39).
+  const getSomeDatasetSpots = (datasetId, spotIds, encodedLogin) =>
+    postRequest(`${baseUrl}/datasetSpotTimestamps/${datasetId}`, {ids: spotIds}, basicAuth(encodedLogin));
 
   // Without the owner's userpkey, a sample shared by a collaborator is a 404
   const getStraboSample = async (id, ownerId, encodedLogin) => {
@@ -329,6 +338,7 @@ const useServerRequests = () => {
     deleteProfileImage,
     getDatasets,
     getDatasetSpots,
+    getDatasetSpotTimestamps,
     getImage,
     getCheckinFromRockd,
     getMacrostratData,
@@ -346,6 +356,7 @@ const useServerRequests = () => {
     getProjectDeletionTypes,
     getProjectImages,
     getSignedInWebUrl,
+    getSomeDatasetSpots,
     getStraboSample,
     getTileBaseUrl,
     getTilesFromHost,

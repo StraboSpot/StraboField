@@ -1,0 +1,88 @@
+{
+  "ranAt": "2026-12-23T17:00:16.264Z",
+  "testsRun": [
+    "39"
+  ],
+  "results": {
+    "39": {
+      "result": {
+        "list": {
+          "status": 200,
+          "fields": [
+            "id",
+            "modified_timestamp",
+            "spots"
+          ],
+          "idTypes": {
+            "dataset": "number",
+            "spot": "number",
+            "spotTimestamp": "number"
+          },
+          "sameAsDatasetSpots": true
+        },
+        "emptyDatasetList": {
+          "status": 200,
+          "spots": []
+        },
+        "unknownDatasetList": {
+          "status": 404,
+          "error": "Dataset not found"
+        },
+        "projectList": {
+          "status": 200,
+          "fields": [
+            "id",
+            "modified_timestamp",
+            "datasets"
+          ],
+          "spotCounts": [
+            0,
+            3
+          ]
+        },
+        "some": {
+          "status": 200,
+          "type": "FeatureCollection",
+          "notes": [
+            "A",
+            "B"
+          ],
+          "sameAsDatasetSpots": true
+        },
+        "stringIds": {
+          "status": 200,
+          "type": "FeatureCollection",
+          "notes": [
+            "A"
+          ]
+        },
+        "withUnknownId": {
+          "status": 200,
+          "type": "FeatureCollection",
+          "notes": [
+            "A"
+          ]
+        },
+        "onlyUnknownId": {
+          "status": 200,
+          "type": "FeatureCollection",
+          "notes": []
+        },
+        "fromAnotherDataset": {
+          "status": 200,
+          "type": "FeatureCollection",
+          "notes": []
+        },
+        "noIds": {
+          "status": 400,
+          "error": "\"ids\" must be a list of spot ids (1000 at most)."
+        },
+        "tooManyIds": {
+          "status": 400,
+          "error": "\"ids\" must be a list of spot ids (1000 at most)."
+        }
+      },
+      "title": "Spot timestamp lists, and fetching only some of a dataset's Spots"
+    }
+  }
+}

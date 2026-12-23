@@ -50,7 +50,9 @@ const mockServer = {
   deleteDatasetSpot: jest.fn(),
   getDatasets: jest.fn(),
   getDatasetSpots: jest.fn(),
+  getDatasetSpotTimestamps: jest.fn(),
   getProjectDeletionTypes: jest.fn(),
+  getSomeDatasetSpots: jest.fn(),
   moveSpotToDataset: jest.fn(),
   recordProjectDeletions: jest.fn(),
   updateDataset: jest.fn(),
@@ -133,8 +135,13 @@ beforeEach(() => {
 });
 
 // The Spots the server has in a dataset changed there too. By default Spot 1 changed there as well as here.
-const serverSpotsAre = spots => mockServer.getDatasetSpots.mockResolvedValue(
-  {features: spots, type: 'FeatureCollection'});
+const serverSpotsAre = (spots) => {
+  mockServer.getDatasetSpots.mockResolvedValue({features: spots, type: 'FeatureCollection'});
+  mockServer.getDatasetSpotTimestamps.mockResolvedValue({spots: spots.map(
+    ({properties: {id, modified_timestamp}}) => ({id: id, modified_timestamp: modified_timestamp}))});
+  mockServer.getSomeDatasetSpots.mockImplementation(async (datasetId, spotIds) => (
+    {features: spots.filter(spot => spotIds.includes(spot.properties.id)), type: 'FeatureCollection'}));
+};
 
 const getPendingIds = store => selectPendingUploadDatasetIds(store.getState());
 
@@ -332,6 +339,63 @@ describe('a dataset changed here and on the server', () => {
     expect(conflictIds).toEqual([]);
     expect(store.getState().connections.conflictedDatasetNames).toEqual([{datasetId: 12, serverName: 'Renamed there'}]);
     expect(store.getState().project.datasets[12]).toMatchObject({name: 'Dataset', spotIds: [1, 2]});
+  });
+});
+
+// A dataset can hold thousands of Spots, few of them changed since the last sync
+describe('the Spots fetched to merge a dataset', () => {
+  // Spot 1 was edited here (5), and Spot 3 is the same on both sides unless the server has another copy
+  const SERVER_SPOTS = [makeSpot(1, 1), makeSpot(2, 9), makeSpot(3, 2)];
+  const checkFetch = async ({serverSpots = SERVER_SPOTS, setUp} = {}) => {
+    changedOnServer(12);
+    serverSpotsAre(serverSpots);
+    const {getHook, store} = renderHook();
+    ReactTestRenderer.act(() => {
+      store.dispatch(addedSpotsFromServer([makeSpot(3, 2)]));
+      store.dispatch(mergedDatasetFromServer({id: 12, modified_timestamp: 5, spotIds: [1, 3]}));
+      setUp?.(store);
+    });
+    await checkServer(getHook);
+    return store.getState();
+  };
+  const getSpotIds = state => state.project.datasets[12].spotIds;
+
+  it('are only those whose timestamps differ from the ones here, the rest staying as they are', async () => {
+    const state = await checkFetch();
+    expect(mockServer.getSomeDatasetSpots.mock.calls).toEqual([[12, [1, 2], 'login']]);
+    expect(mockServer.getDatasetSpots).not.toHaveBeenCalled();
+    expect(getSpotIds(state)).toEqual([1, 3, 2]);
+    expect(state.connections.conflictedSpots).toEqual([]);
+  });
+
+  it('are none when the server only deleted a Spot, which is still dropped here', async () => {
+    const state = await checkFetch({serverSpots: [makeSpot(1, 5)]});
+    expect(mockServer.getSomeDatasetSpots).not.toHaveBeenCalled();
+    expect(mockServer.getDatasetSpots).not.toHaveBeenCalled();
+    expect(getSpotIds(state)).toEqual([1]);
+  });
+
+  it('leave a Spot edited here while they were fetched as changed only here', async () => {
+    const state = await checkFetch({setUp: store => mockServer.getSomeDatasetSpots.mockImplementation(async () => {
+      store.dispatch(editedSpotProperties({field: 'notes', spotId: 3, value: 'Red'}));
+      return {features: SERVER_SPOTS.slice(0, 2)};
+    })});
+    expect(state.connections.conflictedSpots).toEqual([]);
+    expect(state.spot.spots[3].properties.notes).toBe('Red');
+    expect(getRecordedTimestamps(state.project)[3]).toBe(2);
+  });
+
+  it.each([
+    ['a custom server, which may not list timestamps', store => store.dispatch(setDatabaseIsSelected(true))],
+    ['a reply with no list', () => mockServer.getDatasetSpotTimestamps.mockResolvedValue({Error: 'Bad'})],
+    ['more Spots than one request gives', () => mockServer.getSomeDatasetSpots.mockResolvedValue({Error: 'Too many'})],
+    // Taken as deleted on the server, one that didn't come would be dropped here
+    ['a Spot asked for that didn\'t come',
+      () => mockServer.getSomeDatasetSpots.mockResolvedValue({features: [makeSpot(1, 1)]})],
+  ])('are the whole dataset for %s', async (_, setUp) => {
+    const state = await checkFetch({setUp});
+    expect(mockServer.getDatasetSpots.mock.calls).toEqual([[12, 'login']]);
+    expect(getSpotIds(state)).toEqual([1, 3, 2]);
   });
 });
 
@@ -793,7 +857,8 @@ describe('a dataset opened from the device and not yet checked', () => {
     // Only those datasets need their Spots fetched: a project can hold thousands
     it('fetches no Spots for a dataset with none recorded', async () => {
       await checkOpenedWithRecord();
-      expect(mockServer.getDatasetSpots.mock.calls.map(call => call[0])).toEqual([12]);
+      expect(mockServer.getDatasetSpotTimestamps.mock.calls.map(call => call[0])).toEqual([12]);
+      expect(mockServer.getDatasetSpots).not.toHaveBeenCalled();
     });
   });
 });
@@ -862,6 +927,7 @@ describe('keeping this device\'s copy over a conflict', () => {
     });
     await keepDevice(store, getHook);
     expect(mockServer.getDatasetSpots).not.toHaveBeenCalled();
+    expect(mockServer.getDatasetSpotTimestamps).not.toHaveBeenCalled();
     expect(getSentSpotIds()).toEqual([1, 3]);
   });
 
@@ -985,7 +1051,7 @@ describe('with an edit started while the server answers', () => {
 
   it('merges no dataset, stopping there', async () => {
     serverHas({12: 9, 13: 5});
-    const {after, before, result} = await classifyWithEdit(mockServer.getDatasetSpots, {features: [makeSpot(1, 9)]});
+    const {after, before, result} = await classifyWithEdit(mockServer.getSomeDatasetSpots, {features: [makeSpot(1, 9)]});
     expect(result.isHeld).toBe(true);
     expect(after.spot.spots).toEqual(before.spot.spots);
     expect(after.project.datasets).toEqual(before.project.datasets);
