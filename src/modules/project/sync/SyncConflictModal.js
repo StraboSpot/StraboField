@@ -3,6 +3,7 @@ import React from 'react';
 import {useDispatch, useSelector} from 'react-redux';
 
 import SyncConflictChoices from './SyncConflictChoices';
+import {MODAL_WIDTH_WIDE} from '../../../shared/styles.constants';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
 import {requestedSyncNow} from '../../connections/connections.slice';
 import {setIsSyncConflictModalVisible} from '../../home/home.slice';
@@ -32,7 +33,7 @@ const SyncConflictModal = () => {
       headerTitle={'Resolve Sync Conflicts'}
       isVisible={isVisible}
       onBackdropPress={handleClose}
-      overlayStyleOverride={{height: 'auto'}}
+      overlayStyleOverride={{height: 'auto', width: MODAL_WIDTH_WIDE}}
       showActionButton={false}
       showCancelButton={false}
       showCloseButton
