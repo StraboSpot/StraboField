@@ -7,6 +7,7 @@ import {APP_DIRECTORIES} from './directories.constants';
 import {getPartValue, isSamePart, mergeProject, setPartValues} from './projectMerge.helpers';
 import {selectPendingUploadDatasetIds} from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
+import useServerSpots from './useServerSpots';
 import {DOWNLOAD_STEP} from '../../modules/connections/connections.constants';
 import {
   resetSyncState,
@@ -117,6 +118,7 @@ const useDownload = () => {
     getStraboSample,
     testCustomMapUrl,
   } = useServerRequests();
+  const {getServerSpots} = useServerSpots();
   const {getStraboUserId} = useUserProfile();
 
   const resetDownloadState = () => {
@@ -296,9 +298,7 @@ const useDownload = () => {
     }
   };
 
-  // Collects into the download's own buffer unless given another, so an auto sync pull can't mix into a download
-  const downloadSpots = async (dataset, encodedLoginScoped,
-    buffer = {datasets: datasetsObjToSave, spots: spotsToSave}) => {
+  const downloadSpots = async (dataset, encodedLoginScoped) => {
     try {
       const featureCollection = await getDatasetSpots(dataset.id, encodedLoginScoped);
       if (isEmpty(featureCollection) || !featureCollection.features) {
@@ -306,9 +306,9 @@ const useDownload = () => {
       }
       else {
         const spotsDownloaded = featureCollection.features;
-        buffer.spots.push(...spotsDownloaded);
+        spotsToSave.push(...spotsDownloaded);
         const spotIds = Object.values(spotsDownloaded).map(spot => spot.properties.id);
-        buffer.datasets[dataset.id] = {...buffer.datasets[dataset.id], spotIds: spotIds};
+        datasetsObjToSave[dataset.id] = {...datasetsObjToSave[dataset.id], spotIds: spotIds};
       }
     }
     catch (err) {
@@ -401,8 +401,13 @@ const useDownload = () => {
     const projectId = project.id;
     const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
     if (serverDatasetsToPull.length) {
-      const buffer = {datasets: {}, spots: []};
-      for (const serverDataset of serverDatasetsToPull) await downloadSpots(serverDataset, encodedLogin, buffer);
+      // A Spot with images is always fetched: the server gives each image with the version of the file it has, which
+      // changes once a redrawn one is uploaded, while the Spot's timestamp doesn't
+      const isAlwaysFetched = spot => !isEmpty(spot.properties.images);
+      const serverSpots = {};  // By dataset id
+      for (const {id} of serverDatasetsToPull) {
+        serverSpots[id] = await getServerSpots(id, encodedLogin, {isAlwaysFetched});
+      }
       if (!isSameProjectOpen()) return;
       if (selectHasUnsavedEdits(store.getState())) return {isHeld: true};
       // Re-read live: a local edit may have changed one of these since it was found safe, and its Spots stay too
@@ -411,13 +416,10 @@ const useDownload = () => {
         .filter(serverDataset => !livePendingIds.includes(String(serverDataset.id)))
         .map(serverDataset => (
           {...serverDataset, modified_timestamp: serverDataset.modified_timestamp || Date.now()}));
-      const spotIdsToApply = new Set(
-        datasetsToApply.flatMap(serverDataset => buffer.datasets[serverDataset.id]?.spotIds ?? []));
-      const spotsToApply = buffer.spots.filter(spot => spotIdsToApply.has(spot.properties.id));
-      dispatch(addedSpotsFromServer(spotsToApply));
+      dispatch(addedSpotsFromServer(datasetsToApply.flatMap(({id}) => serverSpots[id])));
       // FromServer variant so the merge doesn't re-flag the dataset for sync.
       datasetsToApply.forEach(serverDataset => dispatch(
-        addedDatasetFromServer({...serverDataset, ...(buffer.datasets[serverDataset.id] || {})})));
+        addedDatasetFromServer({...serverDataset, spotIds: serverSpots[serverDataset.id].map(spot => spot.properties.id)})));
       // Local now matches the server for these datasets - record them as the new base.
       if (!isEmpty(datasetsToApply)) dispatch(setLastSyncedDatasets(datasetsToApply));
       // Loads don't flag a device save (listenerMiddleware), but a pull lands in the open project, so save it too

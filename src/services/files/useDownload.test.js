@@ -24,7 +24,9 @@ import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps
 const mockServer = {
   getDatasets: jest.fn(),
   getDatasetSpots: jest.fn(),
+  getDatasetSpotTimestamps: jest.fn(),
   getProject: jest.fn(),
+  getSomeDatasetSpots: jest.fn(),
   testCustomMapUrl: jest.fn(),
 };
 const mockNewDataset = {id: 99, modified_timestamp: 1, name: 'Default', spotIds: []};
@@ -339,6 +341,60 @@ describe('an auto sync pull alongside a download', () => {
     });
     expect(store.getState().spot.spots[1].properties.name).toBe('Edited here');
     expect(selectPendingUploadDatasetIds(store.getState())).toEqual(['12']);
+  });
+});
+
+// On strabospot.org, which lists the timestamps of a dataset's Spots. Most of them are as they were at the last sync.
+describe('the Spots fetched to pull a dataset', () => {
+  const withImage = (spot, version) => (
+    {...spot, properties: {...spot.properties, images: [{id: 50, modified_timestamp: version}]}});
+  const changedSpot = {...makeSpot(3, 'Changed there'), properties: {id: 3, modified_timestamp: 8, name: 'Changed there'}};
+
+  // Spots 1, 2, 3 and 4 are here, and the server has dropped Spot 4
+  const pull = async ({localSpots = [], serverSpots}) => {
+    mockServer.getDatasetSpots.mockClear();
+    mockServer.getDatasetSpotTimestamps.mockResolvedValue({spots: serverSpots.map(
+      ({properties: {id, modified_timestamp}}) => ({id: id, modified_timestamp: modified_timestamp}))});
+    mockServer.getSomeDatasetSpots.mockReset();
+    mockServer.getSomeDatasetSpots.mockImplementation(async (datasetId, spotIds) => (
+      {features: serverSpots.filter(spot => spotIds.includes(spot.properties.id))}));
+    const preloadedState = getPreloadedState();
+    preloadedState.connections.databaseEndpoint.isSelected = false;
+    preloadedState.connections.isWifiOnlyForImages = true;  // So no image files are looked for
+    preloadedState.project.datasets[12].spotIds = [1, 2, 3, 4];
+    [2, 3, 4].forEach((id) => {
+      preloadedState.spot.spots[id] = makeSpot(id, 'Open');
+    });
+    localSpots.forEach((spot) => {
+      preloadedState.spot.spots[spot.properties.id] = spot;
+    });
+    const {getHook, store} = renderHook(preloadedState);
+    await ReactTestRenderer.act(async () => {
+      await getHook().applyServerDownloads([{id: 12, modified_timestamp: 9, name: 'Open'}]);
+    });
+    expect(mockServer.getDatasetSpots).not.toHaveBeenCalled();
+    return store.getState();
+  };
+
+  it('are only those changed there, the rest staying as they are, in the server\'s order', async () => {
+    const {connections, project, spot} = await pull(
+      {serverSpots: [makeSpot(1, 'Open'), changedSpot, makeSpot(2, 'Open')]});
+    expect(mockServer.getSomeDatasetSpots.mock.calls).toEqual([[12, [3], 'login']]);
+    expect(project.datasets[12].spotIds).toEqual([1, 3, 2]);
+    expect(spot.spots[3]).toEqual(changedSpot);
+    expect(spot.spots[1]).toEqual(makeSpot(1, 'Open'));
+    expect(connections.lastSyncedDatasetTimestamps[12]).toBe(9);
+  });
+
+  // The Spot came down before its redrawn image's file was uploaded, so with the version of the file before it
+  it('include one with images whose timestamp is the same, for a file uploaded since', async () => {
+    const {connections, spot} = await pull({
+      localSpots: [withImage(makeSpot(1, 'Open'), 100)],
+      serverSpots: [withImage(makeSpot(1, 'Open'), 200), makeSpot(2, 'Open'), makeSpot(3, 'Open')],
+    });
+    expect(mockServer.getSomeDatasetSpots.mock.calls).toEqual([[12, [1], 'login']]);
+    expect(spot.spots[1].properties.images[0].modified_timestamp).toBe(200);
+    expect(connections.imageFileVersions).toEqual({50: 100});  // The file here is now known to be behind
   });
 });
 

@@ -13,6 +13,7 @@ import {
   selectConflictedSpots,
 } from './syncConflicts.helpers';
 import {useAutoSaveNow} from './useAutoSave';
+import useServerSpots from './useServerSpots';
 import {
   clearConflictedDatasetId,
   clearProjectSyncNeeded,
@@ -111,10 +112,7 @@ const useUpload = () => {
     deleteDataset,
     deleteDatasetSpot,
     getDatasets,
-    getDatasetSpots,
-    getDatasetSpotTimestamps,
     getProjectDeletionTypes,
-    getSomeDatasetSpots,
     moveSpotToDataset,
     recordProjectDeletions,
     updateDataset,
@@ -123,6 +121,7 @@ const useUpload = () => {
     updateProjectDatasetsSpots,
     uploadWebImage,
   } = useServerRequests();
+  const {getServerSpots} = useServerSpots();
 
   /* Local State */
 
@@ -155,32 +154,13 @@ const useUpload = () => {
     return {id: lastSyncedProject.id, modified_timestamp: lastSyncedProject.modified_timestamp};
   };
 
-  // The Spots the server has in a dataset, to merge. One with the timestamp it has here is the same copy, so this
-  // device's stands in for it and only the others are fetched. The whole dataset is fetched from a custom server, which
-  // can be from before it listed timestamps, or if any Spot asked for didn't come (none do when over 1000 are), as the
-  // merge takes a missing one as deleted there.
-  const getServerSpotsToMerge = async (datasetId, encodedLogin) => {
-    const getAllSpots = async () => (await getDatasetSpots(datasetId, encodedLogin))?.features || [];
-    if (store.getState().connections.databaseEndpoint.isSelected) return getAllSpots();
-    const listedSpots = (await getDatasetSpotTimestamps(datasetId, encodedLogin))?.spots;
-    if (!listedSpots) return getAllSpots();
-    // Read before the fetch, so a Spot edited here meanwhile is still stood in for by the copy the server has
-    const {spots} = store.getState().spot;
-    const isSameHere = ({id, modified_timestamp: timestamp}) => spots[id]?.properties.modified_timestamp === timestamp;
-    const spotIdsToFetch = listedSpots.filter(listed => !isSameHere(listed)).map(({id}) => id);
-    const fetchedSpots = isEmpty(spotIdsToFetch) ? []
-      : (await getSomeDatasetSpots(datasetId, spotIdsToFetch, encodedLogin))?.features || [];
-    if (fetchedSpots.length < spotIdsToFetch.length) return getAllSpots();
-    return [...listedSpots.filter(isSameHere).map(({id}) => spots[id]), ...fetchedSpots];
-  };
-
   // projectId is the project an upload started with. Once another is open, the upload's results must not touch it.
   const isProjectStillOpen = projectId => store.getState().project.project?.id === projectId;
 
   // Merges the server's copy of a dataset into this one: Spots by mergeDatasetSpots, then those changed on both sides
   // feature by feature. What both sides changed, the name included, stays as it is here, in conflict for the user.
   const mergeServerDataset = async (serverDataset, encodedLogin) => {
-    const serverSpots = await getServerSpotsToMerge(serverDataset.id, encodedLogin);
+    const serverSpots = await getServerSpots(serverDataset.id, encodedLogin);
     if (selectHasUnsavedEdits(store.getState())) return {isHeld: true};
     // Read once the server has answered, so a change made meanwhile is counted
     const {connections, project: projectState, spot: spotState} = store.getState();
