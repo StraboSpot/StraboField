@@ -83,6 +83,7 @@ const RockdModal = ({closeModal, isVisible}) => {
 
   React.useEffect(() => {
     if (macrostratToken && selectedSpot && isVisible) {
+      setSelectedImageId(null);
       startCheckIn().catch(err => showError('RockdModal image lookup error', err));
     }
   }, [macrostratToken, isVisible]);
@@ -124,8 +125,9 @@ const RockdModal = ({closeModal, isVisible}) => {
   };
 
   // Rockd has no partial update: send back the whole check-in it holds, with the fields that come from the Spot
-  // changed, the images on this device that are not in Rockd yet added and the images deleted from the Spot removed
-  const handleUpdate = async (checkInId) => {
+  // changed, the images on this device that are not in Rockd yet added and the images deleted from the Spot removed.
+  // If the check-in has no cover yet and there are images to add, the cover has to be selected first.
+  const handleUpdate = async (checkInId, cover) => {
     try {
       console.log('RockdModal update FETCHING', checkInId);
       setCheckInStatus('fetching');
@@ -139,8 +141,11 @@ const RockdModal = ({closeModal, isVisible}) => {
       const spot = getSpot();
       const rockdPhotos = getRockdPhotos(spot, checkin);
       const sentImageIds = rockdPhotos.map(photo => photo.image_id);
-      const newImages = await getImagesOnDevice(
+      const imagesToAdd = await getImagesOnDevice(
         (spot.properties.images ?? []).filter(image => !sentImageIds.includes(image.id)));
+      const newCover = !checkin.photo && imagesToAdd.find(image => image.id === cover?.id);
+      if (!checkin.photo && !newCover && !isEmpty(imagesToAdd)) return selectCoverImage(imagesToAdd);
+      const newImages = newCover ? [newCover, ...imagesToAdd.filter(image => image !== newCover)] : imagesToAdd;
       const removedPhotos = getRemovedPhotos(rockdPhotos, checkin, spot.properties.images);
 
       console.log('RockdModal update CONVERTING');
@@ -157,8 +162,7 @@ const RockdModal = ({closeModal, isVisible}) => {
         throw new Error(updateResponse?.error?.message ?? 'Rockd did not accept the update');
       }
       console.log('RockdModal update SUCCESS', updateResponse);
-      // A new image becomes the cover only when the check-in has none
-      const newCoverName = !checkin.photo && newImages[0] ? getRockdImageName(newImages[0]) : null;
+      const newCoverName = newCover ? getRockdImageName(newCover) : null;
       recordPhotos([
         ...rockdPhotos.filter(photo => !removedPhotos.includes(photo)),
         ...getPhotoRecord(updateResponse, newImages, newCoverName),
@@ -181,13 +185,10 @@ const RockdModal = ({closeModal, isVisible}) => {
     startNewCheckIn().catch(err => showError('RockdModal image lookup error', err));
   };
 
-  const handleDoNotInclude = () => {
-    setSelectedImageId(null);
-    handleCheckIn();
-  };
-
   // Once the check-in exists, carry on from it, since repeating the check-in would duplicate it in Rockd
-  const handleRetry = () => (getSpot().properties.rockd_checkin_id ? startCheckIn() : handleCheckIn(coverImage));
+  const handleSend = () => (
+    getSpot().properties.rockd_checkin_id ? startCheckIn(coverImage) : handleCheckIn(coverImage)
+  );
 
   // An image not on this device, as on one the project was downloaded to without its images, is got from StraboSpot
   // first. Those it doesn't have either are counted, to say they weren't sent.
@@ -228,11 +229,11 @@ const RockdModal = ({closeModal, isVisible}) => {
   };
 
   // Image files left unsent by an earlier send are sent first, then the check-in is updated with any edits since
-  const startCheckIn = async () => {
+  const startCheckIn = async (cover) => {
     const spot = getSpot();
     const pendingUploads = getPendingUploads(spot);
     if (!isEmpty(pendingUploads)) return resumeUploads(spot, pendingUploads);
-    if (spot.properties.rockd_checkin_id) return handleUpdate(spot.properties.rockd_checkin_id);
+    if (spot.properties.rockd_checkin_id) return handleUpdate(spot.properties.rockd_checkin_id, cover);
     return startNewCheckIn();
   };
 
@@ -247,6 +248,11 @@ const RockdModal = ({closeModal, isVisible}) => {
     if (await uploadImages({spotId: spot.properties.id, uploads})) await handleUpdate(spot.properties.rockd_checkin_id);
   };
 
+  const selectCoverImage = (images) => {
+    setAvailableImages(images);
+    setCheckInStatus('selectingImage');
+  };
+
   const setSpotUploadsDone = (spotId, imageIds) => {
     const rockdPhotos = store.getState().spot.spots[spotId]?.properties.rockd_photos;
     dispatch(editedSpotProperties({field: 'rockd_photos', spotId, value: withUploadsDone(rockdPhotos, imageIds)}));
@@ -256,9 +262,8 @@ const RockdModal = ({closeModal, isVisible}) => {
     setCheckInStatus('idle');
     setSelectedImageId(null);
     const imagesOnDevice = await getImagesOnDevice(selectedSpot.properties.images ?? []);
-    setAvailableImages(imagesOnDevice);
     if (isEmpty(imagesOnDevice)) handleCheckIn();
-    else setCheckInStatus('selectingImage');
+    else selectCoverImage(imagesOnDevice);
   };
 
   // Rockd takes one image per request. Each file sent is struck off the Spot's record, so a send cut off part way
@@ -320,7 +325,6 @@ const RockdModal = ({closeModal, isVisible}) => {
           </View>
         ))}
       </ScrollView>
-      <OutlineButton onPress={handleDoNotInclude} title={'Do Not Include'}/>
     </View>
   );
 
@@ -333,7 +337,7 @@ const RockdModal = ({closeModal, isVisible}) => {
       imageStyle={{height: 100, width: 250, marginBottom: 20}}
       isChildrenFilled={isSelectingImage}
       isVisible={isVisible}
-      onActionPressed={isCheckinMissing ? handleSendAsNew : () => handleCheckIn(coverImage)}
+      onActionPressed={isCheckinMissing ? handleSendAsNew : handleSend}
       onBackdropPress={closeModal}
       overlayStyleOverride={{height: 'auto', maxHeight: '80%'}}
       showActionButton={isSelectingImage || isCheckinMissing}
@@ -355,7 +359,7 @@ const RockdModal = ({closeModal, isVisible}) => {
                 {checkInStatus === 'error' ? errorMessage : statusMessage}
               </Text>
               {checkInStatus === 'error' && (
-                <OutlineButton onPress={handleRetry} title={'Retry'}/>
+                <OutlineButton onPress={handleSend} title={'Retry'}/>
               )}
             </>
           ) : (

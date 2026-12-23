@@ -1,0 +1,10 @@
+StraboField 2.34.0
+
+• Images page shows Project Memos alongside Spots, with counts
+• Picking from stacked Spots shows each Spot over its part of the map
+• Editing a Spot updates its Rockd check-in
+• Link samples to StraboExperimental experiments and view their PDFs
+• Reload the open project from the server from the Main Menu
+• Plus more fixes and improvements
+
+Thanks for using StraboSpot!
