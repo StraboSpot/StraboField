@@ -10,14 +10,21 @@ import useDownload, {isDownloadRunning} from './useDownload';
 import {DOWNLOAD_STEP} from '../../modules/connections/connections.constants';
 import connectionsReducer, {
   clearLocalSaveNeeded,
+  clearProjectSyncNeeded,
   setAutoSyncing,
   setLastSyncedProject,
 } from '../../modules/connections/connections.slice';
 import homeReducer, {setUnsavedEdit} from '../../modules/home/home.slice';
 import {CUSTOM_MAP_SOURCES} from '../../modules/maps/custom-maps/customMaps.constants';
 import mapReducer, {addedCustomMapsFromBackup} from '../../modules/maps/maps.slice';
-import projectReducer, {addedProjectFromServer, deletedDataset, updatedProject} from '../../modules/project/projects.slice';
-import spotReducer, {editedSpotProperties} from '../../modules/spots/spots.slice';
+import projectReducer, {
+  addedProjectFromServer,
+  deletedDataset,
+  recordedDatasetLinks,
+  undidDatasetDelete,
+  updatedProject,
+} from '../../modules/project/projects.slice';
+import spotReducer, {deletedSpots, editedSpotProperties} from '../../modules/spots/spots.slice';
 import listenerMiddleware from '../../store/listenerMiddleware';
 import propagateModifiedTimestamps from '../../store/propagateModifiedTimestamps';
 
@@ -358,6 +365,21 @@ it('leaves deleted a dataset deleted here while it was being pulled', async () =
   expect(project.datasets).toEqual({});
   expect(project.deletedDatasetsToUpload.map(({datasetId}) => datasetId)).toEqual([12]);
   expect(connections.lastSyncedDatasetTimestamps[12]).toBe(1);  // So the next sync asks the user about the change there
+});
+
+it('puts the Spots of a dataset brought back in their tags, as a change to send', async () => {
+  const {getHook, store} = renderHook();
+  store.dispatch(updatedProject({field: 'tags', value: [{id: 't1', spots: [1]}]}));
+  [recordedDatasetLinks(12), deletedSpots([1]), deletedDataset(12), undidDatasetDelete(12)].forEach(store.dispatch);
+  store.dispatch(clearProjectSyncNeeded());
+  mockServer.getDatasetSpots.mockResolvedValue({features: [makeSpot(1, 'Open')]});
+  let result;
+  await ReactTestRenderer.act(async () => {
+    result = await getHook().applyServerDownloads([{id: 12, modified_timestamp: 9, name: 'Open'}]);
+  });
+  expect(result).toEqual({areLinksRestored: true});
+  expect(store.getState().project.project.tags[0].spots).toEqual([1]);
+  expect(store.getState().connections.isProjectSyncNeeded).toBe(true);
 });
 
 // On strabospot.org, which lists the timestamps of a dataset's Spots. Most of them are as they were at the last sync.

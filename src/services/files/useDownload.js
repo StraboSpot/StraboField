@@ -60,6 +60,7 @@ import {
   addedProjectFromServer,
   normalizeProject,
   removedSampleSpotIdsToUpload,
+  restoredDatasetLinks,
   setActiveDatasetsMultiple,
   setTargetDataset,
 } from '../../modules/project/projects.slice';
@@ -69,7 +70,7 @@ import {getSampleMetadata, getStraboSampleFromResponse} from '../../modules/samp
 import {addedSpotsFromServer} from '../../modules/spots/spots.slice';
 import {setUserData} from '../../modules/user/userProfile.slice';
 import useUserProfile from '../../modules/user/useUserProfile';
-import {isEmpty, isEqual, pluralize, toError} from '../../shared/helpers';
+import {isEmpty, isEqual, isSameId, pluralize, toError} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import {MODAL_TRANSITION_DELAY} from '../../shared/ui/modals/modal.constants';
 import {store} from '../../store/ConfigureStore';
@@ -394,12 +395,14 @@ const useDownload = () => {
   // pending local edits). hasMergedSpots says Spots already came from the server another way (a dataset merged Spot by
   // Spot), so their images are looked for too. isWifiOnlyIgnored gets images on any connection, for a sync the user
   // asked for. Something open can have been edited since the sync began, and saved after this it would go over what came
-  // in, so then nothing is brought in (isHeld), for a sync after it is saved or discarded.
+  // in, so then nothing is brought in (isHeld), for a sync after it is saved or discarded. areLinksRestored says whether
+  // a dataset the user brought back had its Spots go back in their tags and memos, which then has to go up.
   const applyServerDownloads = async (serverDatasetsToPull,
     {hasMergedSpots = false, isWifiOnlyIgnored = false} = {}) => {
     // A download can replace the open project while this is fetching, and what was fetched belongs to the old one
     const projectId = project.id;
     const isSameProjectOpen = () => store.getState().project.project?.id === projectId;
+    let areLinksRestored = false;
     if (serverDatasetsToPull.length) {
       // A Spot with images is always fetched: the server gives each image with the version of the file it has, which
       // changes once a redrawn one is uploaded, while the Spot's timestamp doesn't
@@ -423,6 +426,10 @@ const useDownload = () => {
         addedDatasetFromServer({...serverDataset, spotIds: serverSpots[serverDataset.id].map(spot => spot.properties.id)})));
       // Local now matches the server for these datasets - record them as the new base.
       if (!isEmpty(datasetsToApply)) dispatch(setLastSyncedDatasets(datasetsToApply));
+      const datasetsBroughtBack = datasetsToApply.filter(({id}) => store.getState().project.linksOfDeletedDatasets
+        .some(({datasetId}) => isSameId(datasetId, id)));
+      datasetsBroughtBack.forEach(({id}) => dispatch(restoredDatasetLinks(id)));
+      areLinksRestored = !isEmpty(datasetsBroughtBack);
       // Loads don't flag a device save (listenerMiddleware), but a pull lands in the open project, so save it too
       dispatch(setLocalSaveNeeded());
     }
@@ -458,6 +465,7 @@ const useDownload = () => {
       }
     }
 
+    return {areLinksRestored};
   };
 
   // Brings in what changed in the server's project since the last sync, merged field by field into this device's against

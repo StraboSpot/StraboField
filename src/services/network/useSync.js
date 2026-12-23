@@ -186,7 +186,7 @@ const useSync = () => {
       onProjectSent?.();
     }
     const spotChangeSentIds = pushableIds.length
-      ? await uploadDatasetsByIds(pushableIds, {sampleSpotIds: unsentSamples.spotIds}) : [];
+      ? await uploadDatasetsByIds(pushableIds, {deleteIdsToSend, sampleSpotIds: unsentSamples.spotIds}) : [];
     // Turned down, as the server's copy changed since it was checked, or edited again while it went up
     const unsentIds = selectPendingUploadDatasetIds(store.getState()).filter(id => pushableIds.includes(id));
     // A merge moves a dataset's timestamp past the server's, so it goes up even with nothing of its own changed here,
@@ -231,6 +231,11 @@ const useSync = () => {
       isWifiOnlyIgnored: isUserStarted,
     });
     if (downloads?.isHeld) return {status: SYNC_STATUS.UNSAVED_EDITS};
+    // Refused if the server's copy changed since the last upload, it goes up with the next sync, merged first
+    if (downloads?.areLinksRestored && isSameProjectOpen()) {
+      await uploadDeletions();
+      await uploadProject({expectedTimestamp: store.getState().connections.lastSyncedProjectTimestamp});
+    }
     onStepDone?.(SYNC_STEP.BRING_IN);
     // Brought in, all but what waits for the user, which shows as a conflict
     if (isSameProjectOpen()) dispatch(setIncomingChanges(null));

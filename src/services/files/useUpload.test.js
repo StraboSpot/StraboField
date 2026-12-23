@@ -592,6 +592,32 @@ describe('a dataset deleted here', () => {
     expect(store.getState().project.deletedDatasetsToUpload.map(({datasetId}) => datasetId)).toEqual([12]);
   });
 
+  // The move changes the timestamp of the dataset left there, which mustn't pass for a change by someone else
+  it('isn\'t asked about after a sync that ended once a Spot had moved out of it', async () => {
+    const {getHook, store} = renderHook();
+    store.dispatch(movedSpotIdBetweenDatasets({spotIds: [1], toDatasetId: 13}));
+    store.dispatch(deletedDataset(12));
+    await ReactTestRenderer.act(async () => {
+      const {deleteIdsToSend} = await getHook().classifyServerDatasets();
+      await getHook().uploadDatasetsByIds([13], {deleteIdsToSend});
+    });
+    serverHas({12: 5, 13: store.getState().connections.lastSyncedDatasetTimestamps[13]});  // Spot 1's own timestamp
+    const {deleteIdsToSend} = await checkServer(getHook);
+    expect(deleteIdsToSend).toEqual([12]);
+    expect(store.getState().connections.conflictedDatasetDeletes).toEqual([]);
+  });
+
+  // It doesn't say whether the server still has the dataset
+  it('waits when the server\'s reply is empty', async () => {
+    mockServer.getDatasets.mockResolvedValue('');
+    const {getHook, store} = renderHook();
+    store.dispatch(deletedDataset(13));
+    await checkThenSendDeletes(getHook);
+    const {deletedDatasetsToUpload, deletionsToUpload} = store.getState().project;
+    expect(deletedDatasetsToUpload.map(({datasetId}) => datasetId)).toEqual([13]);
+    expect(deletionsToUpload).toEqual([]);
+  });
+
   it('is sent by the next sync when it was deleted after the server was checked', async () => {
     const {getHook, store} = renderHook();
     await ReactTestRenderer.act(async () => {
@@ -762,7 +788,7 @@ describe('a dataset unchanged here and deleted on the server', () => {
     const {project, spot} = store.getState();
     expect(spot.spots[3]).toBeDefined();
     expect(project.datasets[12].spotIds).toContain(3);
-    expect(project.movedSpotsToUpload).toEqual([{datasetId: 12, spotId: 3}]);
+    expect(project.movedSpotsToUpload).toEqual([{datasetId: 12, fromDatasetId: 13, spotId: 3}]);
   });
 
   // The user deletes it through the dataset's own delete, which says what read only stops
@@ -1556,7 +1582,7 @@ describe('sending Spots', () => {
   it('moves a Spot on the server before its new dataset\'s Spots go up, and that dataset first', async () => {
     const {getHook, store} = renderHook({});
     store.dispatch(movedSpotIdBetweenDatasets({spotIds: [1], toDatasetId: 13}));
-    expect(store.getState().project.movedSpotsToUpload).toEqual([{datasetId: 13, spotId: 1}]);
+    expect(store.getState().project.movedSpotsToUpload).toEqual([{datasetId: 13, fromDatasetId: 12, spotId: 1}]);
     await uploadDatasets(getHook, [12, 13]);
     expect(mockServer.updateDataset.mock.calls.map(([dataset]) => dataset.id)).toEqual([13, 12]);
     expect(mockServer.moveSpotToDataset).toHaveBeenCalledWith(1, 13, 5);  // The Spot's own timestamp
@@ -1583,7 +1609,7 @@ describe('sending Spots', () => {
     await ReactTestRenderer.act(async () => {
       await expect(getHook().uploadDatasetsByIds([13])).rejects.toThrow('unavailable');
     });
-    expect(store.getState().project.movedSpotsToUpload).toEqual([{datasetId: 13, spotId: 1}]);
+    expect(store.getState().project.movedSpotsToUpload).toEqual([{datasetId: 13, fromDatasetId: 12, spotId: 1}]);
   });
 });
 

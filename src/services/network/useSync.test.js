@@ -230,6 +230,19 @@ describe('the project', () => {
     expect(calls).toEqual(['deletes', 'project', 'datasets', 'dataset deletes', 'deletes']);
   });
 
+  // Its Spots go back in their tags and memos only once they are here, after the project went up
+  it('goes up again when a dataset brought back put its Spots back in their tags', async () => {
+    mockApplyServerDownloads.mockResolvedValue({areLinksRestored: true});
+    serverCheckFinds({toPull: [{id: 13}]});
+    const getApi = renderHook();
+    await sync(getApi);
+    const uploadCount = mockUpload.uploadProject.mock.calls.length;
+    mockUpload.uploadProject.mockClear();
+    mockApplyServerDownloads.mockResolvedValue({areLinksRestored: false});
+    await sync(getApi);
+    expect(uploadCount).toBe(mockUpload.uploadProject.mock.calls.length + 1);
+  });
+
   // Never there, so there is nothing to merge with, and it goes up whole
   it('isn\'t merged when the server doesn\'t have it', async () => {
     serverCheckFinds({isProjectOnServer: false});

@@ -312,8 +312,11 @@ const useUpload = () => {
   };
 
   // The Spots moved into the dataset since the last upload. They go up before its Spots do: a Spot sent under its new
-  // dataset while the server still has it in the old one ends up in both. Returns whether there were any to send.
-  const uploadMovesInto = async (dataset, projectId) => {
+  // dataset while the server still has it in the old one ends up in both. A move changes the timestamp of the dataset
+  // left there too, so for one deleted here and to be deleted there (deleteIdsToSend) that is its base from then on, or
+  // a sync that ends before deleting it would leave it looking changed on the server. Returns whether there were any to
+  // send.
+  const uploadMovesInto = async (dataset, projectId, deleteIdsToSend) => {
     const moves = store.getState().project.movedSpotsToUpload.filter(move => isSameId(move.datasetId, dataset.id)
       && !isSpotChangeHeld(move.spotId));
     for (const move of moves) {
@@ -323,6 +326,9 @@ const useUpload = () => {
       const spotTimestamp = store.getState().spot.spots[move.spotId]?.properties.modified_timestamp ?? dataset.modified_timestamp;
       try {
         await moveSpotToDataset(move.spotId, dataset.id, spotTimestamp);
+        if (deleteIdsToSend.some(id => isSameId(id, move.fromDatasetId))) {
+          dispatch(setLastSyncedDatasets([{id: move.fromDatasetId, modified_timestamp: spotTimestamp}]));
+        }
       }
       catch (err) {
         // Made and moved since the last upload, so not on the server yet: it goes up with this dataset's Spots
@@ -336,7 +342,8 @@ const useUpload = () => {
   // The server leaves the dataset's other Spots as they are, so deletes and moves are sent on their own. Returns
   // whether anything went up (isSpotChangeSent) and whether the server refused a Spot (isSpotRefused), as it does one
   // changed or deleted there since the sync's check. One refused still has its change to send.
-  const uploadSpots = async (dataset, projectId, {isSendingAllSpots = false, sampleSpotIds = new Set()} = {}) => {
+  const uploadSpots = async (dataset, projectId,
+    {deleteIdsToSend = [], isSendingAllSpots = false, sampleSpotIds = new Set()} = {}) => {
     let datasetSpots;
     let isSpotRefused = false;
     let isSpotSent = false;
@@ -356,7 +363,7 @@ const useUpload = () => {
       datasetSpots.forEach(spotValue => checkValidDateTime(spotValue));
     }
     try {
-      const isMoveSent = await uploadMovesInto(dataset, projectId);
+      const isMoveSent = await uploadMovesInto(dataset, projectId, deleteIdsToSend);
       if (!isProjectStillOpen(projectId)) return {isSpotChangeSent: isMoveSent, isSpotRefused: isSpotRefused};
       if (!isEmpty(datasetSpots)) {
         const spotCollection = {
@@ -440,8 +447,11 @@ const useUpload = () => {
     });
     if (!isEmpty(goneDeleteIds) && selectHasUnsavedEdits(store.getState())) return {isHeld: true};
     if (!isEmpty(checkedDatasets)) dispatch(setLastSyncedDatasets(checkedDatasets));
-    dispatch(setConflictedDatasetDeletes(deleteConflicts));
-    settledDeleteIds.forEach(datasetId => dispatch(removedDatasetDeleteUploaded({datasetId: datasetId})));
+    // An empty reply doesn't say whether the server still has a dataset deleted here, so its delete waits
+    if (serverReply !== undefined) {
+      dispatch(setConflictedDatasetDeletes(deleteConflicts));
+      settledDeleteIds.forEach(datasetId => dispatch(removedDatasetDeleteUploaded({datasetId: datasetId})));
+    }
     // Read before they go, for the sync's summary
     const deletedDatasetNames = goneDeleteIds.map(id => store.getState().project.datasets[id].name);
     goneDeleteIds.forEach(deleteDatasetGoneFromServer);

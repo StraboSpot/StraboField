@@ -9,7 +9,7 @@ import {getSamplesSplitByDataset, getSamplesWithout} from '../../samples/samples
 import {canMoveSpotIdsToDataset} from '../../spots/spots.helpers';
 import {deletedSpot, deletedSpots, editedSpotProperties} from '../../spots/spots.slice';
 import useSpots from '../../spots/useSpots';
-import {deletedDataset, movedSpotIdBetweenDatasets} from '../projects.slice';
+import {deletedDataset, movedSpotIdBetweenDatasets, recordedDatasetLinks} from '../projects.slice';
 import useProject from '../useProject';
 
 // An image basemap or strat section open on the map whose Spot is about to go would be left with no Spot holding it,
@@ -44,6 +44,7 @@ export const deleteDatasetWithSamples = ({dataset, datasets, spots}, dispatch, o
   onBeforeDelete?.([...datasetSpots, ...samplesToDelete]);
   if (!isEmpty(spotIdsToDelete)) {
     console.log(spotIdsToDelete.length, 'Spot(s) in Dataset to Delete.');
+    dispatch(recordedDatasetLinks(dataset.id));
     // Ahead of the dataset itself, as the Spots take their ids out of the tags and memos holding them as they go.
     // The Spots' image files are kept on purpose. Auto saves, and saves made without images, hold no image
     // files and take them from the shared images folder when restored, so deleting them here would lose any

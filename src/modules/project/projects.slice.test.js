@@ -14,11 +14,13 @@ import projectSliceReducer, {
   migrateMemoTimestamps,
   movedSpotIdBetweenDatasets,
   PROJECT_STATE_RESTORED_ON_OPEN,
+  recordedDatasetLinks,
   recordedNewSpots,
   removedDatasetDeleteUploaded,
   removedDeletionsUploaded,
   removedExpectedServerSpots,
   removedSpotChangeUploaded,
+  restoredDatasetLinks,
   restoredSpotReferences,
   setActiveDatasets,
   setActiveDatasetsMultiple,
@@ -27,6 +29,7 @@ import projectSliceReducer, {
   setTargetDataset,
   setUseContinuousTagging,
   setUseTemplate,
+  undidDatasetDelete,
   updatedProject,
   updatedProjectPreference,
 } from './projects.slice';
@@ -174,11 +177,20 @@ describe('Spot deletes and moves waiting to upload', () => {
 
   it('keeps only a Spot\'s last move, and none for a Spot already in the dataset', () => {
     const moved = reduce(getDatasetsState(), movedSpotIdBetweenDatasets({spotIds: [spotId], toDatasetId: 13}));
-    expect(moved.movedSpotsToUpload).toEqual([{datasetId: 13, spotId: spotId}]);
+    expect(moved.movedSpotsToUpload).toEqual([{datasetId: 13, fromDatasetId: 12, spotId: spotId}]);
     const movedBack = reduce(moved, movedSpotIdBetweenDatasets({spotIds: [spotId], toDatasetId: 12}));
-    expect(movedBack.movedSpotsToUpload).toEqual([{datasetId: 12, spotId: spotId}]);
+    expect(movedBack.movedSpotsToUpload).toEqual([{datasetId: 12, fromDatasetId: 12, spotId: spotId}]);
     const notMoved = reduce(movedBack, movedSpotIdBetweenDatasets({spotIds: [spotId], toDatasetId: 12}));
-    expect(notMoved.movedSpotsToUpload).toEqual([{datasetId: 12, spotId: spotId}]);
+    expect(notMoved.movedSpotsToUpload).toEqual([{datasetId: 12, fromDatasetId: 12, spotId: spotId}]);
+  });
+
+  // The server still has it in the dataset it left, which deleting the other one there leaves alone
+  it('keeps the delete of a Spot moved into a dataset that is then deleted, under the dataset it left', () => {
+    const moved = reduce(getDatasetsState(), movedSpotIdBetweenDatasets({spotIds: [spotId], toDatasetId: 13}));
+    const spotsDeleted = reduce(moved, deletedSpots([spotId, 1756000000003]));
+    expect(spotsDeleted.datasets[12]).not.toBe(moved.datasets[12]);  // So it goes up, with the delete
+    expect(reduce(spotsDeleted, deletedDataset(13)).deletedSpotsToUpload).toEqual(
+      [{datasetId: 12, deletedTimestamp: expect.any(Number), spotId: spotId}]);
   });
 
   it('drops the move of a Spot deleted afterwards', () => {
@@ -487,7 +499,53 @@ describe('mergedDatasetFromServer', () => {
 });
 
 // A prepared package's Spots, which the server doesn't have yet however old they are
+// Deleting a dataset takes its Spots out of their tags and memos, on the server too before a conflict is found
+describe('a dataset deleted here and brought back', () => {
+  const withSpotsReducer = propagateModifiedTimestamps(
+    combineReducers({project: projectSliceReducer, spot: spotSliceReducer}));
+  const spots = Object.fromEntries([spotId, otherSpotId].map(id => [id, {properties: {id: id}, type: 'Feature'}]));
+  const tag = {features: {[spotId]: ['f1']}, id: 't1', spots: [spotId, otherSpotId]};
+  const memo = {id: 'm1', spots: [spotId]};
+  const deleteDataset12 = () => [recordedDatasetLinks(12), deletedSpot(spotId), deletedSpot(otherSpotId),
+    deletedDataset(12)].reduce((state, action) => withSpotsReducer(state, action), {
+    project: {...initialState, ...getDatasetsState(),
+      project: {modified_timestamp: 1, reports: [memo, {id: 'm2'}], tags: [tag, {id: 't2'}]}},
+    spot: {recentViews: [], selectedSpot: {}, spots: spots},
+  }).project;
+  const bringBack = (state, spotIds) => [undidDatasetDelete(12),
+    addedDatasetFromServer({id: 12, modified_timestamp: 9, name: 'Dataset 1', spotIds: spotIds}),
+    restoredDatasetLinks(12)].reduce(projectReducer, state);
+
+  it('has its Spots back in their tags and memos, for the server too', () => {
+    const deleted = deleteDataset12();
+    expect(deleted.project.tags[0].spots).toBeUndefined();
+    const {linksOfDeletedDatasets, project, restoredDeletionsToUpload} = bringBack(deleted, [spotId, otherSpotId]);
+    expect(project.tags[0]).toMatchObject(tag);
+    expect(project.reports[0]).toMatchObject(memo);
+    expect(restoredDeletionsToUpload.map(({id}) => id)).toEqual([`t1/${spotId}`, `t1/${otherSpotId}`]);
+    expect(linksOfDeletedDatasets).toEqual([]);
+  });
+
+  it('leaves out a Spot the server no longer has', () => {
+    const {project} = bringBack(deleteDataset12(), [otherSpotId]);
+    expect(project.tags[0].spots).toEqual([otherSpotId]);
+    expect(project.reports[0].spots).toBeUndefined();
+  });
+
+  it('keeps nothing of them once the server has deleted it', () => {
+    const deleted = deleteDataset12();
+    expect(deleted.linksOfDeletedDatasets).toHaveLength(1);
+    expect(projectReducer(deleted, removedDatasetDeleteUploaded({datasetId: 12})).linksOfDeletedDatasets).toEqual([]);
+  });
+});
+
 describe('recordedNewSpots', () => {
+  // Deleted here before, one has an older timestamp than its delete, so the server would refuse it for good
+  it('has the server forget any delete of the Spots', () => {
+    const {restoredDeletionsToUpload} = projectReducer(getDatasetsState(), recordedNewSpots([spotId]));
+    expect(restoredDeletionsToUpload).toEqual([{id: spotId, type: 'spot'}]);
+  });
+
   it('records each Spot as one the server doesn\'t have, changing no timestamp', () => {
     const state = projectReducer(getDatasetsState(), recordedNewSpots([String(spotId)]));
     expect(getRecordedTimestamps(state)).toEqual({[spotId]: null});

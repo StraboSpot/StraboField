@@ -146,6 +146,34 @@ export const normalizeProject = (project) => {
   return project;
 };
 
+// Puts Spots back in the tags and memos that held them, given as they were, where those are still here
+const putBackInTagsAndMemos = (state, {memos = [], tags = []}, isRestoredId) => {
+  const timestamp = Date.now();
+  const putBackIn = (record, recordBefore) => {
+    const spotIdsHeld = recordBefore.spots?.filter(isRestoredId) || [];
+    const featureSpotIds = Object.keys(recordBefore.features || {}).filter(isRestoredId);
+    if (!record || (isEmpty(spotIdsHeld) && isEmpty(featureSpotIds))) return;
+    if (!isEmpty(spotIdsHeld)) record.spots = putBackItems(record.spots, recordBefore.spots, isRestoredId);
+    featureSpotIds.forEach((spotId) => {
+      record.features = {...record.features, [spotId]: recordBefore.features[spotId]};
+    });
+    record.modified_timestamp = timestamp;
+  };
+  memos.filter(Boolean).forEach((memoBefore) => {
+    putBackIn(state.project.reports?.find(memo => memo?.id === memoBefore.id), memoBefore);
+  });
+  tags.filter(Boolean).forEach((tagBefore) => {
+    const tag = state.project.tags?.find(tagNow => tagNow?.id === tagBefore.id);
+    putBackIn(tag, tagBefore);
+    // The tag pages save from this copy
+    if (state.selectedTag?.id === tagBefore.id) putBackIn(state.selectedTag, tagBefore);
+    if (tag) {
+      recordRestores(state, (tagBefore.spots || []).filter(isRestoredId).map(
+        spotId => ({id: getTagSpotDeletionId(tagBefore.id, spotId), type: DELETION_TYPE.TAG_SPOT})));
+    }
+  });
+};
+
 // A Spot deleted, however that came about, takes its id out of the datasets, tags and memos holding it in the same
 // dispatch, so none of them is left pointing at a Spot that is gone. Matched as strings, as isSameId does, through a
 // Set, since a dataset delete takes all its Spots at once and there can be thousands. The tags and memos changed take
@@ -153,13 +181,25 @@ export const normalizeProject = (project) => {
 const removeDeletedSpotIds = (state, spotIds, timestamp) => {
   const deletedSpotIds = new Set(spotIds.map(String));
   const isDeletedId = id => deletedSpotIds.has(String(id));
+  // One whose move hasn't gone up is still in the dataset it left on the server, so it is deleted from that one there
+  const datasetIdsLeft = new Map(state.movedSpotsToUpload.filter(move => state.datasets[move.fromDatasetId])
+    .map(({fromDatasetId, spotId}) => [String(spotId), fromDatasetId]));
+  const datasetIdsToSend = new Set();
   // Only the datasets holding a Spot are written, so the rest are not marked modified
   Object.values(state.datasets).forEach((dataset) => {
     const spotIdsDeletedHere = dataset.spotIds?.filter(isDeletedId) || [];
     if (isEmpty(spotIdsDeletedHere)) return;
     dataset.spotIds = dataset.spotIds.filter(id => !isDeletedId(id));
-    spotIdsDeletedHere.forEach(spotId => state.deletedSpotsToUpload.push(
-      {datasetId: dataset.id, deletedTimestamp: timestamp, spotId: spotId}));
+    spotIdsDeletedHere.forEach((spotId) => {
+      const datasetIdLeft = datasetIdsLeft.get(String(spotId));
+      if (datasetIdLeft !== undefined) datasetIdsToSend.add(datasetIdLeft);
+      state.deletedSpotsToUpload.push(
+        {datasetId: datasetIdLeft ?? dataset.id, deletedTimestamp: timestamp, spotId: spotId});
+    });
+  });
+  // As new objects, which count as changed, so the deletes go up with them
+  datasetIdsToSend.forEach((datasetId) => {
+    state.datasets[datasetId] = {...state.datasets[datasetId]};
   });
   // The tags' copies on the server keep them otherwise
   recordDeletions(state, (state.project.tags || []).flatMap(tag => (tag?.spots || []).filter(isDeletedId).map(
@@ -199,9 +239,10 @@ const initialProjectState = {
   // when asked to, and an upload sends only the datasets there are. The time is recorded there after (deletionsToUpload),
   // as a delete made offline can be sent days later. [{datasetId, deletedTimestamp}]
   deletedDatasetsToUpload: [],
-  // Spots deleted since the last upload, each with the dataset it was in and when it was deleted here, and Spots moved
-  // to another dataset, each with the dataset moved to. An upload sends only the Spots there are, so it would leave a
-  // deleted Spot on the server and a moved one in both datasets.
+  // Spots deleted since the last upload, each with the dataset the server has it in and when it was deleted here, and
+  // Spots moved to another dataset, each with the dataset moved to and the one the server still has it in
+  // (fromDatasetId, which a move from an older version of the app lacks). An upload sends only the Spots there are, so
+  // it would leave a deleted Spot on the server and a moved one in both datasets.
   deletedSpotsToUpload: [],
   // The deletes for the server to record (POST /projectDeletions), each a DELETION_TYPE, an id and when it was deleted
   // here. The server keeps every tag, memo, template and Spot of a tag an upload leaves out, so leaving one out deletes
@@ -219,6 +260,9 @@ const initialProjectState = {
   isImageTransferring: false,
   isMultipleFeaturesTaggingEnabled: false,
   isTestingMode: false,
+  // The tags and memos holding a deleted dataset's Spots, as they were, for its Spots to go back in if the user brings
+  // it back. Kept until the server has deleted it, or it is back. [{datasetId, memos, tags}]
+  linksOfDeletedDatasets: [],
   movedSpotsToUpload: [],
   project: {},
   projectTransferProgress: 0,
@@ -234,8 +278,9 @@ const initialProjectState = {
 
 // Opening a save from the device restores these. projects.slice.test.js lists the fields it leaves out, and why.
 export const PROJECT_STATE_RESTORED_ON_OPEN = [
-  'deletedDatasetsToUpload', 'deletedSpotsToUpload', 'deletionsToUpload', 'expectedServerCopies', 'movedSpotsToUpload',
-  'readOnlyDatasetsIds', 'restoredDeletionsToUpload', 'sampleSpotIdsToUpload'];
+  'deletedDatasetsToUpload', 'deletedSpotsToUpload', 'deletionsToUpload', 'expectedServerCopies',
+  'linksOfDeletedDatasets', 'movedSpotsToUpload', 'readOnlyDatasetsIds', 'restoredDeletionsToUpload',
+  'sampleSpotIdsToUpload'];
 
 // The changes waiting to upload, with the ones for the dataset given left out: its deletes and moves, and the Spots it
 // holds or held, given as they were before the action
@@ -468,6 +513,12 @@ const projectSlice = createSlice({
       // Only the datasets whose Spots change are written, so the rest are not marked modified. A Spot already in the
       // dataset it is moved to keeps its place there, rather than going to the end and marking the dataset modified.
       const movedSpotIds = spotIds.filter(spotId => !isSpotIdInDataset(state.datasets[toDatasetId], spotId));
+      // Moved again before the first move went up, it is still where it was before that one on the server
+      const moves = movedSpotIds.map((spotId) => {
+        const moveBefore = state.movedSpotsToUpload.find(move => isSameId(move.spotId, spotId));
+        const {fromDatasetId} = moveBefore ?? {fromDatasetId: getDatasetWithSpotId(state.datasets, spotId)?.id};
+        return {datasetId: toDatasetId, fromDatasetId: fromDatasetId, spotId: spotId};
+      });
       Object.entries(state.datasets).forEach(([datasetId, dataset]) => {
         const currentSpotIds = dataset.spotIds || [];
         const updatedSpotIds = datasetId === toDatasetId.toString()
@@ -478,7 +529,7 @@ const projectSlice = createSlice({
       // Only the last move of a Spot needs to go up
       state.movedSpotsToUpload = [
         ...state.movedSpotsToUpload.filter(({spotId}) => !movedSpotIds.some(movedId => isSameId(movedId, spotId))),
-        ...movedSpotIds.map(spotId => ({datasetId: toDatasetId, spotId: spotId})),
+        ...moves,
       ];
     },
     // What propagateModifiedTimestamps found an action changed, which it applies here rather than to the state itself:
@@ -500,8 +551,10 @@ const projectSlice = createSlice({
     },
     // Spots new to this project that weren't made here, such as a prepared package's, whose timestamps say when they
     // were made, not when they arrived. Each is recorded as one the server doesn't have, so a sync sends it however old
-    // it is. A Spot already recorded keeps its record. [spotId]
+    // it is. A Spot already recorded keeps its record. One deleted before has the server forget the delete, or it would
+    // refuse a copy older than that. [spotId]
     recordedNewSpots(state, action) {
+      recordRestores(state, action.payload.map(spotId => ({id: spotId, type: DELETION_TYPE.SPOT})));
       action.payload.forEach((spotId) => {
         if (!(spotId in state.expectedServerCopies.spots)) recordServerSpot(state, spotId, null);
       });
@@ -512,6 +565,18 @@ const projectSlice = createSlice({
     recordedProjectFieldChange(state, action) {
       const {field, valueAfter, valueBefore} = action.payload;
       recordProjectFieldChanges(state, field, valueBefore, valueAfter);
+    },
+    // Called before the Spots of a dataset being deleted go, as they leave the tags and memos holding them
+    recordedDatasetLinks(state, action) {
+      const datasetId = action.payload;
+      const spotIds = new Set((state.datasets[datasetId]?.spotIds || []).map(String));
+      const isLinked = record => record?.spots?.some(id => spotIds.has(String(id)))
+        || Object.keys(record?.features || {}).some(id => spotIds.has(id));
+      const getLinks = records => (records || []).filter(isLinked).map(
+        ({features, id, spots}) => ({features: features, id: id, spots: spots}));
+      const links = {datasetId: datasetId, memos: getLinks(state.project.reports), tags: getLinks(state.project.tags)};
+      state.linksOfDeletedDatasets = state.linksOfDeletedDatasets.filter(other => !isSameId(other.datasetId, datasetId));
+      if (!isEmpty(links.memos) || !isEmpty(links.tags)) state.linksOfDeletedDatasets.push(links);
     },
     // A dataset deleted on the server is to go up again, so the server is to forget its delete
     recordedDatasetBack(state, action) {
@@ -528,6 +593,7 @@ const projectSlice = createSlice({
           ({deletedTimestamp}) => ({deleted_at: deletedTimestamp, id: datasetId, type: DELETION_TYPE.DATASET})));
       }
       state.deletedDatasetsToUpload = state.deletedDatasetsToUpload.filter(deleted => !isUploaded(deleted));
+      state.linksOfDeletedDatasets = state.linksOfDeletedDatasets.filter(links => !isUploaded(links));
     },
     // The server has these Spots as they are here now
     removedExpectedServerSpots(state, action) {
@@ -565,6 +631,15 @@ const projectSlice = createSlice({
     resetProjectState() {
       return initialProjectState;
     },
+    // A dataset the user brought back is here again, so those of its Spots the server still had go back in the tags and
+    // memos they were in
+    restoredDatasetLinks(state, action) {
+      const isOfDataset = links => isSameId(links.datasetId, action.payload);
+      const spotIds = new Set((state.datasets[action.payload]?.spotIds || []).map(String));
+      const links = state.linksOfDeletedDatasets.find(isOfDataset);
+      if (links) putBackInTagsAndMemos(state, links, id => spotIds.has(String(id)));
+      state.linksOfDeletedDatasets = state.linksOfDeletedDatasets.filter(other => !isOfDataset(other));
+    },
     // Undoes the delete of the Spots given: each goes back in the dataset, tags and memos that held it, given as they
     // were before the delete, as is any move of it still to go up. Everything else stays as it is now, as it can have
     // changed since, here or by a sync. A Spot whose dataset has been deleted since stays deleted.
@@ -589,31 +664,7 @@ const projectSlice = createSlice({
         ...movedSpots.filter(({spotId}) => spotIdsOnServer.some(id => isSameId(id, spotId))));
       state.deletedSpotsToUpload = state.deletedSpotsToUpload.filter(({spotId}) => !isRestoredId(spotId));
 
-      const timestamp = Date.now();
-      // Puts the Spots back in the tag or memo, if it is still there
-      const putBackIn = (record, recordBefore) => {
-        const spotIdsHeld = recordBefore.spots?.filter(isRestoredId) || [];
-        const featureSpotIds = Object.keys(recordBefore.features || {}).filter(isRestoredId);
-        if (!record || (isEmpty(spotIdsHeld) && isEmpty(featureSpotIds))) return;
-        if (!isEmpty(spotIdsHeld)) record.spots = putBackItems(record.spots, recordBefore.spots, isRestoredId);
-        featureSpotIds.forEach((spotId) => {
-          record.features = {...record.features, [spotId]: recordBefore.features[spotId]};
-        });
-        record.modified_timestamp = timestamp;
-      };
-      memos.filter(Boolean).forEach((memoBefore) => {
-        putBackIn(state.project.reports?.find(memo => memo?.id === memoBefore.id), memoBefore);
-      });
-      tags.filter(Boolean).forEach((tagBefore) => {
-        const tag = state.project.tags?.find(tagNow => tagNow?.id === tagBefore.id);
-        putBackIn(tag, tagBefore);
-        // The tag pages save from this copy
-        if (state.selectedTag?.id === tagBefore.id) putBackIn(state.selectedTag, tagBefore);
-        if (tag) {
-          recordRestores(state, (tagBefore.spots || []).filter(isRestoredId).map(
-            spotId => ({id: getTagSpotDeletionId(tagBefore.id, spotId), type: DELETION_TYPE.TAG_SPOT})));
-        }
-      });
+      putBackInTagsAndMemos(state, {memos, tags}, isRestoredId);
     },
     // Compared with isSameId, as a dataset id can be held as a string
     setActiveDatasets(state, action) {
@@ -758,6 +809,7 @@ export const {
   movedSpotIdBetweenDatasets,
   propagatedChanges,
   recordedDatasetBack,
+  recordedDatasetLinks,
   recordedNewSpots,
   recordedProjectFieldChange,
   removedDatasetDeleteUploaded,
@@ -766,6 +818,7 @@ export const {
   removedSampleSpotIdsToUpload,
   removedSpotChangeUploaded,
   resetProjectState,
+  restoredDatasetLinks,
   restoredSpotReferences,
   setActiveDatasets,
   setActiveDatasetsMultiple,
