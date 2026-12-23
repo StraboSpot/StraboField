@@ -62,6 +62,15 @@ beforeEach(() => {
   mockTestCustomMapUrl.mockReset();
 });
 
+// Shown under its short id, whichever the project holds
+it('deletes a Mapbox style the project holds by its full URL', async () => {
+  const {getHook, getOtherMaps, store} = renderHook();
+  const style = {id: 'mapbox://styles/me/abc', source: CUSTOM_MAP_SOURCES.MAPBOX_STYLES, title: 'Style'};
+  store.dispatch(addedProjectFromServer({id: 1, other_maps: [style, lastMap]}));
+  await ReactTestRenderer.act(async () => getHook().deleteMap('me/abc'));
+  expect(getOtherMaps()).toEqual([lastMap]);
+});
+
 it('keeps the project\'s other maps, in their order, when one is edited', async () => {
   const {getHook, getOtherMaps} = renderHook();
   await ReactTestRenderer.act(async () => getHook().updateMap({id: 'shown', title: 'Renamed'}));
