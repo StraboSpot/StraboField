@@ -54,15 +54,14 @@ const useServerRequests = () => {
 
   const deleteAccount = login => deleteRequest(`${baseUrl}${STRABO_APIS.ACCOUNT}`, basicAuth(login));
 
-  // Deletes its Spots with it, recording no deletion for them (server sync test 25). Sends when it was deleted on the
-  // device, so the server can turn down a copy last edited before then; the server ignores it so far (test 27).
-  const deleteDataset = (datasetId, deletedTimestamp) => deleteRequest(
-    `${baseUrl}/dataset/${datasetId}?modified_timestamp=${deletedTimestamp}`, basicAuth());
+  // Deletes its Spots with it, recording no deletion of it or them (server sync tests 25 and 27), so a copy sent later
+  // brings it back unless the delete is recorded through recordProjectDeletions too (test 36)
+  const deleteDataset = datasetId => deleteRequest(`${baseUrl}/dataset/${datasetId}`, basicAuth());
 
   // Records no deletion, so a copy of the Spot sent later brings it back, however old (server sync test 14), unless the
-  // delete is recorded through recordProjectDeletions too (test 32), which only /datasetspots honors so far. Accepts a
-  // Spot the server never had, which DELETE /feature doesn't. Takes {spotId, project, datasets}, and sets the
-  // project's and datasets' timestamps to the ones sent.
+  // delete is recorded through recordProjectDeletions too (test 32). Accepts a Spot the server never had, which
+  // DELETE /feature doesn't. Takes {spotId, project, datasets}, and sets the project's and datasets' timestamps to the
+  // ones sent.
   const deleteDatasetSpot = body => postRequest(`${baseUrl}/projectdatasetdeletespot`, body, basicAuth());
 
   const deleteProfileImage = login => deleteRequest(`${baseUrl}/profileimage`, basicAuth(login));
@@ -219,9 +218,10 @@ const useServerRequests = () => {
     {dataset_id: datasetId, modified_timestamp: modifiedTimestamp, spot_id: spotId}, basicAuth());
 
   // Records the deletes sent, so a later upload carrying an older copy of one leaves it out, and forgets the restored
-  // ones' deletes, which it does first. Tags, memos and templates are taken out of the project at once. A Spot is not:
-  // it is deleted through deleteDatasetSpot. At most 1000 items. Answers {recorded, refused: [{id, reason, type}],
-  // removed, restored}. Takes {deletions: [{deleted_at, id, type}], restored: [{id, type}]}.
+  // ones' deletes, which it does first. Tags, memos and templates are taken out of the project at once. A Spot or
+  // dataset is not: they are deleted through deleteDatasetSpot and deleteDataset. At most 1000 items. Answers
+  // {recorded, refused: [{id, reason, type}], removed, restored}. Takes {deletions: [{deleted_at, id, type}],
+  // restored: [{id, type}]}.
   const recordProjectDeletions = (projectId, body) =>
     postRequest(`${baseUrl}/projectDeletions/${projectId}`, body, basicAuth());
 

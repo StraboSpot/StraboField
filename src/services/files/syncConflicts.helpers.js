@@ -108,9 +108,12 @@ export const compareDatasetsWithServer = (state, serverDatasets, {isDatasetListR
   // here, it is deleted here too, as an unchanged Spot deleted there is, its samples taken at Spots filed elsewhere
   // moved to those Spots' datasets first. While anything in the project is read only, or when deleting it would delete
   // or change something outside it, it is a conflict instead: the user deletes it here through the dataset's own
-  // delete and its checks, or uploads this copy. One never synced (no base) is new here instead.
+  // delete and its checks, or uploads this copy. One never synced (no base) is new here instead, unless the server
+  // refused it as deleted: it stays in conflict until the user chooses, or each sync would send it to be refused again.
   if (!isDatasetListReceived) return comparison;
-  const goneIds = Object.keys(localDatasets).filter(id => !serverIds.has(id) && baseTimestamps[id] != null);
+  const wasSynced = id => baseTimestamps[id] != null;
+  const goneIds = Object.keys(localDatasets).filter(id => !serverIds.has(id)
+    && (wasSynced(id) || isDatasetInConflict(connections.conflictedDatasetIds, id)));
   const isChangedHere = id => pendingIds.includes(id) || hasRecordedSpotChange(localDatasets[id])
     || idsWithConflictInside.has(id);
   // Whether deleting it would delete or change something outside it, which the server didn't delete: a sample of one
@@ -124,7 +127,7 @@ export const compareDatasetsWithServer = (state, serverDatasets, {isDatasetListR
       || (localDatasets[id].spotIds || []).some(spotId => heldElsewhere.has(String(spotId)));
   };
   // A project opened meanwhile has none of these datasets, so the server's list says nothing of its own
-  const canDeleteHere = id => !isChangedHere(id) && isEmpty(projectState.readOnlyDatasetsIds)
+  const canDeleteHere = id => wasSynced(id) && !isChangedHere(id) && isEmpty(projectState.readOnlyDatasetsIds)
     && projectState.project?.id === projectId && !wouldChangeOutsideDataset(id);
   goneIds.forEach(id => (canDeleteHere(id) ? comparison.goneDeleteIds : comparison.goneConflictIds).push(id));
   return comparison;

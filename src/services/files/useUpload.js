@@ -8,6 +8,7 @@ import {mergeConflictedSpots} from './spotMerge.helpers';
 import {
   compareDatasetsWithServer,
   getDatasetBase,
+  isDatasetInConflict,
   mergeDatasetSpots,
   selectConflictedSpots,
 } from './syncConflicts.helpers';
@@ -15,6 +16,7 @@ import {useAutoSaveNow} from './useAutoSave';
 import {
   clearConflictedDatasetId,
   clearProjectSyncNeeded,
+  setConflictedDatasetIds,
   setDatasetConflicts,
   setLastSyncedDatasets,
   setLastSyncedProject,
@@ -32,6 +34,7 @@ import {
   getTagIdOfTagSpotDeletionId,
   mergedDatasetFromServer,
   normalizeProject,
+  recordedDatasetBack,
   removedDatasetDeleteUploaded,
   removedDeletionsUploaded,
   removedExpectedServerSpots,
@@ -132,7 +135,7 @@ const useUpload = () => {
     const {map, project: {datasets}, spot: {spots}} = store.getState();
     deleteDatasetWithSamples({dataset: datasets[datasetId], datasets: datasets, spots: spots}, dispatch,
       spotsToDelete => closeMapsHeldBySpots(spotsToDelete, map, dispatch));
-    dispatch(removedDatasetDeleteUploaded(datasetId));
+    dispatch(removedDatasetDeleteUploaded({datasetId: datasetId, isDeletedByServer: true}));
   };
 
   // The live project as every request sends it. The server takes the copy sent over its own, so each part in conflict
@@ -244,6 +247,15 @@ const useUpload = () => {
         // this was going up changed the timestamp, so the dataset still has changes to upload.
         dispatch(setLastSyncedDatasets([datasetToSend]));
         return isSpotChangeSent;
+      }
+      // Deleted on another device after this copy last changed, as one in a save opened from the device can have been.
+      // It waits for the user, as any dataset gone from the server does.
+      if (resJSON.refused?.some(({code}) => code === 'deleted')) {
+        const {conflictedDatasetIds} = store.getState().connections;
+        if (isProjectStillOpen(projectId) && !isDatasetInConflict(conflictedDatasetIds, dataset.id)) {
+          dispatch(setConflictedDatasetIds([...conflictedDatasetIds, String(dataset.id)]));
+        }
+        return false;
       }
       // The server turns down a copy no newer than its own. Nothing is lost, as the next sync merges the two.
       console.log(`Dataset ${dataset.name} changed on the server meanwhile, so it goes up next sync.`);
@@ -429,7 +441,7 @@ const useUpload = () => {
       });
     if (!isEmpty(goneDeleteIds) && selectHasUnsavedEdits(store.getState())) return {isHeld: true};
     if (!isEmpty(checkedDatasets)) dispatch(setLastSyncedDatasets(checkedDatasets));
-    settledDeleteIds.forEach(datasetId => dispatch(removedDatasetDeleteUploaded(datasetId)));
+    settledDeleteIds.forEach(datasetId => dispatch(removedDatasetDeleteUploaded({datasetId: datasetId})));
     goneDeleteIds.forEach(deleteDatasetGoneFromServer);
     const mergedIds = [];
     const mergedReceivedIds = [];  // Merged and took something from the server, for the sync's summary
@@ -479,6 +491,9 @@ const useUpload = () => {
     if (busyMessage) throw Error(busyMessage);
     try {
       if (await settleIfBackOnServer(datasetId)) return;
+      // The server forgets the delete first, or it would refuse this copy when this device's clock is behind
+      dispatch(recordedDatasetBack(datasetId));
+      await uploadDeletions();
       // Sent whole, so none of its Spots is in conflict with a server copy any more
       dispatch(setDatasetConflicts({conflicts: [], datasetId: datasetId}));
       const dataset = store.getState().project.datasets[datasetId];
@@ -524,10 +539,10 @@ const useUpload = () => {
   // deleting its old one there first would delete it too.
   const uploadDatasetDeletes = async () => {
     const projectId = store.getState().project.project?.id;
-    for (const {datasetId, deletedTimestamp} of store.getState().project.deletedDatasetsToUpload) {
+    for (const {datasetId} of store.getState().project.deletedDatasetsToUpload) {
       if (!isProjectStillOpen(projectId)) return;
-      await deleteDataset(datasetId, deletedTimestamp);
-      dispatch(removedDatasetDeleteUploaded(datasetId));
+      await deleteDataset(datasetId);
+      dispatch(removedDatasetDeleteUploaded({datasetId: datasetId}));
     }
   };
 
@@ -538,7 +553,7 @@ const useUpload = () => {
   };
 
   // The deletes made here and those undone, for the server to record. Called before the project goes up, or its reply
-  // brings back what was deleted here, and again after the datasets, for the Spots their uploads deleted. One in
+  // brings back what was deleted here, and again after the datasets, for the Spots and datasets deleted there. One in
   // conflict waits, and one the server can't record or refuses is let go rather than kept to try again.
   const uploadDeletions = async () => {
     const {connections, project: {deletionsToUpload, project, restoredDeletionsToUpload}} = store.getState();

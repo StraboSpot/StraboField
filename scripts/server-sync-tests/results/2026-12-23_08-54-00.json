@@ -1,0 +1,48 @@
+{
+  "ranAt": "2026-12-23T15:54:00.117Z",
+  "testsRun": [
+    "36"
+  ],
+  "results": {
+    "36": {
+      "result": {
+        "isTypeListed": true,
+        "record": {
+          "status": 200,
+          "body": "{\"recorded\":4,\"restored\":0,\"removed\":0,\"refused\":[],\"marked\":0}"
+        },
+        "older": {
+          "status": 200,
+          "modifiedOnServer": false,
+          "refused": [
+            "dataset deleted"
+          ],
+          "isBack": false
+        },
+        "olderThroughProjectdatasetsspots": {
+          "status": 200,
+          "refused": [
+            "dataset deleted",
+            "spot dataset_deleted"
+          ],
+          "isBack": false
+        },
+        "newer": {
+          "status": 201,
+          "modifiedOnServer": true,
+          "isBack": true
+        },
+        "restore": {
+          "status": 200,
+          "body": "{\"recorded\":0,\"restored\":1,\"removed\":0,\"refused\":[],\"marked\":0}"
+        },
+        "olderAfterRestore": {
+          "status": 201,
+          "modifiedOnServer": true,
+          "isBack": true
+        }
+      },
+      "title": "A dataset delete recorded through /projectDeletions, then copies of the dataset sent again"
+    }
+  }
+}

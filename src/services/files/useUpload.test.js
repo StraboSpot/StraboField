@@ -125,7 +125,7 @@ beforeEach(() => {
   mockServer.moveSpotToDataset.mockResolvedValue({});
   mockServer.updateProjectDatasetsSpots.mockResolvedValue({});
   mockServer.updateProject.mockResolvedValue({});
-  mockServer.getProjectDeletionTypes.mockResolvedValue(['report', 'tag', 'tag_spot', 'spot', 'template']);
+  mockServer.getProjectDeletionTypes.mockResolvedValue(['report', 'tag', 'tag_spot', 'spot', 'template', 'dataset']);
   mockServer.recordProjectDeletions.mockResolvedValue({recorded: 1, refused: [], removed: 1, restored: 0});
   serverHas(SYNCED_TIMESTAMPS);
   serverSpotsAre([makeSpot(1, 9)]);
@@ -484,19 +484,22 @@ describe('a dataset deleted here', () => {
     });
   };
 
-  // Sent with when it was deleted here, however long before the sync that was
+  // Recorded with when it was deleted here, however long before the sync that was
   it('is deleted on the server, and not brought back down', async () => {
     changedOnServer(13);
     const {getHook, store} = renderHook();
     store.dispatch(deletedDataset(13));
     const [{deletedTimestamp}] = store.getState().project.deletedDatasetsToUpload;
     await checkThenSendDeletes(getHook);
-    expect(mockServer.deleteDataset).toHaveBeenCalledWith(13, deletedTimestamp);
+    expect(mockServer.deleteDataset).toHaveBeenCalledWith(13);
     expect(store.getState().project.deletedDatasetsToUpload).toEqual([]);
     expect(store.getState().project.datasets[13]).toBeUndefined();
+    // The delete itself records nothing, so an older copy sent later would bring the dataset back
+    expect(store.getState().project.deletionsToUpload).toEqual(
+      [{deleted_at: deletedTimestamp, id: 13, type: 'dataset'}]);
   });
 
-  // Never uploaded, or deleted there too
+  // Never uploaded, deleted there too, or deleted by a sync that never got the server's answer
   it('asks nothing of the server when the server doesn\'t have it', async () => {
     serverHas({12: 4});
     const {getHook, store} = renderHook();
@@ -859,6 +862,16 @@ describe('keeping this device\'s copy over a conflict', () => {
     expect(mockServer.getDatasetSpots).not.toHaveBeenCalled();
     expect(getSentSpotIds()).toEqual([1, 3]);
   });
+
+  // Or it would refuse the copy when this device's clock is behind the one that deleted it
+  it('has the server forget the delete before the dataset goes up', async () => {
+    serverHas({13: 5});
+    const {getHook, store} = renderHook();
+    await keepDevice(store, getHook);
+    expect(mockServer.recordProjectDeletions.mock.calls[0][1].restored).toEqual([{id: 12, type: 'dataset'}]);
+    expect(mockServer.recordProjectDeletions.mock.invocationCallOrder[0])
+      .toBeLessThan(mockServer.updateDataset.mock.invocationCallOrder[0]);
+  });
 });
 
 describe('checking whether a dataset in conflict is back on the server', () => {
@@ -908,6 +921,21 @@ it('leaves a dataset the server turned down to go up with the next sync, not as 
   await uploadDataset12(getHook);
   expect(store.getState().connections.conflictedDatasetIds).toEqual([]);
   expect(getPendingIds(store)).toEqual(['12']);
+});
+
+// As one in an old save opened from the device, which has no sync to tell that it was deleted
+it('leaves a dataset the server refuses as deleted to the user, not sending it again', async () => {
+  serverHas({13: 5});
+  mockServer.updateDataset.mockResolvedValue({modified_on_server: false,
+    refused: [{code: 'deleted', id: 12, modified_timestamp: null, type: 'dataset'}]});
+  const {getHook, store} = renderHook({13: 5});
+  await checkThenUploadDatasets(getHook);
+  expect(store.getState().connections.conflictedDatasetIds).toEqual(['12']);
+  const {conflictIds, uploadedIds} = await checkThenUploadDatasets(getHook);
+  expect(conflictIds).toEqual(['12']);
+  expect(uploadedIds).toEqual([12]);  // Only by the first
+  expect(mockServer.updateProjectDatasetsSpots).not.toHaveBeenCalled();
+  expect(store.getState().project.datasets[12]).toBeDefined();
 });
 
 it('has nothing left to upload of a dataset once uploaded', async () => {

@@ -18,6 +18,7 @@ import {isSameId} from '../../shared/helpers';
 import {store} from '../../store/ConfigureStore';
 import {
   getIncomingChanges,
+  isDatasetInConflict,
   isSpotInConflict,
   selectConflictCount,
   selectIsProjectKeptOnDevice,
@@ -173,8 +174,6 @@ const useSync = () => {
     }
     const spotChangeSentIds = pushableIds.length
       ? await uploadDatasetsByIds(pushableIds, {sampleSpotIds: unsentSamples.spotIds}) : [];
-    // The Spots the datasets' uploads deleted
-    if (pushableIds.length) await uploadDeletions();
     // Turned down, as the server's copy changed since it was checked, or edited again while it went up
     const unsentIds = selectPendingUploadDatasetIds(store.getState()).filter(id => pushableIds.includes(id));
     // A merge moves a dataset's timestamp past the server's, so it goes up even with nothing of its own changed here,
@@ -182,6 +181,8 @@ const useSync = () => {
     const sentIds = pushableIds.filter(id => !unsentIds.includes(id)
       && (!mergedIds.includes(id) || spotChangeSentIds.includes(id)));
     await uploadDatasetDeletes();
+    // The Spots the datasets' uploads deleted, and the datasets just deleted
+    await uploadDeletions();
     onStepDone?.(SYNC_STEP.SEND);
 
     // Images go up when something was pushed or an earlier try left some, or always when the user asked, as the check
@@ -221,7 +222,9 @@ const useSync = () => {
     // Brought in, all but what waits for the user, which shows as a conflict
     if (isSameProjectOpen()) dispatch(setIncomingChanges(null));
     return {
-      hasUnsentDatasets: unsentIds.length > 0,
+      // One refused as deleted on the server waits for the user, so another sync wouldn't send it
+      hasUnsentDatasets: unsentIds.some(
+        id => !isDatasetInConflict(store.getState().connections.conflictedDatasetIds, id)),
       imageError: imageError,
       imageStatus: imageStatus,
       // Only for changes made here: one pushed just because a dataset went up has nothing of the user's to report

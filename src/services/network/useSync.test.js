@@ -184,8 +184,8 @@ describe('the project', () => {
   });
 
   // The server keeps what an upload leaves out, so the project's reply would bring back what was deleted here. The
-  // datasets' uploads delete Spots, recorded once they are up.
-  it('records the deletes before the project goes up, and again once the datasets are up', async () => {
+  // datasets' uploads delete Spots, recorded once they are up, and datasets are recorded once deleted there.
+  it('records the deletes before the project goes up, and again once the datasets are up and deleted', async () => {
     const calls = [];
     mockUpload.uploadDeletions.mockImplementation(async () => calls.push('deletes'));
     mockUpload.uploadProject.mockImplementation(async () => calls.push('project'));
@@ -193,8 +193,9 @@ describe('the project', () => {
       calls.push('datasets');
       return [];
     });
+    mockUpload.uploadDatasetDeletes.mockImplementation(async () => calls.push('dataset deletes'));
     await sync(renderHook());
-    expect(calls).toEqual(['deletes', 'project', 'datasets', 'deletes']);
+    expect(calls).toEqual(['deletes', 'project', 'datasets', 'dataset deletes', 'deletes']);
   });
 
   // Never there, so there is nothing to merge with, and it goes up whole
@@ -218,6 +219,20 @@ it('sends, uploads images, then brings down changes, saying as each step ends', 
   });
   expect(steps).toEqual([[SYNC_STEP.SEND, 1, 0, 0], [SYNC_STEP.IMAGES, 1, 1, 0], [SYNC_STEP.BRING_IN, 1, 1, 1]]);
   expect(result).toEqual(expect.objectContaining({imageStatus: {failed: 0, success: 2}, status: SYNC_STATUS.DONE}));
+});
+
+// Another sync would only have it refused again
+it('doesn\'t say to retry a dataset the server refused as deleted, which waits for the user', async () => {
+  const getApi = renderHook();
+  mockUpload.uploadDatasetsByIds.mockImplementation(async (ids) => {
+    mockStore.dispatch(setConflictedDatasetIds(ids));
+    return [];
+  });
+  let result;
+  await ReactTestRenderer.act(async () => {
+    result = await getApi().syncProject();
+  });
+  expect(result).toEqual(expect.objectContaining({conflictCount: 1, hasUnsentDatasets: false}));
 });
 
 // For the summary at the end of a sync the user asked for. A dataset merged brought in the server's changes too, and

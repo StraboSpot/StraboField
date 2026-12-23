@@ -25,7 +25,14 @@ import {
 
 // What the server records a delete of (POST /projectDeletions). A tag_spot is a Spot taken out of a tag, with the id
 // "<tag id>/<spot id>".
-export const DELETION_TYPE = {MEMO: 'report', SPOT: 'spot', TAG: 'tag', TAG_SPOT: 'tag_spot', TEMPLATE: 'template'};
+export const DELETION_TYPE = {
+  DATASET: 'dataset',
+  MEMO: 'report',
+  SPOT: 'spot',
+  TAG: 'tag',
+  TAG_SPOT: 'tag_spot',
+  TEMPLATE: 'template',
+};
 
 // The id the server records a Spot taken out of a tag by, and the tag's id back from it
 export const getTagSpotDeletionId = (tagId, spotId) => `${tagId}/${spotId}`;
@@ -189,8 +196,8 @@ const initialProjectState = {
   backupFileName: '',
   datasets: {},
   // The datasets deleted since the last upload, each with when it was deleted here. The server deletes a dataset only
-  // when asked to, and an upload sends only the datasets there are. The time goes up with the delete, as one made
-  // offline can be sent days later. [{datasetId, deletedTimestamp}]
+  // when asked to, and an upload sends only the datasets there are. The time is recorded there after (deletionsToUpload),
+  // as a delete made offline can be sent days later. [{datasetId, deletedTimestamp}]
   deletedDatasetsToUpload: [],
   // Spots deleted since the last upload, each with the dataset it was in and when it was deleted here, and Spots moved
   // to another dataset, each with the dataset moved to. An upload sends only the Spots there are, so it would leave a
@@ -198,8 +205,8 @@ const initialProjectState = {
   deletedSpotsToUpload: [],
   // The deletes for the server to record (POST /projectDeletions), each a DELETION_TYPE, an id and when it was deleted
   // here. The server keeps every tag, memo, template and Spot of a tag an upload leaves out, so leaving one out deletes
-  // nothing, and a Spot it deleted came back with an older copy sent later. A Spot's delete is recorded once the Spot
-  // has been deleted there. [{deleted_at, id, type}]
+  // nothing, and a Spot or dataset it deleted came back with an older copy sent later. The delete of either is recorded
+  // once it has been deleted there. [{deleted_at, id, type}]
   deletionsToUpload: [],
   deviceBackUpDirectoryExists: false,
   downloadsDirectory: false, //Android Only
@@ -395,9 +402,12 @@ const projectSlice = createSlice({
       state.downloadsDirectory = action.payload;
     },
     // This device's copies of Spots in conflict kept over the server's: each is recorded as changed since the server's
-    // copy, null when the server no longer has it, so it goes up over it. [{serverSpot, spotId}]
+    // copy so it goes up over it, or, when the server no longer has it, as back after a delete. [{serverSpot, spotId}]
     keptDeviceSpots(state, action) {
-      action.payload.forEach(({serverSpot, spotId}) => recordServerSpot(state, spotId, serverSpot));
+      action.payload.forEach(({serverSpot, spotId}) => {
+        if (serverSpot) recordServerSpot(state, spotId, serverSpot);
+        else recordSpotsDeletedOnServerBack(state, [spotId]);
+      });
     },
     // The server's copies of Spots in conflict kept over this device's, which the spot slice takes: each Spot goes back
     // to the dataset the server has it in, or out of every dataset when the server no longer has it, and what was
@@ -497,10 +507,21 @@ const projectSlice = createSlice({
       const {field, valueAfter, valueBefore} = action.payload;
       recordProjectFieldChanges(state, field, valueBefore, valueAfter);
     },
-    // The server has deleted the dataset too
+    // A dataset deleted on the server is to go up again, so the server is to forget its delete
+    recordedDatasetBack(state, action) {
+      recordRestores(state, [{id: action.payload, type: DELETION_TYPE.DATASET}]);
+    },
+    // The server doesn't have the dataset any more. A delete made here goes on to be recorded, with when it was made.
+    // One the server made first (isDeletedByServer) isn't the user's to record: timed now, it would have the server
+    // refuse a change made on another device before this sync. {datasetId, isDeletedByServer}
     removedDatasetDeleteUploaded(state, action) {
-      state.deletedDatasetsToUpload = state.deletedDatasetsToUpload.filter(
-        ({datasetId}) => !isSameId(datasetId, action.payload));
+      const {datasetId, isDeletedByServer} = action.payload;
+      const isUploaded = deleted => isSameId(deleted.datasetId, datasetId);
+      if (!isDeletedByServer) {
+        recordDeletions(state, state.deletedDatasetsToUpload.filter(isUploaded).map(
+          ({deletedTimestamp}) => ({deleted_at: deletedTimestamp, id: datasetId, type: DELETION_TYPE.DATASET})));
+      }
+      state.deletedDatasetsToUpload = state.deletedDatasetsToUpload.filter(deleted => !isUploaded(deleted));
     },
     // The server has these Spots as they are here now
     removedExpectedServerSpots(state, action) {
@@ -724,6 +745,7 @@ export const {
   mergedDatasetFromServer,
   movedSpotIdBetweenDatasets,
   propagatedChanges,
+  recordedDatasetBack,
   recordedNewSpots,
   recordedProjectFieldChange,
   removedDatasetDeleteUploaded,

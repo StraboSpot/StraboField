@@ -957,6 +957,45 @@ const tests = {
       const isTimestampMovedByRecordedDelete = (await getProject(projectId))?.modified_timestamp !== beforeDelete;
       return {afterProjectSave, afterRecordedDelete, afterWebSave, created, isTimestampMovedByRecordedDelete};
     })],
+
+  // Tests 15 and 27 delete a dataset without recording it. Each dataset here is deleted and the delete recorded, 5
+  // minutes back, then sent again: as changed 7 minutes back (one alone, one with a Spot), as changed now, and as changed
+  // 7 minutes back after the delete is taken back, as Upload It Again does on a device whose clock is behind.
+  36: ['A dataset delete recorded through /projectDeletions, then copies of the dataset sent again', () =>
+    runOnThrowawayProject(4, async ({datasetIds, makeSpotIds, projectId}) => {
+      const [olderId, olderBatchId, newerId, restoredId] = datasetIds;
+      const [spotId] = makeSpotIds(1);
+      const now = Date.now();
+      const deleted = now - 300000;
+      const copied = now - 420000;
+      for (const datasetId of datasetIds) await request('DELETE', `/dataset/${datasetId}`);
+      const types = (await request('GET', `/projectDeletions/${projectId}`)).json?.types;
+      const recordRes = await request('POST', `/projectDeletions/${projectId}`,
+        {deletions: datasetIds.map(id => ({type: 'dataset', id, deleted_at: deleted}))});
+      const describe = async (datasetId, res) => ({
+        status: res.status,
+        modifiedOnServer: res.json?.modified_on_server,
+        refused: res.json?.refused?.map(({code, type}) => `${type} ${code}`),
+        isBack: (await request('GET', `/dataset/${datasetId}`)).status === 200,
+      });
+      const older = await describe(olderId, await request('POST', '/dataset', makeDataset(olderId, copied)));
+      const olderThroughProjectdatasetsspots = await describe(olderBatchId,
+        await sendWebSave(projectId, olderBatchId, copied, [makeSpot(spotId, copied, 'v')]));
+      const newer = await describe(newerId, await request('POST', '/dataset', makeDataset(newerId, now)));
+      const restoreRes = await request('POST', `/projectDeletions/${projectId}`,
+        {deletions: [], restored: [{type: 'dataset', id: restoredId}]});
+      const olderAfterRestore = await describe(restoredId,
+        await request('POST', '/dataset', makeDataset(restoredId, copied)));
+      return {
+        isTypeListed: !!types?.includes('dataset'),
+        record: {status: recordRes.status, body: String(JSON.stringify(recordRes.json)).slice(0, 200)},
+        older,
+        olderThroughProjectdatasetsspots,
+        newer,
+        restore: {status: restoreRes.status, body: String(JSON.stringify(restoreRes.json)).slice(0, 200)},
+        olderAfterRestore,
+      };
+    })],
 };
 
 const main = async () => {

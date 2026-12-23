@@ -10,6 +10,7 @@ import projectSliceReducer, {
   deletedDataset,
   deletedSpotIdFromDataset,
   deletedTemplate,
+  keptDeviceSpots,
   migrateMemoTimestamps,
   movedSpotIdBetweenDatasets,
   PROJECT_STATE_RESTORED_ON_OPEN,
@@ -435,7 +436,24 @@ describe('datasets deleted waiting to upload', () => {
     const deletedAgain = projectReducer(deleted, deletedDataset(13));
     jest.restoreAllMocks();
     expect(deletedAgain.deletedDatasetsToUpload).toEqual([{datasetId: 13, deletedTimestamp: 1000}]);
-    expect(projectReducer(deleted, removedDatasetDeleteUploaded(13)).deletedDatasetsToUpload).toEqual([]);
+    expect(projectReducer(deleted, removedDatasetDeleteUploaded({datasetId: 13})).deletedDatasetsToUpload).toEqual([]);
+  });
+
+  // Recorded with this device's time, a delete the server made first would have it refuse a change made on another
+  // device in between
+  it('records only a delete made here once it is sent', () => {
+    const deleted = projectReducer(getDatasetsState(), deletedDataset(13));
+    const [{deletedTimestamp}] = deleted.deletedDatasetsToUpload;
+    const getRecorded = payload => projectReducer(deleted, removedDatasetDeleteUploaded(payload)).deletionsToUpload;
+    expect(getRecorded({datasetId: 13})).toEqual([{deleted_at: deletedTimestamp, id: 13, type: 'dataset'}]);
+    expect(getRecorded({datasetId: 13, isDeletedByServer: true})).toEqual([]);
+  });
+
+  // Or the server would refuse it for as long as this device's clock is behind the delete
+  it('has the server forget the delete of a Spot kept here', () => {
+    const kept = projectReducer(getDatasetsState(), keptDeviceSpots([{serverSpot: null, spotId: spotId}]));
+    expect(kept.restoredDeletionsToUpload).toEqual([{id: spotId, type: 'spot'}]);
+    expect(getRecordedTimestamps(kept)).toEqual({[spotId]: null});
   });
 
   // The server's copy kept in its place has nothing left to delete
