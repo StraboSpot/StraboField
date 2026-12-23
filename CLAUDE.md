@@ -328,7 +328,10 @@ CI** — nothing catches a failing test unless someone runs it.
 
 <!-- Fill in URLs so Claude can be told to fetch them instead of guessing. -->
 
-- StraboSpot server API list: https://strabospot.org/api
+- StraboSpot website: https://strabospot.org/ — what the StraboSpot apps and the website do, useful background when
+  deciding how something here should work.
+- StraboSpot server API: https://strabospot.org/api — the endpoints, and under "Which Copy Is Kept When Saving" which
+  saves the server refuses and the codes it answers with. Read it before changing any server call, sync included.
 - StraboSpot repositories: https://github.com/orgs/StraboSpot/repositories — the ones this app depends on:
   - `StraboBackend` — the server (`db/controllers/`). Recent work can sit on `develop` before it reaches `main` and
     strabospot.org.
