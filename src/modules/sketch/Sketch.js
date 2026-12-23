@@ -1,4 +1,4 @@
-import React, {useRef, useState} from 'react';
+import React, {forwardRef, useImperativeHandle, useRef, useState} from 'react';
 import {FlatList, Platform, Text, TouchableOpacity, View} from 'react-native';
 
 import {SketchCanvas} from '@StraboSpot/react-native-sketch-canvas';
@@ -23,7 +23,7 @@ const STROKE_COLORS = [
   '#FF00FF', '#FFFFFF', '#C0C0C0', '#808080', '#FFA500', '#A52A2A', '#800000', '#008000', '#808000',
 ];
 
-const Sketch = ({image = {}, saveImages, saveUpdatedImage, setIsSketchModalVisible}) => {
+const Sketch = forwardRef(({image = {}, saveImages, saveUpdatedImage, setIsSketchModalVisible}, ref) => {
   /* Data Hooks */
 
   const {saveFile, updateImage} = useImages();
@@ -154,6 +154,13 @@ const Sketch = ({image = {}, saveImages, saveUpdatedImage, setIsSketchModalVisib
     sketchRef.current?.save('jpg', false, 'RNSketchCanvas', String(Math.ceil(Math.random() * 100000000)),
       true, true, true);
   };
+
+  // For the modal to ask about an unsaved sketch as it closes. The strokes are read from the canvas then, rather than
+  // tracked as they are drawn, since a re-render during a stroke cuts it short.
+  useImperativeHandle(ref, () => ({
+    hasStrokes: () => sketchRef.current?.getPaths().length > 0,
+    save: onPressSave,
+  }));
 
   /* Logic Helpers */
 
@@ -286,6 +293,6 @@ const Sketch = ({image = {}, saveImages, saveUpdatedImage, setIsSketchModalVisib
       )}
     </View>
   );
-};
+});
 
 export default Sketch;
