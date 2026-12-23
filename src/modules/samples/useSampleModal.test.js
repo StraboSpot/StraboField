@@ -6,6 +6,7 @@ import ReactTestRenderer from 'react-test-renderer';
 
 import useSampleModal from './useSampleModal';
 import homeReducer, {setActiveModal} from '../home/home.slice';
+import {selectHasUnsavedEdits} from '../home/useUnsavedEdit';
 import mapReducer from '../maps/maps.slice';
 import {MODAL_KEYS} from '../page/pageKeys.constants';
 import projectReducer from '../project/projects.slice';
@@ -62,9 +63,11 @@ describe('closing a new sample', () => {
     expect(isOpen(modalKey)).toBe(true);
   });
 
-  it('asks when only a geologic unit was checked', async () => {
+  it('asks, and holds syncs, when only a geologic unit was checked', async () => {
     openSample(MODAL_KEYS.NOTEBOOK.SAMPLES);
+    expect(selectHasUnsavedEdits(store.getState())).toBe(false);
     ReactTestRenderer.act(() => hookApi.handleTagChecked('unit-1'));
+    expect(selectHasUnsavedEdits(store.getState())).toBe(true);
     await ReactTestRenderer.act(async () => {
       hookApi.confirmClose();
     });

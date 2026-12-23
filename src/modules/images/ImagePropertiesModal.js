@@ -12,6 +12,7 @@ import formStyles from '../form/form.styles';
 import FormikWrapper from '../form/FormikWrapper';
 import useConfirmClose from '../form/useConfirmClose';
 import useForm from '../form/useForm';
+import useUnsavedEdit from '../home/useUnsavedEdit';
 
 // The ref's confirmClose is for the image viewer, whose own close stays in reach while this shows as a view over it
 const ImagePropertiesModal = forwardRef(({
@@ -32,7 +33,16 @@ const ImagePropertiesModal = forwardRef(({
   const formRef = useRef(null);
 
   const [isAnnotated, setIsAnnotated] = useState(image.annotated);
+  const [isFormDirty, setIsFormDirty] = useState(false);
   const [isFormInvalid, setIsFormInvalid] = useState(false);
+
+  /* Derived Variables */
+
+  const isAnnotatedChanged = !!isAnnotated !== !!image.annotated;
+
+  /* Side Effects */
+
+  useUnsavedEdit(isFormDirty || isAnnotatedChanged);
 
   /* Logic Helpers */
 
@@ -53,7 +63,7 @@ const ImagePropertiesModal = forwardRef(({
   const {confirmClose, promptProps} = useConfirmClose({
     closeModal: closeModal,
     formRef: formRef,
-    hasOtherChanges: !!isAnnotated !== !!image.annotated,
+    hasOtherChanges: isAnnotatedChanged,
     message: 'Your changes to this image\'s properties haven\'t been saved.',
     saveAndClose: () => saveFormAndGo(),
   });
@@ -67,6 +77,7 @@ const ImagePropertiesModal = forwardRef(({
       formName={IMAGE_PROPERTIES_FORM_NAME}
       initialValues={image}
       innerRef={formRef}
+      setIsFormDirty={setIsFormDirty}
       setIsFormInvalid={setIsFormInvalid}
     >
       {formProps => (

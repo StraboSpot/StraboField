@@ -19,6 +19,7 @@ import NumberInputField from '../form/inputs/NumberInputField';
 import SelectInputField from '../form/inputs/SelectInputField';
 import useConfirmClose from '../form/useConfirmClose';
 import useForm from '../form/useForm';
+import useUnsavedEdit from '../home/useUnsavedEdit';
 import {sortImagesByTitle} from '../images/image.helpers';
 import {setStratSection} from '../maps/maps.slice';
 import {editedSpotProperties} from '../spots/spots.slice';
@@ -41,6 +42,7 @@ const AddImageOverlayModal = ({
   const overlayFormRef = useRef(null);
 
   const [fieldInfo, setFieldInfo] = useState(null);
+  const [isFormDirty, setIsFormDirty] = useState(false);
   const [isFormInvalid, setIsFormInvalid] = useState(false);
 
   /* Derived Variables */
@@ -54,6 +56,10 @@ const AddImageOverlayModal = ({
   // converting between units, so the same ratio holds whichever one is chosen. Older sections may name none.
   const yAxisUnits = spot.properties?.sed?.strat_section?.column_y_axis_units;
   const yAxisScale = Y_MULTIPLIER + ' pixels to 1 ' + (yAxisUnits || 'unit');
+
+  /* Side Effects */
+
+  useUnsavedEdit(isFormDirty);
 
   /* Event Handlers */
 
@@ -312,6 +318,7 @@ const AddImageOverlayModal = ({
         fieldLabels={IMAGE_OVERLAY_FIELD_LABELS}
         initialValues={initialOverlayValues}
         innerRef={overlayFormRef}
+        setIsFormDirty={setIsFormDirty}
         setIsFormInvalid={setIsFormInvalid}
         validate={validateImageOverlay}
       >

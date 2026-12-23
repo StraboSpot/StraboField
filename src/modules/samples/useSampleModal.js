@@ -10,6 +10,7 @@ import {SMALL_SCREEN} from '../../shared/styles.constants';
 import useConfirmClose from '../form/useConfirmClose';
 import useForm from '../form/useForm';
 import {setActiveModal, setLoadingStatus} from '../home/home.slice';
+import useUnsavedEdit from '../home/useUnsavedEdit';
 import useMapLocation from '../maps/view/useMapLocation';
 import {resolveLabelOnSave} from '../page/featureLabels.helpers';
 import {MODAL_KEYS, PAGE_KEYS} from '../page/pageKeys.constants';
@@ -39,6 +40,7 @@ const useSampleModal = ({openSpotInNotebook, zoomToCurrentLocation}) => {
   const toastRef = useRef(null);
 
   const [checkedTagsIds, setCheckedTagsIds] = useState([]);
+  const [isFormDirty, setIsFormDirty] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [namePostfix, setNamePostfix] = useState(null);
 
@@ -48,7 +50,13 @@ const useSampleModal = ({openSpotInNotebook, zoomToCurrentLocation}) => {
   const [sampleImages, setSampleImages] = useState([]);
   const [startingNumber, setStartingNumber] = useState(null);
 
+  /* Derived Variables */
+
+  const hasOtherChanges = !isEmpty(checkedTagsIds) || !isEmpty(sampleImages);
+
   /* Side Effects */
+
+  useUnsavedEdit(isFormDirty || hasOtherChanges);
 
   useLayoutEffect(() => {
     console.log('ULE SampleModal []');
@@ -175,7 +183,7 @@ const useSampleModal = ({openSpotInNotebook, zoomToCurrentLocation}) => {
   const {confirmClose, promptProps} = useConfirmClose({
     closeModal: closeModal,
     formRef: formRef,
-    hasOtherChanges: !isEmpty(checkedTagsIds) || !isEmpty(sampleImages),
+    hasOtherChanges: hasOtherChanges,
     message: 'This sample hasn\'t been saved.',
     saveAndClose: saveSample,
   });
@@ -191,6 +199,7 @@ const useSampleModal = ({openSpotInNotebook, zoomToCurrentLocation}) => {
     promptProps,
     sampleImages,
     saveSample,
+    setIsFormDirty,
     setSampleImages,
     startingNumber,
     toastRef,

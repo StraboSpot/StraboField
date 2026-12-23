@@ -24,6 +24,7 @@ const SampleModalForm = ({
                            namePostfix,
                            namePrefix,
                            setChoicesViewKey,
+                           setIsFormDirty,
                            setIsFormInvalid,
                            startingNumber,
                          }) => {
@@ -104,6 +105,7 @@ const SampleModalForm = ({
         sample_type: 'individual_sample',
       }}
       innerRef={formRef}
+      setIsFormDirty={setIsFormDirty}
       setIsFormInvalid={setIsFormInvalid}
     >
       {formProps => (

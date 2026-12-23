@@ -5,6 +5,7 @@ import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import {UNSAVED_CHANGES_CHOICES} from '../../shared/ui/modals/unsavedChanges.constants';
 import UnsavedChangesModal from '../../shared/ui/modals/UnsavedChangesModal';
 import useUnsavedChangesPrompt from '../../shared/ui/modals/useUnsavedChangesPrompt';
+import useUnsavedEdit from '../home/useUnsavedEdit';
 
 const SketchModal = ({image, saveImages, saveUpdatedImage, setIsSketchModalVisible}) => {
   /* Data Hooks */
@@ -14,6 +15,11 @@ const SketchModal = ({image, saveImages, saveUpdatedImage, setIsSketchModalVisib
   /* Local State */
 
   const sketchRef = useRef(null);
+
+  /* Side Effects */
+
+  // Drawn on or not, since following the strokes would re-render the canvas, which cuts a stroke short
+  useUnsavedEdit(true);
 
   /* Event Handlers */
 

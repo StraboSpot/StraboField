@@ -26,6 +26,7 @@ const SampleModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation}) => {
     promptProps,
     sampleImages,
     saveSample,
+    setIsFormDirty,
     setSampleImages,
     startingNumber,
     toastRef,
@@ -64,6 +65,7 @@ const SampleModal = ({onPress, openSpotInNotebook, zoomToCurrentLocation}) => {
               namePostfix={namePostfix}
               namePrefix={namePrefix}
               setChoicesViewKey={setChoicesViewKey}
+              setIsFormDirty={setIsFormDirty}
               setIsFormInvalid={setIsFormInvalid}
               startingNumber={startingNumber}
             />

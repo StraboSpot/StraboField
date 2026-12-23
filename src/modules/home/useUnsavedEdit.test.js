@@ -9,6 +9,7 @@ import homeReducer from './home.slice';
 import {selectHasUnsavedEdits} from './useUnsavedEdit';
 import connectionsReducer from '../connections/connections.slice';
 import DailyNotesModal from '../daily-notes/DailyNotesModal';
+import ImagePropertiesModal from '../images/ImagePropertiesModal';
 import mainMenuPanelReducer from '../main-menu-panel/mainMenuPanel.slice';
 import CustomMapDetails from '../maps/custom-maps/CustomMapDetails';
 import mapReducer, {selectedCustomMapToEdit} from '../maps/maps.slice';
@@ -17,6 +18,9 @@ import DatasetDetail from '../project/datasets/DatasetDetail';
 import NamingConventions from '../project/NamingConventions';
 import ProjectDescription from '../project/ProjectDescription';
 import projectReducer from '../project/projects.slice';
+import SampleModal from '../samples/SampleModal';
+import AddImageOverlayModal from '../sed/AddImageOverlayModal';
+import SketchModal from '../sketch/SketchModal';
 import spotReducer from '../spots/spots.slice';
 import TagDetailModal from '../tags/detail/TagDetailModal';
 import userReducer from '../user/userProfile.slice';
@@ -26,10 +30,16 @@ jest.mock('../../services/files/useDownload', () => () => ({}));
 jest.mock('../../shared/ui/modals/ModalWrapper', () => props => props.children);
 jest.mock('../main-menu-panel/side-panel/SidePanelHeader', () => () => null);
 jest.mock('../maps/custom-maps/useCustomMap', () => () => ({}));
+jest.mock('../maps/view/useMapLocation', () => () => ({}));
 jest.mock('../project/datasets/useDatasetNeededImagesCount', () => () => [0, jest.fn(), 0]);
 jest.mock('../project/datasets/useDeleteDataset', () => () => ({}));
 jest.mock('../project/useProject', () => () => ({isReadOnlyDataset: () => false, isTargetDataset: () => false}));
 jest.mock('../qaqc/RunQAQC', () => () => null);
+jest.mock('../samples/SampleModalGeologicUnits', () => () => null);
+jest.mock('../samples/SampleModalImages', () => () => null);
+jest.mock('../samples/useSamples', () => () => ({}));
+jest.mock('../sketch/Sketch', () => () => null);
+jest.mock('../spots/useSpots', () => () => ({}));
 jest.mock('../tags/color/TagColor', () => () => null);
 jest.mock('../tags/useTags', () => () => ({}));
 
@@ -71,18 +81,28 @@ describe.each([
   ['a daily note', <DailyNotesModal dailyNote={{date: '2026-12-22T15:00:00.000Z', notes: 'Clear'}} key={'note'}/>, 'Clear'],
   ['a dataset', <DatasetDetail dataset={dataset} key={'dataset'}/>, 'Bedding'],
   ['a custom map', <CustomMapDetails key={'map'}/>, 'Geology'],
-])('%s', (name, element, value) => {
+  ['an image\'s properties', <ImagePropertiesModal image={{id: 1, title: 'Outcrop'}} key={'image'}/>, 'Outcrop'],
+  ['an image overlay', <AddImageOverlayModal image={{id: 1, image_opacity: 1, z_index: '7'}} key={'overlay'}/>, '7', '8'],
+  ['a new sample', <SampleModal key={'sample'}/>, '01'],
+])('%s', (name, element, value, changedValue = 'Changed') => {
   it('holds syncs only while it is changed', async () => {
     const getHasUnsavedEdits = open(element);
     expect(getHasUnsavedEdits()).toBe(false);
-    await type('Changed', value);
+    await type(changedValue, value);
     expect(getHasUnsavedEdits()).toBe(true);
-    await type(value, 'Changed');
+    await type(value, changedValue);
     expect(getHasUnsavedEdits()).toBe(false);
-    await type('Changed', value);
+    await type(changedValue, value);
     await close();
     expect(getHasUnsavedEdits()).toBe(false);
   });
+});
+
+it('holds syncs while a sketch is open', async () => {
+  const getHasUnsavedEdits = open(<SketchModal/>);
+  expect(getHasUnsavedEdits()).toBe(true);
+  await close();
+  expect(getHasUnsavedEdits()).toBe(false);
 });
 
 // Saved after a pause in the typing
