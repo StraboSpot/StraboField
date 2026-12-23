@@ -137,13 +137,40 @@ describe('RockdModal', () => {
     expect(mockDeleteTempImagesFolder).toHaveBeenCalled();
   });
 
-  it('sends no images when told not to include them', async () => {
+  it('has no way to send without a cover image when there are images', async () => {
     const renderer = await renderModal();
-    await selectImage(renderer, 0);
-    await pressButton(renderer, 'Do Not Include');
 
-    expect(convertedImageIds()).toEqual([]);
-    expect(mockPostImage).not.toHaveBeenCalled();
+    expect(renderer.root.findAllByType(OutlineButton).map(button => button.props.title)).not.toContain('Do Not Include');
+    expect(mockModalProps.disabled).toBe(true);
+  });
+
+  it('asks for a cover image before updating a check-in that has none', async () => {
+    Object.assign(mockState.spot.spots[10].properties, {rockd_checkin_id: 99, rockd_photos: []});
+    mockGetCheckin.mockResolvedValue({success: {data: [{checkin_id: 99, photo: null, observations: []}]}});
+    mockUpdateCheckin.mockResolvedValue({success: {data: {photos}}});
+
+    const renderer = await renderModal();
+    expect(renderer.root.findAllByType(ListItem.CheckBox)).toHaveLength(3);
+    expect(mockModalProps.disabled).toBe(true);
+    expect(mockUpdateCheckin).not.toHaveBeenCalled();
+
+    await selectImage(renderer, 1);
+    await sendCheckIn();
+
+    const update = mockUpdateCheckin.mock.lastCall[0];
+    expect(update.photo).toBe('2.jpg');
+    expect(update.observations.map(obs => obs.photo)).toEqual(['1.jpg', '3.jpg']);
+    expect(mockPostCheckin).not.toHaveBeenCalled();
+    expect(mockState.spot.spots[10].properties.rockd_photos.find(photo => photo.cover).image_id).toBe(2);
+  });
+
+  it('updates a check-in that has a cover without asking for one', async () => {
+    Object.assign(mockState.spot.spots[10].properties, {rockd_checkin_id: 99, rockd_photos: []});
+    mockUpdateCheckin.mockResolvedValue({success: {data: {photos}}});
+
+    await renderModal();
+
+    expect(mockUpdateCheckin.mock.lastCall[0].photo).toBe('77');
   });
 
   it('gets an image missing from this device from StraboSpot before offering it', async () => {
@@ -239,6 +266,21 @@ describe('RockdModal', () => {
     expect(mockState.spot.spots[10].properties.rockd_photos.some(photo => photo.upload)).toBe(false);
     expect(mockDispatch).toHaveBeenCalledWith({payload: 10, type: 'syncedSpotToRockd'});
     expect(JSON.stringify(renderer.toJSON())).toContain('Successfully updated the check-in in Rockd!');
+  });
+
+  it('does not add the cover again when the update after a finished send is retried', async () => {
+    mockPostImage.mockResolvedValueOnce({error: {message: 'Image too large'}});
+    mockGetCheckin.mockRejectedValueOnce(new Error('Network request failed'));
+
+    const renderer = await renderModal();
+    await selectImage(renderer, 1);
+    await sendCheckIn();
+    await pressButton(renderer, 'Retry');
+    expect(JSON.stringify(renderer.toJSON())).toContain('Network request failed');
+    await pressButton(renderer, 'Retry');
+
+    expect(mockUpdateCheckin).toHaveBeenCalledTimes(1);
+    expect(mockUpdateCheckin.mock.lastCall[0]).toMatchObject({observations: [], photo: '77'});
   });
 
   it('stops waiting for an unsent image the Spot no longer has', async () => {
