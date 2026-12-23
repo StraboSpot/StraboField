@@ -1,9 +1,9 @@
 import {Platform} from 'react-native';
 
-import {useDispatch, useSelector} from 'react-redux';
+import {useDispatch, useSelector, useStore} from 'react-redux';
 
 import {CUSTOM_MAP_SOURCES} from './customMaps.constants';
-import {canReachMapTiles, findCustomMap, normalizeCustomMapId} from './customMaps.helpers';
+import {canReachMapTiles, findCustomMap, normalizeCustomMapId, saveInOtherMaps} from './customMaps.helpers';
 import {STRABO_APIS} from '../../../services/network/urls.constants';
 import useServerRequests from '../../../services/network/useServerRequests';
 import {isEmpty} from '../../../shared/helpers';
@@ -38,6 +38,7 @@ const useCustomMap = () => {
   const isOnline = useSelector(state => state.connections.isOnline);
   const offlineMaps = useSelector(state => state.offlineMap.offlineMaps);
   const project = useSelector(state => state.project.project);
+  const store = useStore();
 
   const {setBasemap} = useMap();
   const {getMyMapsBboxCoords} = useMapCoords();
@@ -213,11 +214,11 @@ const useCustomMap = () => {
   const updateMap = (map) => {
     // Merged onto the stored map so a caller holding only part of it leaves the rest in place - the edit form does
     // not carry the overlay display settings, which are switched from the map layers menu.
-    const updatedCustomMap = {...customMaps[map.id], ...map};
-    const customMapsCopy = {...customMaps, [updatedCustomMap.id]: updatedCustomMap};
-    console.log('Updated Custom Maps:', customMapsCopy);
+    const {map: {customMaps: latestCustomMaps}, project: {project: latestProject}} = store.getState();
+    const updatedCustomMap = {...latestCustomMaps[map.id], ...map};
+    console.log('Updated Custom Map:', updatedCustomMap);
     dispatch(updateCustomMap(updatedCustomMap));
-    dispatch(updatedProject({field: 'other_maps', value: Object.values(customMapsCopy)}));
+    dispatch(updatedProject({field: 'other_maps', value: saveInOtherMaps(latestProject.other_maps, updatedCustomMap)}));
   };
 
   return {

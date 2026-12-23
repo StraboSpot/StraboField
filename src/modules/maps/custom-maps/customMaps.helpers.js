@@ -61,6 +61,14 @@ export const normalizeCustomMapId = (id, source) =>
   source === CUSTOM_MAP_SOURCES.MAPBOX_STYLES && id.includes('mapbox://styles/')
     ? id.trim().split('/').slice(3).join('/') : id.trim();
 
+// The project's other_maps with one map saved in its place, or at the end if new. Never built from the maps shown, which
+// can lack some of the project's, or saving one map would delete those.
+export const saveInOtherMaps = (otherMaps, map) => {
+  const isMap = otherMap => !!otherMap.id && normalizeCustomMapId(otherMap.id, otherMap.source) === map.id;
+  if (!otherMaps?.some(isMap)) return [...(otherMaps || []), map];
+  return otherMaps.map(otherMap => (isMap(otherMap) ? map : otherMap));
+};
+
 // Custom maps used to carry the creating user's personal Mapbox token (`key`, or `accessToken` in older backups).
 // Nothing reads it — tile URLs are always built from the current user's profile token — so strip it instead of
 // persisting, exporting and re-uploading one user's credential with the project.

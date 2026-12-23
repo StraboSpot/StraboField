@@ -1,5 +1,10 @@
 import {CUSTOM_MAP_SOURCES} from './customMaps.constants';
-import {canReachMapTiles, getCustomMapsForDatabase, isOfflineMapOverlayOn} from './customMaps.helpers';
+import {
+  canReachMapTiles,
+  getCustomMapsForDatabase,
+  isOfflineMapOverlayOn,
+  saveInOtherMaps,
+} from './customMaps.helpers';
 
 const style = {id: 'geologist/abc123', source: CUSTOM_MAP_SOURCES.MAPBOX_STYLES};
 const myMap = {id: '5f1e2a', source: CUSTOM_MAP_SOURCES.STRABO_MY_MAPS};
@@ -75,5 +80,12 @@ describe('canReachMapTiles', () => {
 
   it('reaches nothing with no network', () => {
     expect(canReachMapTiles(localMyMap, {isConnected: false, isInternetReachable: false})).toBe(false);
+  });
+});
+
+describe('saveInOtherMaps', () => {
+  it('replaces a style the project still holds by its full URL', () => {
+    const storedStyle = {...style, id: 'mapbox://styles/' + style.id};
+    expect(saveInOtherMaps([storedStyle, myMap], style)).toEqual([style, myMap]);
   });
 });
