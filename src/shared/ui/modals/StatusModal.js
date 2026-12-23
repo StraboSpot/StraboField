@@ -110,7 +110,7 @@ const StatusModal = () => {
   const renderProjectDownload = () => {
     const {datasets, doneDatasetIds, doneStepKeys, errorMessage, isWaitingForSync, result, warnings} = projectDownload;
     return (
-      <View>
+      <View style={{paddingHorizontal: 20}}>
         {errorMessage || result ? <LottieAnimations doesLoop={false} type={errorMessage ? 'error' : 'complete'}/> : (
           <TransferChecklist
             doneStepKeys={doneStepKeys}

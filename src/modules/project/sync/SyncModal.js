@@ -291,7 +291,7 @@ const SyncModal = ({
   // While it runs, a checklist of its steps, with the image upload's progress under its own step; once it ends, what it
   // did in their place
   const renderSyncProgress = () => (
-    <View>
+    <View style={{paddingHorizontal: 20}}>
       {isEnded ? (
         <>
           <LottieAnimations doesLoop={false} type={'complete'}/>
