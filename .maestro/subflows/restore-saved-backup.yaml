@@ -3,6 +3,10 @@ appId: org.StraboSpot2
 ---
 - runFlow: open-project-switcher.yaml
 - tapOn: "Open"
+- scrollUntilVisible:   # the list isn't in date order, so a new save can be anywhere in it
+    element: "${BACKUP_NAME}"
+    direction: DOWN
+    centerElement: true
 - tapOn: "${BACKUP_NAME}"
 - assertVisible: "Overwrite Project .*\\?"
 - tapOn: "Overwrite Project"
