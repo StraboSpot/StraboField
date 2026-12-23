@@ -4,18 +4,20 @@ import {View} from 'react-native';
 import {ListItem} from '@rn-vui/base';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {IMAGE_OVERLAY_SIZE_KEYS, Y_MULTIPLIER} from './sed.constants';
+import {IMAGE_OVERLAY_FIELD_LABELS, IMAGE_OVERLAY_SIZE_KEYS, Y_MULTIPLIER} from './sed.constants';
 import {getCleanedImageOverlay, validateImageOverlay} from './sed.helpers';
 import commonStyles from '../../shared/common.styles';
 import {isEmpty} from '../../shared/helpers';
 import alert from '../../shared/ui/alert';
 import OutlineButton from '../../shared/ui/buttons/OutlineButton';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
+import UnsavedChangesModal from '../../shared/ui/modals/UnsavedChangesModal';
 import SectionDivider from '../../shared/ui/SectionDivider';
 import FieldInfoModal from '../form/FieldInfoModal';
 import FormikWrapper from '../form/FormikWrapper';
 import NumberInputField from '../form/inputs/NumberInputField';
 import SelectInputField from '../form/inputs/SelectInputField';
+import useConfirmClose from '../form/useConfirmClose';
 import useForm from '../form/useForm';
 import {sortImagesByTitle} from '../images/image.helpers';
 import {setStratSection} from '../maps/maps.slice';
@@ -164,6 +166,13 @@ const AddImageOverlayModal = ({
     closeModal();
   };
 
+  const {confirmClose, promptProps} = useConfirmClose({
+    closeModal: closeModal,
+    formRef: overlayFormRef,
+    message: 'Your changes to this image overlay haven\'t been saved.',
+    saveAndClose: () => saveImageOverlay(),
+  });
+
   /* Render Functions */
 
   const renderAppearanceSection = () => {
@@ -293,13 +302,14 @@ const AddImageOverlayModal = ({
       disabled={isFormInvalid}
       headerTitle={isNewOverlay ? 'Add Image Overlay' : 'Edit Image Overlay'}
       onActionPressed={saveImageOverlay}
-      onCancelPress={closeModal}
+      onCancelPress={confirmClose}
       onDeletePress={deleteImageOverlayConfirm}
       showActionButton={!isReadOnly}
       showDeleteButton={!isNewOverlay && !isReadOnly}
     >
       <FormikWrapper
         enableReinitialize={false}
+        fieldLabels={IMAGE_OVERLAY_FIELD_LABELS}
         initialValues={initialOverlayValues}
         innerRef={overlayFormRef}
         setIsFormInvalid={setIsFormInvalid}
@@ -329,8 +339,9 @@ const AddImageOverlayModal = ({
         )}
       </FormikWrapper>
 
-      {/* Modal */}
+      {/* Modals */}
       <FieldInfoModal fieldInfo={fieldInfo} onClose={() => setFieldInfo(null)}/>
+      <UnsavedChangesModal {...promptProps} headerTitle={'Unsaved Changes'}/>
     </ModalWrapper>
   );
 };

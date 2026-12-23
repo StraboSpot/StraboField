@@ -7,6 +7,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import useSamples from './useSamples';
 import {getNewId, isEmpty, numToLetter, sleep, toError} from '../../shared/helpers';
 import {SMALL_SCREEN} from '../../shared/styles.constants';
+import useConfirmClose from '../form/useConfirmClose';
 import useForm from '../form/useForm';
 import {setActiveModal, setLoadingStatus} from '../home/home.slice';
 import useMapLocation from '../maps/view/useMapLocation';
@@ -16,7 +17,7 @@ import {updatedProject} from '../project/projects.slice';
 import useSpots from '../spots/useSpots';
 import useTags from '../tags/useTags';
 
-const useSampleModal = ({openSpotInNotebook, setIsWarningModalVisible, zoomToCurrentLocation}) => {
+const useSampleModal = ({openSpotInNotebook, zoomToCurrentLocation}) => {
   /* Data Hooks */
 
   const dispatch = useDispatch();
@@ -38,7 +39,6 @@ const useSampleModal = ({openSpotInNotebook, setIsWarningModalVisible, zoomToCur
   const toastRef = useRef(null);
 
   const [checkedTagsIds, setCheckedTagsIds] = useState([]);
-  const [currentForm, setCurrentForm] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [namePostfix, setNamePostfix] = useState(null);
 
@@ -52,7 +52,8 @@ const useSampleModal = ({openSpotInNotebook, setIsWarningModalVisible, zoomToCur
 
   useLayoutEffect(() => {
     console.log('ULE SampleModal []');
-    return () => confirmCloseModal();
+    // Saving from the shortcut selects the Spot it makes, which is no reason to ask about the sample being saved
+    return () => activeModal === MODAL_KEYS.SHORTCUTS.SAMPLE ? closeModal() : confirmClose();
   }, [spot]);
 
   useEffect(() => {
@@ -86,14 +87,6 @@ const useSampleModal = ({openSpotInNotebook, setIsWarningModalVisible, zoomToCur
   const closeModal = () => dispatch(setActiveModal({modal: null}));
 
   /* Exported Functions */
-
-  const confirmCloseModal = () => {
-    if (formRef.current?.dirty && activeModal !== MODAL_KEYS.SHORTCUTS.SAMPLE) {
-      setCurrentForm(formRef.current);
-      setIsWarningModalVisible(true);
-    }
-    else closeModal();
-  };
 
   const handleTagChecked = (tagId) => {
     console.log('Tag', tagId, checkedTagsIds);
@@ -180,15 +173,23 @@ const useSampleModal = ({openSpotInNotebook, setIsWarningModalVisible, zoomToCur
     }
   };
 
+  const {confirmClose, promptProps} = useConfirmClose({
+    closeModal: closeModal,
+    formRef: formRef,
+    hasOtherChanges: !isEmpty(checkedTagsIds) || !isEmpty(sampleImages),
+    message: 'This sample hasn\'t been saved.',
+    saveAndClose: saveSample,
+  });
+
   return {
     checkedTagsIds,
-    confirmCloseModal,
-    currentForm,
+    confirmClose,
     formRef,
     handleTagChecked,
     isLoading,
     namePostfix,
     namePrefix,
+    promptProps,
     sampleImages,
     saveSample,
     setSampleImages,

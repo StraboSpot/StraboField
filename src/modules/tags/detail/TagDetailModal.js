@@ -6,8 +6,10 @@ import {useDispatch, useSelector} from 'react-redux';
 import {getNewUUID, getTimestampFromId, isEmpty, toTitleCase} from '../../../shared/helpers';
 import alert from '../../../shared/ui/alert';
 import ModalWrapper from '../../../shared/ui/modals/ModalWrapper';
+import UnsavedChangesModal from '../../../shared/ui/modals/UnsavedChangesModal';
 import Form from '../../form/Form';
 import FormikWrapper from '../../form/FormikWrapper';
+import useConfirmClose from '../../form/useConfirmClose';
 import useForm from '../../form/useForm';
 import {MAIN_MENU_ITEMS} from '../../main-menu-panel/mainMenu.constants';
 import {setSidePanelVisible} from '../../main-menu-panel/mainMenuPanel.slice';
@@ -96,6 +98,14 @@ const TagDetailModal = ({closeModal, tag}) => {
     }
   };
 
+  const {confirmClose, promptProps} = useConfirmClose({
+    closeModal: closeModal,
+    formRef: formRef,
+    hasOtherChanges: tempColor !== tag.color,
+    message: `Your changes to this ${isGeologicUnit ? 'geologic unit' : 'tag'} haven't been saved.`,
+    saveAndClose: () => saveFormAndClose(),
+  });
+
   /* View */
 
   return (
@@ -103,7 +113,7 @@ const TagDetailModal = ({closeModal, tag}) => {
       disabled={isFormInvalid}
       headerTitle={`${actionLabel} ${toTitleCase(label).slice(0, -1)}`}
       onActionPressed={saveFormAndClose}
-      onCancelPress={closeModal}
+      onCancelPress={confirmClose}
       onDeletePress={confirmDeleteTag}
       overlayStyleOverride={{flex: 1, maxHeight: modalHeight}}
       showDeleteButton={isEmpty(activeModal) && !isEmpty(tag.id)}
@@ -126,6 +136,9 @@ const TagDetailModal = ({closeModal, tag}) => {
           </>
         }
       />
+
+      {/* Modal */}
+      <UnsavedChangesModal {...promptProps} headerTitle={'Unsaved Changes'}/>
     </ModalWrapper>
   );
 };

@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Platform, Text, View} from 'react-native';
 
 import {Icon, Image} from '@rn-vui/base';
@@ -46,6 +46,8 @@ const ImageModal = ({
 
   /* Local State */
 
+  const propertiesModalRef = useRef(null);
+
   const [isImageDeleteModalVisible, setIsImageDeleteModalVisible] = useState(false);
   const [isImageLoaded, setIsImageLoaded] = useState(false);
   const [isImagePropertiesModalVisible, setIsImagePropertiesModalVisible] = useState(false);
@@ -64,6 +66,12 @@ const ImageModal = ({
   }, [isVisible, shouldOpenProperties]);
 
   /* Event Handlers */
+
+  // Closes what is on top first, so changes to the properties are asked about
+  const handleClosePressed = () => {
+    if (propertiesModalRef.current) propertiesModalRef.current.confirmClose();
+    else setIsImageModalVisible(false);
+  };
 
   const handleDeleteImageOnPress = () => {
     setIsImageDeleteModalVisible(true);
@@ -113,7 +121,7 @@ const ImageModal = ({
 
   return (
     <ModalWrapper
-      closeModal={() => setIsImageModalVisible(false)}
+      closeModal={handleClosePressed}
       fullscreen
       headerTitle={image.title || 'Untitled'}
       isVisible={isVisible}
@@ -179,6 +187,7 @@ const ImageModal = ({
           image={image}
           isReadOnly={isReadOnly}
           isVisible={isImagePropertiesModalVisible}
+          ref={propertiesModalRef}
           saveUpdatedImage={saveUpdatedImage}
           setImageToView={setImageToView}
         />

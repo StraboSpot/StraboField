@@ -1,17 +1,27 @@
-import React, {useRef, useState} from 'react';
+import React, {forwardRef, useImperativeHandle, useRef, useState} from 'react';
 import {FlatList, Platform, useWindowDimensions, Text, View} from 'react-native';
 
 import imageStyles from './image.styles';
 import {IMAGE_PROPERTIES_FORM_NAME} from './images.constants';
 import {SMALL_SCREEN} from '../../shared/styles.constants';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
+import UnsavedChangesModal from '../../shared/ui/modals/UnsavedChangesModal';
 import SwitchWrapper from '../../shared/ui/SwitchWrapper';
 import Form from '../form/Form';
 import formStyles from '../form/form.styles';
 import FormikWrapper from '../form/FormikWrapper';
+import useConfirmClose from '../form/useConfirmClose';
 import useForm from '../form/useForm';
 
-const ImagePropertiesModal = ({closeModal, image, isReadOnly, isVisible, saveUpdatedImage, setImageToView}) => {
+// The ref's confirmClose is for the image viewer, whose own close stays in reach while this shows as a view over it
+const ImagePropertiesModal = forwardRef(({
+                                           closeModal,
+                                           image,
+                                           isReadOnly,
+                                           isVisible,
+                                           saveUpdatedImage,
+                                           setImageToView,
+                                         }, ref) => {
   /* Data Hooks */
 
   const {submitAndShowErrors} = useForm();
@@ -39,6 +49,16 @@ const ImagePropertiesModal = ({closeModal, image, isReadOnly, isVisible, saveUpd
       console.error('Error submitting form', err);
     }
   };
+
+  const {confirmClose, promptProps} = useConfirmClose({
+    closeModal: closeModal,
+    formRef: formRef,
+    hasOtherChanges: !!isAnnotated !== !!image.annotated,
+    message: 'Your changes to this image\'s properties haven\'t been saved.',
+    saveAndClose: () => saveFormAndGo(),
+  });
+
+  useImperativeHandle(ref, () => ({confirmClose}));
 
   /* Render Functions */
 
@@ -75,7 +95,7 @@ const ImagePropertiesModal = ({closeModal, image, isReadOnly, isVisible, saveUpd
 
   return (
     <ModalWrapper
-      closeModal={closeModal}
+      closeModal={confirmClose}
       disabled={isFormInvalid}
       // On large-screen native (iPad) render as a plain view overlay instead of the rn-vui Overlay,
       // whose built-in KeyboardAvoidingView pushes the whole modal up when the keyboard opens (hiding
@@ -110,8 +130,11 @@ const ImagePropertiesModal = ({closeModal, image, isReadOnly, isVisible, saveUpd
           {renderBasemapSwitch()}
         </>
       )}
+
+      {/* Modal */}
+      <UnsavedChangesModal {...promptProps} headerTitle={'Unsaved Changes'}/>
     </ModalWrapper>
   );
-};
+});
 
 export default ImagePropertiesModal;
