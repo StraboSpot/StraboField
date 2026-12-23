@@ -9,6 +9,7 @@ import MemoMetadata from './MemoMetadata';
 import MemoSpots from './MemoSpots';
 import MemoTags from './MemoTags';
 import useMemoModal from './useMemoModal';
+import {MODAL_WIDTH_WIDE} from '../../shared/styles.constants';
 import ModalWrapper from '../../shared/ui/modals/ModalWrapper';
 import WarningModal from '../../shared/ui/modals/WarningModal';
 
@@ -69,7 +70,7 @@ const MemoModal = ({openSpotInNotebook}) => {
         headerTitle={isReadOnly ? 'View Memo' : isNewMemo ? 'Create New Memo' : 'Update Memo'}
         onActionPressed={isNewMemo || hasUnsavedChanges ? handleSavePressed : confirmCloseModal}
         onDeletePress={handleDeletePressed}
-        overlayStyleOverride={{width: '80%'}}
+        overlayStyleOverride={{width: MODAL_WIDTH_WIDE}}
         showActionButton={!isReadOnly}
         showCancelButton={false}
         showCloseButton

@@ -12,7 +12,13 @@ import {applyPendingModal, setActiveModal} from '../../../modules/home/home.slic
 import {SHORTCUT_MODALS} from '../../../modules/page/page.constants';
 import commonStyles from '../../common.styles';
 import {isEmpty} from '../../helpers';
-import {MODAL_WIDTH, SMALL_SCREEN, SMALL_SCREEN_STATUS_BAR_OFFSET} from '../../styles.constants';
+import {
+  MODAL_MAX_WIDTH_FRACTION,
+  MODAL_MIN_WIDTH,
+  MODAL_WIDTH,
+  SMALL_SCREEN,
+  SMALL_SCREEN_STATUS_BAR_OFFSET,
+} from '../../styles.constants';
 import AvatarWrapper from '../avatars/AvatarWrapper';
 import ModalSaveAndCancelButtons from '../modals/ModalSaveAndCancelButtons';
 
@@ -73,7 +79,7 @@ const ModalWrapper = ({
     return SHORTCUT_MODALS.find(m => m.key === state.home.activeModal && m.notebook_modal_key) ?? null;
   });
 
-  const {height: windowHeight} = useWindowDimensions();
+  const {height: windowHeight, width: windowWidth} = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
   /* Local State */
@@ -135,6 +141,15 @@ const ModalWrapper = ({
   const getResponsiveOverlayStyle = () => {
     if (fullscreen) return overlayStyles.overlayContainerFullScreen;
 
+    // Default width, capped to the window so a centered modal never overflows (content-sized modals on phones, phones launched in landscape).
+    // The floor only stops content collapsing; callers' overrides spread last.
+    const maxWidth = windowWidth * MODAL_MAX_WIDTH_FRACTION;
+    const widthStyle = {
+      maxWidth,
+      minWidth: Math.min(MODAL_MIN_WIDTH, maxWidth),
+      width: Math.min(MODAL_WIDTH, maxWidth),
+    };
+
     if (isChildrenFilled) {
       // Definite height so the body flexes and the footer stays sticky. When the keyboard is open,
       // fill the space above it; otherwise use the caller's preferred fraction (from `maxHeight`).
@@ -149,7 +164,7 @@ const ModalWrapper = ({
         MIN_FILLED_MODAL_HEIGHT,
         Math.min(preferredHeight, availableHeight) - FILLED_MODAL_MARGIN,
       );
-      return {...overlayStyles.overlayContainer, height, minWidth: MODAL_WIDTH, ...restOverride};
+      return {...overlayStyles.overlayContainer, ...widthStyle, height, ...restOverride};
     }
 
     // Treat any caller-provided fixed `height` (e.g. '80%') as a max so the modal shrinks to its
@@ -157,7 +172,7 @@ const ModalWrapper = ({
     const {height: overrideHeight, ...restOverride} = overlayStyleOverride || {};
     const maxHeight = restOverride.maxHeight
       ?? (overrideHeight && overrideHeight !== 'auto' ? overrideHeight : windowHeight * 0.85);
-    return {...overlayStyles.overlayContainer, maxHeight, minWidth: MODAL_WIDTH, ...restOverride};
+    return {...overlayStyles.overlayContainer, ...widthStyle, maxHeight, ...restOverride};
   };
 
   /* Render Functions */

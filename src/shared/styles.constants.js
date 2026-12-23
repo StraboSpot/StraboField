@@ -52,7 +52,14 @@ export const SPOT_NAME_SIZE = Platform.OS === 'web' ? 20 : 30;
 // MODALS AND OVERLAYS
 export const MODAL_TEXT_SIZE = Platform.OS === 'web' ? 10 : 14;
 export const MODAL_BORDER_RADIUS = 10;
-export const MODAL_WIDTH = 300;
+// Centered (non-SMALL_SCREEN) modals use MODAL_WIDTH by default.
+// They are never wider than MODAL_MAX_WIDTH_FRACTION of the window (phones in landscape, split view) and never forced narrower than MODAL_MIN_WIDTH.
+// See ModalWrapper.
+export const MODAL_WIDTH = 480;
+export const MODAL_WIDTH_NARROW = 350;  // Short settings/preference modals
+export const MODAL_WIDTH_WIDE = 640;  // Content-heavy modals (memos, facies)
+export const MODAL_MIN_WIDTH = 320;
+export const MODAL_MAX_WIDTH_FRACTION = 0.92;
 export const SMALL_SCREEN_STATUS_BAR_OFFSET = 50;
 
 export const UPDATE_LABEL_WIDTH = 150;

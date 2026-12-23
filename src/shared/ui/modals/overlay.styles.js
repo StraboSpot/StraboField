@@ -1,7 +1,7 @@
 import {StyleSheet} from 'react-native';
 
 import * as themes from '../../styles.constants';
-import {LIGHTGREY, MODAL_WIDTH, SMALL_SCREEN, SMALL_SCREEN_STATUS_BAR_OFFSET} from '../../styles.constants';
+import {LIGHTGREY, SMALL_SCREEN, SMALL_SCREEN_STATUS_BAR_OFFSET} from '../../styles.constants';
 
 const styles = StyleSheet.create({
   animationContainer: {
@@ -66,7 +66,6 @@ const styles = StyleSheet.create({
     paddingBottom: 5,
     shadowOpacity: 0.3,
     shadowRadius: 4,
-    width: MODAL_WIDTH,
   },
   overlayContainerFullScreen: {
     backgroundColor: themes.SECONDARY_BACKGROUND_COLOR,
